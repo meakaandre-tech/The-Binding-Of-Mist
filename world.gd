@@ -26,6 +26,8 @@ var view_mats := {}
 var sfx: Sfx
 var fx: Fx
 var weapons: Weapons
+var factory: Factory
+var builder: Builder
 var camps: Array = []
 var _cache := {}
 var ring_mesh: MeshInstance3D
@@ -44,6 +46,7 @@ func hgt(x: float, z: float) -> float:
 	var e := maxf(absf(x), z)
 	y += 16.0 * smoothstep(88.0, 135.0, e)
 	var pd := Vector2(x, z).distance_to(Vector2(12.5, -23.5)); if pd < 24.0: y = lerpf(1.2, y, smoothstep(14.0, 24.0, pd))
+	var yd := Vector2(x, z).distance_to(YARD); if yd < 22.0: y = lerpf(1.0, y, smoothstep(13.0, 22.0, yd))
 	for c in CAMPS: var q := Vector2(x, z).distance_to(c[0]); if q < 16.0: y = lerpf(_flat(c[0]), y, smoothstep(7.0, 16.0, q))
 	return y
 func _flat(p: Vector2) -> float: return nz.get_noise_2d(p.x, p.y) * 4.5
@@ -153,6 +156,8 @@ func _ready():
 	hud = preload("res://hud.gd").new(); hud.world = self; add_child(hud)
 	sfx = Sfx.new(); sfx.world = self; add_child(sfx); sfx.place("engine", Vector3(12, hgt(12, -24) + 1.5, -24), .9, 7, 60); fx = Fx.new(); fx.world = self; add_child(fx); fx.setup()
 	weapons = Weapons.new(); weapons.world = self; weapons.player = player; player.cam.add_child(weapons); player.died.connect(_on_died); _make_camps()
+	factory = Factory.new(); factory.world = self; add_child(factory); factory.setup(); builder = Builder.new(); builder.world = self; builder.fac = factory; builder.player = player; add_child(builder); builder.setup()
+	if OS.get_cmdline_user_args().is_empty(): factory.saving = true; factory.load_save()
 	respawn()
 	for a in OS.get_cmdline_user_args():
 		if a == "tour": var tb = load("res://tour.gd").new(); tb.world = self; add_child(tb)
@@ -160,7 +165,7 @@ func _ready():
 		if a.begins_with("test") or a.begins_with("shots") or a.begins_with("fight"):
 			var t = load("res://tests.gd").new(); t.world = self; t.mode = a; add_child(t)
 
-func _keys(): return [["fwd", [KEY_W, KEY_UP]], ["back", [KEY_S, KEY_DOWN]], ["left", [KEY_A, KEY_LEFT]], ["right", [KEY_D, KEY_RIGHT]], ["jump", [KEY_SPACE]], ["dash", [KEY_SHIFT]], ["crouch", [KEY_CTRL, KEY_C]], ["grab", [KEY_E]], ["restart", [KEY_T]], ["reload", [KEY_R]], ["attack", [-1]], ["aim", [-2]], ["weapon1", [KEY_1]], ["weapon2", [KEY_2]], ["swap", [-4, -5, KEY_Q]], ["help", [KEY_H]], ["pause", [KEY_ESCAPE]], ["night", [KEY_N]]]
+func _keys(): return [["fwd", [KEY_W, KEY_UP]], ["back", [KEY_S, KEY_DOWN]], ["left", [KEY_A, KEY_LEFT]], ["right", [KEY_D, KEY_RIGHT]], ["jump", [KEY_SPACE]], ["dash", [KEY_SHIFT]], ["crouch", [KEY_CTRL, KEY_C]], ["grab", [KEY_E]], ["restart", [KEY_T]], ["reload", [KEY_R]], ["attack", [-1]], ["aim", [-2]], ["weapon1", [KEY_1]], ["weapon2", [KEY_2]], ["swap", [-4, -5, KEY_Q]], ["build", [KEY_B]], ["use", [KEY_F]], ["recipe", [KEY_G]], ["remove", [KEY_X]], ["slot_next", [-5]], ["slot_prev", [-4]], ["slot1", [KEY_1]], ["slot2", [KEY_2]], ["slot3", [KEY_3]], ["slot4", [KEY_4]], ["slot5", [KEY_5]], ["slot6", [KEY_6]], ["slot7", [KEY_7]], ["slot8", [KEY_8]], ["slot9", [KEY_9]], ["help", [KEY_H]], ["pause", [KEY_ESCAPE]], ["night", [KEY_N]]]
 func _bind(n, ks):
 	if not InputMap.has_action(n): InputMap.add_action(n)
 	for k in ks:
@@ -175,6 +180,7 @@ func impact(h: Dictionary, n := 6, sp := 4.0): # chips and sound that match what
 		"cloth": fx.chips(h.position, h.normal, mats.cloth, n, sp * .6, Vector3(1.2, .25, 1.2)); sfx.at("thud", h.position, .5, 1.2)
 		"ground": fx.chips(h.position, h.normal, mats.grass_bit, n + 2, sp, Vector3(.5, 1.7, .22)); sfx.at("thud", h.position, .5)
 		_: fx.chips(h.position, h.normal, mats.loose, n, sp); sfx.at("clang", h.position, .45, .8)
+const YARD := Vector2(1, 36) # level ground for your first factory
 const CAMPS := [[Vector2(-50, -2), 4, 0, 11], [Vector2(32, 52), 4, 2, 23], [Vector2(-38, -44), 5, 3, 37]]
 func shared(k: String, make: Callable) -> Mesh:
 	if not _cache.has(k): _cache[k] = make.call()
@@ -364,7 +370,7 @@ func _trees(M):
 	var kinds := [sh("leaf"), sh("leaf", {"top": Color(.36, .90, .70), "mid": Color(.10, .56, .60), "low": Color(.10, .22, .56)}), sh("leaf", {"top": Color(1.0, .68, .74), "mid": Color(.90, .32, .56), "low": Color(.36, .12, .48)})]; var cm := [Color(.55, .10, .30), Color(.08, .32, .48), Color(.45, .14, .42)]; var sets := [[], [], []]
 	for i in spots.size():
 		var t = spots[i]; var s: float = t[2]; var p := Vector3(t[0], hgt(t[0], t[1]), t[1]); sets[i % 3].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), p))
-		var cs := CylinderShape3D.new(); cs.radius = .36 * s; cs.height = 7 * s; body(cs, Transform3D(Basis(), p + Vector3.UP * 2.4 * s), "wood"); foot.append(Rect2(t[0] - .6 * s, t[1] - .6 * s, 1.2 * s, 1.2 * s))
+		var cs := CylinderShape3D.new(); cs.radius = .36 * s; cs.height = 7 * s; body(cs, Transform3D(Basis(), p + Vector3.UP * 2.4 * s), "wood"); get_child(-1).set_meta("tree", true); foot.append(Rect2(t[0] - .6 * s, t[1] - .6 * s, 1.2 * s, 1.2 * s))
 	for k in 3: var m := _cypress(9) if k == 1 else _tree(41 + k * 5); multi(m[0], M.wood, sets[k]); multi(m[1], kinds[k], sets[k]); multi(m[2], sh("paint", {"lit": cm[k], "shade": cm[k] * .85, "gloss": .1, "rim_k": 0.0}), sets[k])
 
 func _rock(sd: int, planes := 13, soft := 64.0, flat := .72, N := 14) -> ArrayMesh:
@@ -478,7 +484,7 @@ func _grass():
 					for r in foot: if r.has_point(Vector2(x, z)): ok = false
 					if ok: fl.append(Transform3D(Basis.from_euler(Vector3(rng.randf_range(-.16, .16), rng.randf() * TAU, rng.randf_range(-.16, .16))).scaled(Vector3.ONE * rng.randf_range(.75, 1.25)), Vector3(x, hgt(x, z), z)))
 			if xs.is_empty(): continue
-			for v in [[near, 0.0, 28.0], [farm, 28.0, 82.0]]: var half: bool = v[0] == farm; var n = multi(v[0], mat, xs.slice(0, xs.size() / 2).map(func(q): return q.scaled_local(Vector3.ONE * 1.3)) if half else xs, cs, false); n.position = o; n.visibility_range_begin = v[1]; n.visibility_range_end = v[2]; n.extra_cull_margin = 1.0; grass.append(n)
+			for v in [[near, 0.0, 28.0], [farm, 28.0, 82.0]]: var half: bool = v[0] == farm; var tufts := xs.slice(0, xs.size() / 2).map(func(q): return q.scaled_local(Vector3.ONE * 1.3)) if half else xs; var n = multi(v[0], mat, tufts, cs, false); n.set_meta("tufts", tufts); n.position = o; n.visibility_range_begin = v[1]; n.visibility_range_end = v[2]; n.extra_cull_margin = 1.0; grass.append(n)
 	# a glossy lantern-shaped bloom with folded petals and a bright heart
 	_spread(Kit.tube([Vector3(0, -.05, 0), Vector3(.02, .22, 0), Vector3(.01, .45, .01), Vector3(0, .60, 0)], [.016, .013, .011, .012], 6), sh("paint", {"lit": Color(.62, .86, .60), "shade": Color(.22, .42, .38), "gloss": .3, "local": true, "strokes": .1}), fl)
 	var petals := []; for k in 5: var a := TAU * k / 5; var m := SphereMesh.new(); m.radius = .062; m.height = .10; m.radial_segments = 9; m.rings = 4; petals.append([m, Transform3D(Basis(Vector3.UP, -a) * Basis(Vector3.BACK, -.55), Vector3(cos(a) * .052, .635, sin(a) * .052))])

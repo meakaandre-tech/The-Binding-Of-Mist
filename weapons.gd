@@ -135,7 +135,8 @@ func select(i: int):
 
 func _physics_process(dt):
 	_clock += dt; _shot_t -= dt; _queued -= dt
-	if player.dead: _held = false; _hold = 0; return
+	if player.dead or world.builder.on: _held = false; _hold = 0; _queued = 0; if _wait: _wait = false; _swing = {}
+	if player.dead or world.builder.on: return
 	if Input.is_action_just_pressed("weapon1"): select(0)
 	if Input.is_action_just_pressed("weapon2"): select(1)
 	if Input.is_action_just_pressed("swap"): select(1 - current)
@@ -157,7 +158,7 @@ func _melee(dt):
 	var light: bool = _swing.name.begins_with("light")
 	if light and _st >= WIND and not _burst_done:
 		if _held: _wait = true; return # still holding: keep it back and charge
-		if _wait and _hold >= CHARGE: _wait = false; _begin("heavy"); return
+		if _wait and _hold >= charge(): _wait = false; _begin("heavy"); return
 		_wait = false
 	var was := _st; _st += dt
 	var go: float = _swing.hit - .045
@@ -200,26 +201,43 @@ func _best(reach: float, c: float) -> Node3D:
 		var d: Vector3 = g.centre() - o; if d.length() < reach and d.normalized().dot(f) > bs: bs = d.normalized().dot(f); b = g
 	return b
 
+func _shockwave(done: Array):
+	var c: Vector3 = player.global_position - player.global_basis.z * 1.6; world.fx.burst(c + Vector3.UP * .4, 3.2); world.fx.ring(c, 18)
+	for g in get_tree().get_nodes_in_group("enemy"):
+		if g.dead or g in done or g.global_position.distance_to(c) > 5.5: continue
+		var d: Vector3 = g.global_position - c; d.y = 0; g.hit(35, d.normalized() * 10 + Vector3.UP * 3.5, true); world.fx.burst(g.centre(), .9)
+func _jump_spark(dmg: float, done: Array):
+	var from: Node3D = done[0]; var best: Node3D = null; var bd := 6.0
+	for g in get_tree().get_nodes_in_group("enemy"):
+		if g.dead or g in done: continue
+		var d: float = g.global_position.distance_to(from.global_position); if d < bd: bd = d; best = g
+	if best == null: return
+	world.fx.tracer(from.centre(), best.centre()); world.fx.burst(best.centre(), .9); best.hit(dmg, Vector3.UP * 2 + (best.global_position - from.global_position).normalized() * 3, false); done.append(best)
 func _bat_rocks(): # send thrown rocks back where they came from; any part of the swing will do
 	var o: Vector3 = player.cam.global_position; var f: Vector3 = -player.cam.global_basis.z
 	for r in get_tree().get_nodes_in_group("rock"):
 		if r.friendly: continue
 		var d: Vector3 = r.global_position - o; if d.length() < REACH + .4 and d.normalized().dot(f) > .2: r.bat(f); world.fx.burst(r.global_position, .9); world.hud.mark(true); _view += Vector3(-.014, 0, 0); player.say("Sent it back!")
 
+func charge() -> float: return CHARGE * (.55 if world.factory.sword >= 4 else 1.0)
 func _strike():
-	var o: Vector3 = player.cam.global_position; var f: Vector3 = -player.cam.global_basis.z; var flat := Vector3(f.x, 0, f.z).normalized(); var n: String = _swing.name; var got := 0
+	var o: Vector3 = player.cam.global_position; var f: Vector3 = -player.cam.global_basis.z; var flat := Vector3(f.x, 0, f.z).normalized(); var n: String = _swing.name; var got := 0; var hit_now := []
 	var dmg: float = {"heavy": HEAVY, "sprint": SPRINT_HIT}.get(n, LIGHT); var push: float = {"heavy": 13.0, "sprint": 15.0}.get(n, 7.0)
 	for g in get_tree().get_nodes_in_group("enemy"):
 		if g.dead: continue
 		var d: Vector3 = g.centre() - o; var fl := Vector3(d.x, 0, d.z)
 		if fl.length() > REACH or absf(d.y) > 2.3 or (fl.length() > .8 and fl.normalized().dot(flat) < (ARC if n != "heavy" else .72)): continue
 		if not _see(o, g.centre()): continue
-		g.hit(dmg, (fl.normalized() * .8 + flat * .4).normalized() * push + Vector3.UP * (3.5 if push > 10 else 1.5), push > 10); got += 1; var at: Vector3 = g.centre() - fl.normalized() * .30 * g.size + Vector3.UP * .1; world.fx.burst(at, 1.0 if push < 10 else 1.6); world.sfx.at("zap", at, .9, 1.0 if push < 10 else .8); _flash.light_energy = 5.0
+		g.hit(dmg, (fl.normalized() * .8 + flat * .4).normalized() * push + Vector3.UP * (3.5 if push > 10 else 1.5), push > 10); got += 1; hit_now.append(g); var at: Vector3 = g.centre() - fl.normalized() * .30 * g.size + Vector3.UP * .1; world.fx.burst(at, 1.0 if push < 10 else 1.6); world.sfx.at("zap", at, .9, 1.0 if push < 10 else .8); _flash.light_energy = 5.0
+	# sword upgrades from the forge
+	if world.factory.sword >= 3 and got > 0: _jump_spark(dmg * .5, hit_now)
+	if world.factory.sword >= 2 and n == "heavy": _shockwave(hit_now)
 	if got > 0:
 		_stop = _swing.stop; _shake = maxf(_shake, .010 if push < 10 else .026); _view += Vector3(-.012, 0, 0) * (1.0 if push < 10 else 2.0); world.hud.mark(push > 10)
 	else:
 		var h := _ray(o, o + f * REACH)
-		if not h.is_empty(): world.impact(h); _stop = .05; _shake = maxf(_shake, .010)
+		if not h.is_empty(): world.impact(h); if h.collider.has_meta("tree"): world.factory.give("wood", 3)
+		if not h.is_empty(): _stop = .05; _shake = maxf(_shake, .010)
 	if n == "heavy" and got == 0 or n == "heavy" and player.is_on_floor(): # slam the ground
 		var a := o + flat * 2.0; var gr := _ray(a, a + Vector3.DOWN * 3.2)
 		if not gr.is_empty(): world.fx.ring(gr.position, 11); world.sfx.at("thud", gr.position, .8, .6); _shake = maxf(_shake, .022)
@@ -257,7 +275,7 @@ func _process(dt):
 	player.cam.h_offset = randfn(0, 1) * _shake; player.cam.v_offset = randfn(0, 1) * _shake; player.zoom = lerpf(1.0, .72, aim * aim * (3 - 2 * aim))
 	_muzzle.visible = _muzzle.visible and _shot_t > 1.0 / RATE - .045; _run = lerpf(_run, 1.0 if player.sprinting and player.state == Player.S.NORMAL and player.hspeed() > 7 and _swing.is_empty() and not _held and aim < .1 and reload_t <= 0 and _shot_t < -.25 else 0.0, 1 - exp(-9 * dt))
 	on_target = _best(REACH if current == 0 else 60.0, .90 if current == 0 else .9985) != null
-	_sword.visible = current == 0; _rifle.visible = current == 1
+	var up_: bool = not world.builder.on; _sword.visible = current == 0 and up_; _rifle.visible = current == 1 and up_
 	# sway, bob and landing dip make the weapon feel held
 	var rot := Vector2(player.rotation.y, player.head.rotation.x); var dr := Vector2(wrapf(rot.x - _last_rot.x, -PI, PI), rot.y - _last_rot.y); _last_rot = rot; _sway = _sway.lerp((dr / maxf(dt, .001) * .010).limit_length(.07), 1 - exp(-12 * dt))
 	var sp := clampf(player.hspeed() / 9.5, 0, 1) if player.is_on_floor() and player.state == Player.S.NORMAL else 0.0

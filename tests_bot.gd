@@ -32,14 +32,14 @@ func bot():
 			print("BOT %-14s camp %d (%d goblins): %s in %4.1f s, hit %d times, lowest health %d" % [skill, ci, k.total, "cleared" if k.cleared else ("DIED" if p.dead else "timeout, %d left" % k.left()), time, took[0], low]); t.clear(); t.up("attack"); t.up("back"); p.was_hurt.disconnect(f); await t.sec(2.6)
 	get_tree().quit()
 func fuzz():
-	p = world.player; var acts := ["fwd", "back", "left", "right", "jump", "dash", "crouch", "grab", "attack", "aim", "reload", "swap"]; var worst := 0.0; var falls := 0; var last := p.global_position; var deaths := [0]; p.died.connect(func(): deaths[0] += 1); var jumps := 0
+	world.factory.bag = {"plate": 9999, "rod": 9999, "wood": 999, "coal": 99}; p = world.player; var acts := ["fwd", "back", "left", "right", "jump", "dash", "crouch", "grab", "attack", "aim", "reload", "swap", "build", "use", "recipe", "remove", "slot_next", "slot_prev", "attack"]; var worst := 0.0; var falls := 0; var last := p.global_position; var deaths := [0]; p.died.connect(func(): deaths[0] += 1); var jumps := 0
 	for i in 120 * 600:
 		if i % 9 == 0:
 			var a: String = acts.pick_random()
 			if Input.is_action_pressed(a): t.up(a)
 			else: t.dn(a)
 		if i % 5 == 0: p.look(randfn(0, .12), randfn(0, .05))
-		if i % 6000 == 0: var c: Vector3 = [world.camps.pick_random().global_position, Vector3(12, 0, -24), Vector3(-20, 0, 0), Vector3(55, 0, -10)].pick_random(); c += Vector3(9, 0, 9); c.y = world.hgt(c.x, c.z) + 1; p.teleport(c, 0); last = c
+		if i % 6000 == 0: var c: Vector3 = [Vector3(-4, 0, 28), Vector3(-9, 0, 24), world.camps.pick_random().global_position, Vector3(12, 0, -24), Vector3(-20, 0, 0), Vector3(55, 0, -10)].pick_random(); c += Vector3(9, 0, 9); c.y = world.hgt(c.x, c.z) + 1; p.teleport(c, 0); last = c
 		await t.f(); var q := p.global_position
 		if not q.is_finite() or not p.velocity.is_finite(): print("FUZZ not finite at step ", i); break
 		if q.y < world.hgt(q.x, q.z) - 1.5: 
@@ -48,4 +48,5 @@ func fuzz():
 		if q.distance_to(last) > 1.2 and i % 6000 > 3 and not p._safe > .3: 
 			jumps += 1; print("FUZZ jumped ", q.distance_to(last), " m at ", q, " state ", p.state)
 		last = p.global_position; worst = maxf(worst, p.velocity.length())
+	print("FUZZ built %d machines, %d belts, %d pipes" % [world.factory.machines.size(), world.factory.belts.size(), world.factory.pipes.size()])
 	print("FUZZ done: top speed %.0f, under ground %d, sudden jumps %d, deaths %d, cleared %d" % [worst, falls, jumps, deaths[0], world.camps.filter(func(c): return c.cleared).size()]); get_tree().quit()

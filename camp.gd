@@ -58,6 +58,7 @@ func left() -> int:
 	var n := 0; for g in members: if is_instance_valid(g) and not g.dead: n += 1
 	return n
 func lost(_g):
+	world.factory.give("plate", 2, false); world.factory.give("rod", 1, false); world.hud.feed("+2 iron plates, +1 iron rod")
 	if left() == 0 and not cleared: cleared = true; world.hud.toast("Camp cleared! This land is safe now."); world.sfx.play("clear", .5)
 func _process(dt):
 	if cleared and _heat <= 0: return

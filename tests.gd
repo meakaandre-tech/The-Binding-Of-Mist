@@ -16,16 +16,22 @@ func sprint(): dn("fwd"); await f(6); up("fwd"); await f(6); dn("fwd"); await f(
 func ok(n: String, c: bool, d: Variant = ""): print(("PASS  " if c else "FAIL  ") + n + "   " + str(d)); if not c: fails += 1
 func _ready():
 	p = world.player
-	if mode.begins_with("shots"): _shots(); return
+	if mode.begins_with("shots") and mode != "shotsfac": _shots(); return
 	if mode in ["testbot", "testfuzz"]: var b = load("res://tests_bot.gd").new(); b.t = self; b.world = world; add_child(b); await f(10); b.call(mode.trim_prefix("test")); return
+	if mode == "shotsfac": var fs = load("res://tests_factory.gd").new(); fs.t = self; fs.world = world; add_child(fs); await f(6); fs.shots(); return
 	var cb = load("res://tests_combat.gd").new(); cb.t = self; cb.world = world; add_child(cb)
 	if mode.begins_with("fight"): cb.shots(mode); return
 	world.weapons.set_physics_process(false)
 	var pl := BoxShape3D.new(); pl.size = Vector3(300, 2, 300); world.body(pl, Transform3D(Basis(), Vector3(0, Y - 1, 0)))
 	for x in [-2.6, 2.6]: var b := BoxShape3D.new(); b.size = Vector3(1.2, 40, 30); world.body(b, Transform3D(Basis(), Vector3(60 + x, Y + 20, 0)))
 	await f(10)
-	if mode != "testc": await _run()
-	clear(); world.weapons.set_physics_process(true); if not await cb.run(): ok("Combat checks ran to the end", false)
+	if mode not in ["testc", "testf"]: await _run()
+	clear(); world.weapons.set_physics_process(true)
+	if mode != "testf" and not await cb.run(): ok("Combat checks ran to the end", false)
+	clear(); world.weapons.current = 0
+	if mode != "testc":
+		var fb = load("res://tests_factory.gd").new(); fb.t = self; fb.world = world; add_child(fb)
+		if not await fb.run(): ok("Factory checks ran to the end", false)
 	print("FAILED: %d" % fails); get_tree().quit(1 if fails else 0)
 func _run():
 	var o := Vector3(0, Y + .05, 60)
