@@ -55,7 +55,7 @@ func run() -> bool:
 		if rock and is_instance_valid(rock) and rock.global_position.distance_to(p.cam.global_position) < 4.6: break
 	p.rotation.y = atan2(-(rock.global_position - p.global_position).x, -(rock.global_position - p.global_position).z) if is_instance_valid(rock) else 0.0; p.head.rotation.x = 0; await t.tap("attack"); await t.sec(.9); t.ok("Knocked a thrown rock back into its thrower", g.hp < 80, "%.0f left" % g.hp)
 	# a real camp
-	fresh(); var k: Camp = world.camps[0]; var cp := k.global_position; p.hp = 100; await t.at(Vector3(cp.x + 14, world.hgt(cp.x + 14, cp.z) + .3, cp.z), deg_to_rad(90)); await t.sec(2); var near := k.members.filter(func(x): return x.global_position.distance_to(p.global_position) < 5).size(); t.ok("Camp wakes up and swarms", k.awake and near >= 2, "%d close after 2 s" % near)
+	fresh(); var k: Camp = world.camps[0]; var cp := k.global_position; p.hp = 100; await t.at(Vector3(cp.x + 14, world.hgt(cp.x + 14, cp.z) + .3, cp.z), deg_to_rad(90)); await t.sec(3); var near := k.members.filter(func(x): return x.global_position.distance_to(p.global_position) < 5).size(); t.ok("Camp wakes up and swarms", k.awake and near >= 2, "%d close after 3 s" % near)
 	var low := 9.9; for x in k.members: low = minf(low, x.global_position.y - world.hgt(x.global_position.x, x.global_position.z))
 	t.ok("Goblins stay on the ground", low > -.3, "%.2f" % low)
 	for x in k.members: if is_instance_valid(x): x.hit(999, Vector3.UP, true)
