@@ -1,0 +1,80 @@
+name: Build pacman package
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: package
+  cancel-in-progress: false
+
+env:
+  GODOT: 4.8-stable
+  TEMPLATES: 4.8.stable
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - name: Tools
+        run: pacman -Syu --noconfirm --needed git github-cli unzip curl fontconfig libxcursor libxinerama libxrandr libxi libglvnd vulkan-icd-loader alsa-lib libxkbcommon wayland
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Cached Godot
+        id: godot
+        uses: actions/cache@v4
+        with:
+          path: /opt/godot
+          key: godot-${{ env.GODOT }}-linux
+
+      - name: Download Godot
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /opt/godot && cd /opt/godot
+          base=https://github.com/godotengine/godot/releases/download/$GODOT
+          curl -fsSL -o g.zip $base/Godot_v${GODOT}_linux.x86_64.zip && unzip -qo g.zip && mv Godot_v${GODOT}_linux.x86_64 godot && rm g.zip
+          curl -fsSL -o t.tpz $base/Godot_v${GODOT}_export_templates.tpz && unzip -qoj t.tpz templates/version.txt templates/linux_release.x86_64 && rm t.tpz
+
+      - name: Test and export
+        run: |
+          export HOME=/root
+          mkdir -p $HOME/.local/share/godot/export_templates/$TEMPLATES build
+          cp /opt/godot/version.txt /opt/godot/linux_release.x86_64 $HOME/.local/share/godot/export_templates/$TEMPLATES/
+          /opt/godot/godot --headless --import --path .
+          timeout 300 /opt/godot/godot --headless --fixed-fps 120 --path . -- test
+          /opt/godot/godot --headless --path . --export-release Linux "$PWD/build/binding-of-mist.x86_64"
+          test -s build/binding-of-mist.x86_64
+
+      - name: Package
+        run: |
+          git config --global --add safe.directory "$PWD"
+          export PKGVER=0.1.r$(git rev-list --count HEAD).g$(git rev-parse --short HEAD)
+          mkdir /tmp/pkg && cp packaging/* icon.png fonts/OFL.txt build/binding-of-mist.x86_64 /tmp/pkg/
+          useradd -m builder && chown -R builder /tmp/pkg
+          cd /tmp/pkg && su builder -c "PKGVER=$PKGVER makepkg -f --nodeps"
+          mkdir out && cp ./*.pkg.tar.zst out/ && cd out
+          repo-add binding-of-mist.db.tar.gz ./*.pkg.tar.zst
+          for f in db files; do rm -f binding-of-mist.$f && cp binding-of-mist.$f.tar.gz binding-of-mist.$f; done
+          rm -f ./*.old; ls -la
+          pacman -U --noconfirm ./*.pkg.tar.zst && binding-of-mist --headless --quit-after 60
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd /tmp/pkg/out
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "Latest build" --notes "Newest build of the game. The README explains how to install it with pacman."
+          new=$(basename ./*.pkg.tar.zst)
+          gh release upload latest "$new" --clobber
+          gh release upload latest binding-of-mist.db binding-of-mist.files --clobber
+          for old in $(gh release view latest --json assets --jq '.assets[].name' | grep '\.pkg\.tar\.zst$' | grep -vxF "$new"); do gh release delete-asset latest "$old" -y; done

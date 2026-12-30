@@ -2,7 +2,9 @@ extends Node
 ## Flies to a few spots, measures the real frame rate and saves pictures. Run the game with: -- tour
 var world
 func _ready():
-	var dir := OS.get_executable_path().get_base_dir() + "/report"; DirAccess.make_dir_recursive_absolute(dir)
+	var dir := OS.get_executable_path().get_base_dir() + "/report"
+	if DirAccess.make_dir_recursive_absolute(dir) != OK: dir = OS.get_user_data_dir() + "/report"; DirAccess.make_dir_recursive_absolute(dir) # installed copies cannot write next to themselves
+	print("Saving to ", dir)
 	await get_tree().process_frame
 	var p = world.player; p.set_physics_process(false); world.hud.pause(false); DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); world.hud.help.visible = false
 	var out := "%s\n%s\n" % [RenderingServer.get_video_adapter_name(), get_viewport().get_visible_rect().size]

@@ -1,0 +1,21 @@
+# Packages the already exported game. GitHub Actions sets PKGVER and puts the files next to this one.
+pkgname=binding-of-mist
+pkgver=${PKGVER:-0.1.0}
+pkgrel=1
+pkgdesc="First-person open-world action RPG with factory building"
+arch=('x86_64')
+url="https://github.com/meakaandre-tech/The-Binding-Of-Mist"
+license=('custom')
+depends=('vulkan-icd-loader' 'fontconfig' 'libglvnd' 'libxcursor' 'libxinerama' 'libxrandr' 'libxi' 'libxkbcommon' 'wayland' 'alsa-lib')
+optdepends=('vulkan-radeon: AMD graphics' 'vulkan-intel: Intel graphics' 'nvidia-utils: NVIDIA graphics')
+options=('!strip' '!debug')
+source=('binding-of-mist.x86_64' 'binding-of-mist.sh' 'binding-of-mist.desktop' 'icon.png' 'OFL.txt')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+
+package() {
+	install -Dm755 binding-of-mist.x86_64 "$pkgdir/usr/lib/binding-of-mist/binding-of-mist.x86_64"
+	install -Dm755 binding-of-mist.sh "$pkgdir/usr/bin/binding-of-mist"
+	install -Dm644 binding-of-mist.desktop "$pkgdir/usr/share/applications/binding-of-mist.desktop"
+	install -Dm644 icon.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/binding-of-mist.png"
+	install -Dm644 OFL.txt "$pkgdir/usr/share/licenses/binding-of-mist/font-OFL.txt"
+}

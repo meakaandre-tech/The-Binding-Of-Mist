@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=The Binding of Mist
+Comment=First-person open-world action RPG with factory building
+Exec=binding-of-mist
+Icon=binding-of-mist
+Terminal=false
+Categories=Game;ActionGame;
