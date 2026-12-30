@@ -44,6 +44,11 @@ var _hands: Array = []          # each hand holds a grip; its forearm always poi
 const WRIST := Vector3(.047, -.015, .145)
 var _pose := [Vector3.ZERO, Vector3.ZERO]
 var aim := 0.0
+var _mag: Node3D                # the magazine and bolt move on their own while reloading
+var _bolt: Node3D
+var _glass: ShaderMaterial      # spark in the chamber: goes dark when empty
+var _left := {}                 # the hand on the front of the rifle
+var _rl := 0.0                  # how far through the reload, 0 to 1
 var _muzzle: MeshInstance3D
 var _run := 0.0
 var on_target := false
@@ -92,10 +97,16 @@ func _ready():
 	put.call(_rifle, "teal", [[Kit.rbox(Vector3(.085, .115, .34), .03), Kit.X(Vector3(0, .055, -.06))], [Kit.rbox(Vector3(.06, .035, .20), .015), Kit.X(Vector3(0, .125, -.02))]])
 	put.call(_rifle, "steel", [[Kit.lathe([[.026, 0], [.026, .40], [.034, .41], [.034, .50], [.022, .505], [.022, .40]], 20), Transform3D(B, Vector3(0, .075, -.36))]])
 	put.call(_rifle, "brass", [[Kit.ring(.050, .024, .022, .005), Transform3D(B, Vector3(0, .075, -.24))], [Kit.ring(.050, .024, .022, .005), Transform3D(B, Vector3(0, .075, -.37))], [Kit.ring(.036, .012, .02, .005), Transform3D(B, Vector3(0, .075, -.62))], [Kit.rbox(Vector3(.012, .03, .012), .004), Kit.X(Vector3(0, .125, -.83))], [Kit.rbox(Vector3(.012, .024, .02), .004), Kit.X(Vector3(-.018, .152, .03))], [Kit.rbox(Vector3(.012, .024, .02), .004), Kit.X(Vector3(.018, .152, .03))], [Kit.ring(.034, .010, .008, .003), Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(0, -.02, .03))]])
-	put.call(_rifle, "spark", [[Kit.lathe([[.038, 0], [.038, .11]], 20), Transform3D(B, Vector3(0, .075, -.25))]])
+	put.call(_rifle, "spark", [[Kit.lathe([[.038, 0], [.038, .11]], 20), Transform3D(B, Vector3(0, .075, -.25))]]); _glass = M.spark.duplicate(); _rifle.get_child(-1).material_override = _glass
 	put.call(_rifle, "wood", [[Kit.rbox(Vector3(.062, .11, .30), .028), Transform3D(Basis(Vector3.RIGHT, .16), Vector3(0, .015, .26))], [Kit.rbox(Vector3(.05, .15, .06), .022), Transform3D(Basis(Vector3.RIGHT, -.30), Vector3(0, -.055, .075))], [Kit.rbox(Vector3(.06, .055, .24), .024), Kit.X(Vector3(0, .015, -.36))]])
-	put.call(_rifle, "navy", [[Kit.rbox(Vector3(.05, .16, .09), .018), Transform3D(Basis(Vector3.RIGHT, .12), Vector3(0, -.055, -.10))]])
-	hand.call(_rifle, Transform3D(Basis(Vector3.RIGHT, -.30), Vector3(-.012, -.055, .085)), Vector3(.44, -.52, .10)); hand.call(_rifle, Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3(0, -.004, -.36)), Vector3(-.42, -.62, -.10))
+	_mag = Node3D.new(); _rifle.add_child(_mag); var mb := Basis(Vector3.RIGHT, .12)
+	put.call(_mag, "navy", [[Kit.rbox(Vector3(.05, .19, .09), .016), Transform3D(mb, Vector3(0, -.070, -.10))]])
+	put.call(_mag, "brass", [[Kit.rbox(Vector3(.058, .022, .098), .008), Transform3D(mb, Vector3(0, -.160, -.111))], [Kit.rbox(Vector3(.056, .014, .096), .005), Transform3D(mb, Vector3(0, -.075, -.101))]])
+	put.call(_mag, "spark", [[Kit.rbox(Vector3(.054, .060, .020), .006), Transform3D(mb, Vector3(0, -.118, -.106))]])
+	_bolt = Node3D.new(); _rifle.add_child(_bolt); var bx := Basis(Vector3.BACK, PI / 2)
+	put.call(_bolt, "steel", [[Kit.lathe([[0, 0], [.011, 0], [.011, .055]], 12), Transform3D(bx, Vector3(-.035, .085, .02))]])
+	put.call(_bolt, "brass", [[Kit.lathe([[0, 0], [.018, .003], [.022, .014], [.018, .028], [0, .032]], 14), Transform3D(bx, Vector3(-.085, .085, .02))]])
+	hand.call(_rifle, Transform3D(Basis(Vector3.RIGHT, -.30), Vector3(-.012, -.055, .085)), Vector3(.44, -.52, .10)); hand.call(_rifle, Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3(0, -.004, -.36)), Vector3(-.42, -.62, -.10)); _left = _hands[-1]
 	_flash = OmniLight3D.new(); _flash.light_color = Color(.4, 1, .9); _flash.omni_range = 6; _flash.light_energy = 0; _flash.position = Vector3(.2, -.1, -1.2); add_child(_flash)
 	# muzzle flash: a little star that lives for a few hundredths of a second
 	var sm := SurfaceTool.new(); sm.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -220,9 +231,11 @@ func _see(a: Vector3, b: Vector3) -> bool: return _ray(a, b).is_empty()
 func _gun(dt):
 	aim = move_toward(aim, 1.0 if Input.is_action_pressed("aim") and reload_t <= 0 else 0.0, dt * 7)
 	if reload_t > 0:
-		reload_t -= dt; if reload_t <= 0: ammo = MAG; world.sfx.play("reload", .4)
+		var was := 1 - reload_t / RELOAD; reload_t -= dt; var now := 1 - reload_t / RELOAD
+		for e in [[.02, "cloth", .35], [.20, "magout", .6], [.665, "magin", .8], [.70, "charge", .4], [.79, "rack", .55], [.885, "magin", .5]]: if was < e[0] and now >= e[0]: world.sfx.play(e[1], e[2])
+		if reload_t <= 0: ammo = MAG
 		return
-	if (Input.is_action_just_pressed("reload") and ammo < MAG) or (ammo <= 0 and Input.is_action_just_pressed("attack")): reload_t = RELOAD; world.sfx.play("reload", .4, .8); return
+	if (Input.is_action_just_pressed("reload") and ammo < MAG) or (ammo <= 0 and Input.is_action_just_pressed("attack")): reload_t = RELOAD; return
 	if Input.is_action_pressed("attack") and _shot_t <= 0 and ammo > 0 and _swap < .3: _fire()
 
 func _fire():
@@ -237,7 +250,7 @@ func _fire():
 	if tg: tg.hit(SHOT * (HEAD if head else 1.0), f * 4 + Vector3.UP, false); world.fx.chips(e, -f, world.mats.goblin, 5, 4); world.hud.mark(head)
 	elif not h.is_empty(): world.impact(h, 3, 3.0)
 	_muzzle.visible = true; _muzzle.rotation.z = randf() * TAU; _muzzle.scale = Vector3.ONE * randf_range(.8, 1.25); _kick = 1.0; _flash.light_energy = 3.0; player.look(randf_range(-.002, .002), .006 * (1 - .4 * aim))
-	if ammo <= 0: reload_t = RELOAD; world.sfx.play("reload", .4, .8)
+	if ammo <= 0: reload_t = RELOAD
 
 func _process(dt):
 	_kick = lerpf(_kick, 0, 1 - exp(-16 * dt)); _flash.light_energy = lerpf(_flash.light_energy, 0, 1 - exp(-30 * dt)); _swap = move_toward(_swap, 0, dt * 5); _shake = lerpf(_shake, 0, 1 - exp(-11 * dt)); _view = _view.lerp(Vector3.ZERO, 1 - exp(-13 * dt)); player.cam.rotation = _view
@@ -256,14 +269,36 @@ func _process(dt):
 			var c := clampf((_hold - WIND) / (CHARGE - WIND), 0, 1); var b := Transform3D(Basis.from_euler(CHARGED[1] * (PI / 180)), CHARGED[0]); b.origin += Vector3(randfn(0, 1), randfn(0, 1), 0) * (.004 if c >= 1 else 0.0); _sword.transform = _arc(_st).interpolate_with(b, c * c * (3 - 2 * c))
 		else: var x := _arc(_st); var e := clampf((_st - _swing.k[-2][0]) / (_swing.k[-1][0] - _swing.k[-2][0]), 0, 1); x.origin += off * e; x.basis = x.basis * Basis.from_euler(tw * e * PI / 180); _sword.transform = x
 	else:
-		var a := aim * aim * (3 - 2 * aim); var rl := sin(PI * clampf(reload_t / RELOAD, 0, 1)) if reload_t > 0 else 0.0
-		_rifle.position = R_IDLE[0].lerp(R_AIM[0], a) + off * (1 - .75 * a) + Vector3(0, -.10 * rl, .055 * _kick); _rifle.rotation_degrees = R_IDLE[1].lerp(R_AIM[1], a) + tw * (1 - .7 * a) + Vector3(3.5 * _kick * (1 - .6 * a) - 18 * rl, 0, 34 * rl)
+		var a := aim * aim * (3 - 2 * aim); _rl = 1 - reload_t / RELOAD if reload_t > 0 else 0.0
+		var up := smoothstep(0, .13, _rl) * (1 - smoothstep(.90, 1.0, _rl)) if _rl > 0 else 0.0
+		# small knocks as each part moves: magazine out, magazine in, bolt back, bolt forward
+		var jolt := Vector3(0, -.020 * _bump(.23, .05) + .034 * _bump(.675, .045), .030 * _bump(.84, .06) - .026 * _bump(.90, .035)); var turn := Vector3(-3.0 * _bump(.23, .06) + 6.0 * _bump(.68, .06) - 4.0 * _bump(.90, .05), 0, 4.0 * _bump(.84, .06))
+		_rifle.position = R_IDLE[0].lerp(R_AIM[0], a) + off * (1 - .75 * a) + Vector3(0, 0, .055 * _kick) + Vector3(-.085, .055, -.03) * up + jolt; _rifle.rotation_degrees = R_IDLE[1].lerp(R_AIM[1], a) + tw * (1 - .7 * a) + Vector3(3.5 * _kick * (1 - .6 * a), 0, 0) + Vector3(17, 16, -30) * up + turn
+		_reload_parts()
 	_draw_trail(dt)
 	for h in _hands:
 		h.fist.visible = h.on.visible; h.arm.visible = h.on.visible
 		var g: Transform3D = h.on.transform * h.grip; var y := g.basis.y.normalized(); var to: Vector3 = h.elbow - g.origin; var z := to - y * to.dot(y); if z.length() < .05: z = g.basis.z
 		z = z.normalized(); var b := Basis(y.cross(z), y, z); h.fist.transform = Transform3D(b, g.origin); var wr := g.origin + b * WRIST; var d: Vector3 = (h.elbow - wr).normalized().lerp(z, .25).normalized(); var x := y.cross(d).normalized() if absf(y.dot(d)) < .98 else b.x
 		h.arm.transform = Transform3D(Basis(x, d.cross(x), d) * Basis(Vector3.RIGHT, -.11), wr).scaled_local(Vector3(1, 1, maxf(1.35, wr.distance_to(h.elbow) / .26)))
+
+func _bump(at: float, w: float) -> float: return maxf(0, 1 - absf(_rl - at) / w) if _rl > 0 else 0.0
+
+## Where the magazine, the bolt and the left hand are at this point of the reload.
+func _reload_parts():
+	var u := _rl; var hold := Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3(0, -.004, -.36))
+	var drop := smoothstep(.20, .34, u) if u < .45 else 1 - smoothstep(.47, .67, u); drop = pow(drop, 1.5) if u < .45 else drop
+	var m := Transform3D(Basis(Vector3.RIGHT, .55 * drop) * Basis(Vector3.BACK, .35 * drop), Vector3(-.10, -.62, .10) * drop); _mag.transform = m if u > 0 else Transform3D()
+	var back := smoothstep(.79, .86, u) * (1 - smoothstep(.885, .905, u)); _bolt.position.z = .085 * back + (.05 * maxf(0, _kick - .4) if u <= 0 else 0.0)
+	var on_mag := _mag.transform * Transform3D(Basis(Vector3.RIGHT, .12), Vector3(-.004, -.125, -.100)); var on_bolt := Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(-.088, .085, .02 + .085 * smoothstep(.79, .86, u)))
+	var g := hold
+	if u > 0:
+		if u < .17: g = hold.interpolate_with(on_mag, smoothstep(.03, .16, u))
+		elif u < .70: g = on_mag
+		elif u < .88: g = on_mag.interpolate_with(on_bolt, smoothstep(.70, .78, u))
+		else: g = on_bolt.interpolate_with(hold, smoothstep(.89, .99, u))
+	_left.grip = g; _left.elbow = Vector3(-.42, -.62, -.10).lerp(Vector3(-.40, -.60, .02), clampf(u * 6, 0, 1) * (1 - smoothstep(.9, 1, u)))
+	var full := 1.0 if ammo > 0 and u < .22 else (smoothstep(.70, .82, u) if u > 0 else .0); _glass.set_shader_parameter("power", .10 + 1.2 * full + .9 * _bump(.80, .10))
 
 func _draw_trail(dt):
 	for q in _tp: q[2] += dt

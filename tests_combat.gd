@@ -117,6 +117,15 @@ func shots(m: String):
 		var tb: StaticBody3D = null; for x0 in world.find_children("*", "StaticBody3D", true, false): if x0.get_meta("made_of", "") == "wood" and x0.get_parent() == world and x0.position.distance_to(Vector3(0, 0, 40)) < 60: tb = x0; break
 		var tp := tb.global_position + Vector3(0, 0, 2.3); tp.y = world.hgt(tp.x, tp.z) + .2; p.teleport(tp, 0); W.current = 0; await t.f(10); p.set_physics_process(false); W.set_physics_process(false); p.head.rotation.x = -.05
 		W._begin("light_r"); W._st = .30; W._tl = .30; W._strike(); W._stop = 0; await t.f(9); await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("/home/claude/tree.png"); get_tree().quit(); return
+	if m == "fightreload":
+		var q4 := cp + Vector3(9, 0, 9); q4.y = world.hgt(q4.x, q4.z) + .2; for x in k.members: x._go(Goblin.G.IDLE); x.set_physics_process(false)
+		p.teleport(q4, deg_to_rad(45)); W.current = 1; W.ammo = 0; p.head.rotation.x = -.10; await t.f(6); p.set_physics_process(false); W.set_physics_process(false); W._run = 0
+		var U := [.0, .08, .16, .22, .27, .32, .50, .57, .62, .67, .72, .78, .83, .87, .90, .96]
+		for i in 16:
+			W.reload_t = Weapons.RELOAD * (1 - U[i]) if i > 0 else 0.0; RenderingServer.render_loop_enabled = true
+			for n in 3: await get_tree().process_frame
+			await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("/home/claude/w%02d.png" % i)
+		get_tree().quit(); return
 	if m == "fightrun": # a scripted fight, saved as a strip of frames
 		var c0: Vector3 = k.global_position; var st := c0 + Vector3(12, 0, 5); st.y = world.hgt(st.x, st.z) + .3; p.teleport(st, atan2(12, 5)); p.hp = 100; W.current = 0; await t.f(30); t.sprint(); var shot := 0
 		for i in 1500:
