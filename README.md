@@ -1,6 +1,6 @@
 # The Binding of Mist
 
-A first-person open-world action RPG with factory building. Playable so far: every move, a timed course, rideable spark pipes, a working steam engine, and three goblin camps to fight with a hammer or a rifle.
+A first-person open-world action RPG with factory building. Playable so far: every move, a timed course, rideable spark pipes, a working steam engine, and three goblin camps to fight with a sword or a rifle.
 
 ## Install on Arch or CachyOS
 
@@ -24,7 +24,7 @@ Open `project.godot` in Godot 4.8 and press F5.
 | `kit.gd` | Small modelling kit: rounded boxes, lathed shapes, tubes, rivets |
 | `hud.gd` | Stamina, timer, help and settings |
 | `shaders/` | The painted look |
-| `weapons.gd` | Hammer and rifle. Damage, reach and speeds are at the top |
+| `weapons.gd` | Sword and rifle. Damage, reach and speeds are at the top |
 | `goblin.gd`, `camp.gd`, `thrown_rock.gd` | Goblins, their camps and the rocks they throw |
 | `sfx.gd`, `fx.gd` | Sounds made in code, and chips, puffs and tracers |
 | `tests.gd`, `tests_combat.gd` | 28 movement and 21 combat checks: `godot --headless --fixed-fps 120 --path . -- test` |

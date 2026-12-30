@@ -23,12 +23,12 @@ func fresh(yaw := 0.0): wipe(); c.members = []; c.tokens = 2; c.downs = 0; for a
 func at(): fresh(); await t.f(2); world.weapons._swing = {}; world.weapons.reload_t = 0; world.weapons.ammo = 20; p.stamina = 3; await t.at(O); p.head.rotation.x = -.25; p.hp = 100; p._safe = 0; await t.f(4)
 func run() -> bool:
 	p = world.player; c = FakeCamp.new(); world.add_child(c); var W: Weapons = world.weapons; var F := Vector3(0, 0, -1)
-	W.current = 0; await at(); var g := gob(O + F * 1.9); await t.f(3); await t.tap("attack"); await t.f(50); t.ok("Hammer light hit", absf(g.hp - 50) < .1, "%.0f left" % g.hp)
+	W.current = 0; await at(); var g := gob(O + F * 1.9); await t.f(3); await t.tap("attack"); await t.f(50); t.ok("Sword light hit", absf(g.hp - 50) < .1, "%.0f left" % g.hp)
 	await at(); g = gob(O + F * 1.9); var b := gob(O - F * 1.9); await t.f(3); await t.tap("attack"); await t.f(50); t.ok("Swings only hit in front", g.hp < 80 and b.hp > 79)
 	await at(); g = gob(O + F * 5.4); await t.f(3); await t.tap("attack"); await t.f(50); t.ok("Out of reach misses", g.hp > 79)
 	await at(); g = gob(O + F * 3.6); g.set_physics_process(true); await t.f(3); t.dn("attack"); await t.sec(.5); t.up("attack"); await t.f(3); var lunge := p.hspeed(); await t.sec(.5); t.ok("Heavy lunges and kills", lunge > 12 and (not is_instance_valid(g) or g.dead), "%.1f m/s" % lunge)
 	await at(); g = gob(O + F * 8.5); await t.sprint(); await t.sec(.35); while p.global_position.distance_to(g.global_position) > 3.6: await t.f()
-	var was := p.sprinting; await t.tap("attack"); await t.f(18); t.ok("Sprint attack hits hard, then ends the sprint", was and absf(g.hp - 20) < .1 and not p.sprinting, "%.0f left" % g.hp); await t.sec(.4); t.ok("Back to walking speed after it", p.hspeed() < 6.2, "%.1f" % p.hspeed()); t.clear()
+	var was := p.sprinting; await t.tap("attack"); await t.f(32); t.ok("Sprint attack hits hard, then ends the sprint", was and absf(g.hp - 20) < .1 and not p.sprinting, "%.0f left" % g.hp); await t.sec(.4); t.ok("Back to walking speed after it", p.hspeed() < 6.2, "%.1f" % p.hspeed()); t.clear()
 	# rifle
 	W.current = 1; W._swap = 0; await at(); p.head.rotation.x = -.15; g = gob(O + F * 8); p.head.rotation.x = -atan2(p.cam.global_position.y - (O.y + .48), 8.0); t.dn("aim"); await t.sec(.3); t.dn("attack"); await t.f(3); t.up("attack"); await t.f(3); t.ok("Rifle body shot", absf(g.hp - 56) < .1 and W.ammo == 19, "%.0f left" % g.hp)
 	p.head.rotation.x = -atan2(p.cam.global_position.y - (O.y + 1.0), 8.0); await t.sec(.3); var h0 := g.hp; await t.tap("attack"); await t.f(3); t.ok("Headshot does more", h0 - g.hp > 35, "%.0f" % (h0 - g.hp)); t.up("aim")
@@ -99,6 +99,17 @@ func shots(m: String):
 			if i == 0: W._fire(); await get_tree().process_frame
 			await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("/home/claude/g%d.png" % i); p.set_physics_process(true); W.set_physics_process(true); p.dead = false; W.reload_t = 0
 		get_tree().quit(); return
+	if m.begins_with("fightswing"): # one attack, frame by frame, against a goblin
+		var nm := m.trim_prefix("fightswing"); var q3 := cp + Vector3(9, 0, 9); q3.y = world.hgt(q3.x, q3.z) + .2; for x in k.members: x._go(Goblin.G.IDLE); x.set_physics_process(false)
+		p.teleport(q3, deg_to_rad(45)); W.current = 0; p.head.rotation.x = -.12; await t.f(6); p.set_physics_process(false); W.set_physics_process(false)
+		var g3 := gob(p.global_position + Basis(Vector3.UP, p.rotation.y) * Vector3(.1, 0, -2.0)); g3._yaw = p.rotation.y + PI; for z in 20: g3._animate(.03)
+		W._begin(nm); var T: Array = [0.0, .04, .10, .19, .215, .235, .255, .275, .30, .34, .42, .52, .55, .59, .64, .74] if nm != "heavy" else [0.0, .03, .06, .085, .10, .12, .14, .16, .19, .22, .28, .40, .50, .54, .60, .70]
+		for i in 16:
+			var was: float = W._st; W._st = T[i]
+			if was < W._swing.hit and T[i] >= W._swing.hit: W._strike(); W._stop = 0
+			for n in 3: await get_tree().process_frame
+			await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("/home/claude/w%02d.png" % i)
+		get_tree().quit(); return
 	if m == "fightrun": # a scripted fight, saved as a strip of frames
 		var c0: Vector3 = k.global_position; var st := c0 + Vector3(12, 0, 5); st.y = world.hgt(st.x, st.z) + .3; p.teleport(st, atan2(12, 5)); p.hp = 100; W.current = 0; await t.f(30); t.sprint(); var shot := 0
 		for i in 1500:
@@ -120,9 +131,9 @@ func shots(m: String):
 		if i in [0, 3]: gs[1].state = Goblin.G.WINDUP; gs[1]._dur = .5; gs[1]._t = .45; gs[0]._walk = 1.2; gs[0].velocity = Vector3(5, 0, 0); gs[0].hurt_at = 0; gs[0].hp = 40
 		for g in gs: for z in 30: g._animate(.03)
 		p.head.rotation.x = -.10; W.set_physics_process(false)
-		if i == 2: W._begin("light_r"); W._st = .165
-		if i == 4: W._held = true; W._hold = .5
-		if i == 5: W._begin("heavy"); W._st = .15; gs[1]._flash = 1; for g in gs: g._animate(.01)
+		if i == 2: W._begin("light_r"); W._st = .262
+		if i == 4: W._begin("light_r"); W._st = .19; W._wait = true; W._hold = .5
+		if i == 5: W._begin("heavy"); W._st = .12; gs[1]._flash = 1; for g in gs: g._animate(.01)
 		W.aim = 1.0 if i == 3 else 0.0
 		p.set_physics_process(false); await t.f(14); for z in 3: await RenderingServer.frame_post_draw
 		if i == 5: world.fx.chips(gs[1].centre(), Vector3.UP, world.mats.goblin, 14, 5); world.hud.mark(true); await RenderingServer.frame_post_draw; await RenderingServer.frame_post_draw

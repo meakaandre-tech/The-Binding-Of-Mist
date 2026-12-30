@@ -1,5 +1,5 @@
 class_name ThrownRock extends Node3D
-## A lobbed rock. Hit it with the hammer to send it back.
+## A lobbed rock. Hit it with the sword to send it back.
 const GRAV := 16.0
 var world
 var owner_goblin
