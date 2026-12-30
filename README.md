@@ -1,6 +1,6 @@
 # The Binding of Mist
 
-A first-person open-world action RPG with factory building. This is the movement test: every move, a timed course, rideable spark pipes, a steam engine and a smelter.
+A first-person open-world action RPG with factory building. This is the movement test: every move, a timed course, rideable spark pipes and a working steam engine.
 
 Open `project.godot` in Godot 4.8 and press F5.
 

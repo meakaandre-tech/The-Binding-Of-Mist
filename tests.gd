@@ -81,11 +81,11 @@ func _shots():
 			await get_tree().process_frame; await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png("/home/claude/r/%03d.png" % i)
 		get_tree().quit(); return
-	var S := [[Vector3(3, 0, 26), 25.0, 5.0], [Vector3(6, 0, -12), -22.0, 8.0], [Vector3(-12, 0, 16), 24.0, 10.0], [Vector3(-17, world.P + .1, -57.6), -70.0, 0.0], [Vector3(0, 0, -7.5), -12.0, 3.0], [Vector3(3, 0, -10), -25.0, 6.0]]
+	var S := [[Vector3(3, 0, 26), 25.0, 5.0], [Vector3(1, 0, -6.5), -30.0, 6.0], [Vector3(-6, 0, 2), -30.0, 5.0], [Vector3(-17, world.P + .1, -57.6), -70.0, 0.0], [Vector3(-33, 0, 20), 100.0, 8.0], [Vector3(19, 0, -66), -13.0, 14.0]]
 	RenderingServer.render_loop_enabled = true; world.hud.pause(false)
 	for i in S.size():
 		if mode.length() > 5 and not str(i) in mode: continue
-		world.set_time([0, 0, 2, 0, 0, 1][i])
+		world.set_time(2 if i == 2 else 0)
 		var v: Vector3 = S[i][0]; if v.y == 0: v.y = world.hgt(v.x, v.z) + .2
 		p.teleport(v, deg_to_rad(S[i][1])); p.head.rotation.x = deg_to_rad(S[i][2]); world.hud.help.visible = i == 0
 		if i == 3: await f(4); p._try_grab(); await f(80)

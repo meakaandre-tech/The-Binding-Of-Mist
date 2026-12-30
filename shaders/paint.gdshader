@@ -3,7 +3,7 @@ render_mode diffuse_lambert_wrap;
 #include "res://shaders/paint.gdshaderinc"
 // One shader for machines, rocks, wood and creatures.
 uniform vec3 lit:source_color=vec3(.8); uniform vec3 shade:source_color=vec3(.3);
-uniform float gloss=.5; uniform float metal=0.; uniform float strokes=.6; uniform float scale=.22; uniform float rim_k=.25; uniform bool local=false; uniform float mossy=0.; uniform float edge=0.; uniform vec3 edge_col:source_color=vec3(1.,.93,.80); uniform float strata=0.;
+uniform float gloss=.5; uniform float metal=0.; uniform float strokes=.6; uniform float scale=.22; uniform float rim_k=.25; uniform bool local=false; uniform float mossy=0.; uniform float edge=0.; uniform vec3 edge_col:source_color=vec3(1.,.93,.80); uniform float strata=0.; uniform float mist_k=1.;
 varying vec3 w; varying vec3 n; varying vec3 p;
 void vertex(){w=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;n=normalize((MODEL_MATRIX*vec4(NORMAL,0.)).xyz);p=local?VERTEX:w;}
 void fragment(){float b=texture(brush,dom(p,n)*scale).r-.5;float t=smoothstep(-.75,.85,n.y+b*strokes*1.6);
@@ -13,5 +13,5 @@ void fragment(){float b=texture(brush,dom(p,n)*scale).r-.5;float t=smoothstep(-.
   c=mix(c,c*vec3(.80,.76,.88),smoothstep(.44,.34,s)*side*.22);c=mix(c,vec3(.95,.92,.95),smoothstep(.60,.74,s)*side*.14);}
  float wr=smoothstep(.55,.90,(1.-COLOR.r)+b*.9);c=mix(c,edge_col,wr*edge);
  if(mossy>0.)c=mix(c,meadow(w.xz)*1.05,smoothstep(.74,.80,n.y+b*.22)*mossy);
- ALBEDO=mist_tint(c,w);ROUGHNESS=clamp(1.-gloss+b*.15,.08,1.);METALLIC=metal;SPECULAR=.35+.3*gloss;
+ ALBEDO=mix(c,mist_tint(c,w),mist_k);ROUGHNESS=clamp(1.-gloss+b*.15,.08,1.);METALLIC=metal;SPECULAR=.35+.3*gloss;
  RIM=rim_k;RIM_TINT=.35;}

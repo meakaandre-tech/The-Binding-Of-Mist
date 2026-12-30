@@ -126,13 +126,13 @@ func _ready():
 		"navy": pm.call(Color(.16, .20, .42), Color(.07, .07, .22), {"edge": .6, "edge_col": Color(.62, .66, .80), "gloss": .5, "strokes": .35, "rim_k": .3}),
 		"red": pm.call(Color(.93, .24, .22), Color(.45, .06, .20), {"edge": 0.6, "gloss": .62, "strokes": .30}),
 		"wood": pm.call(Color(.86, .54, .30), Color(.40, .19, .18), {"edge": 0.45, "gloss": .25, "strokes": .9, "scale": .6}),
-		"rock": pm.call(Color(.93, .82, .82), Color(.64, .52, .64), {"strata": 1.0, "gloss": .22, "strokes": .16, "local": false, "scale": .10, "mossy": 0.0, "rim_k": .18, "edge": .60, "edge_col": Color(.93, .98, .97)}),
-		"cliff": pm.call(Color(.92, .85, .82), Color(.68, .59, .68), {"strata": 2.0, "gloss": .15, "strokes": .15, "local": false, "scale": .030, "mossy": .95, "rim_k": .10, "edge": .45, "edge_col": Color(.95, .97, .97)}),
+		"rock": pm.call(Color(.93, .82, .82), Color(.64, .52, .64), {"strata": 1.0, "gloss": .22, "strokes": .16, "local": false, "scale": .10, "mossy": 0.0, "rim_k": .18, "edge": .22, "edge_col": Color(.93, .98, .97)}),
+		"cliff": pm.call(Color(.92, .85, .82), Color(.68, .59, .68), {"strata": 2.0, "gloss": .15, "strokes": .15, "local": false, "scale": .030, "mossy": .95, "rim_k": .10, "edge": 0.0}),
 		"loose": pm.call(Color(.97, .88, .90), Color(.56, .46, .66), {"gloss": .22, "strokes": .55, "local": false, "scale": .2, "rim_k": .15}),
 		"rope": pm.call(Color(.95, .78, .48), Color(.55, .34, .22), {"gloss": .1}), "spark": sh("spark"), "stone": sh("stone")}
 	loose_mat = M.loose
 	player = Player.new(); add_child(player)
-	_land(); _course(M, M.stone, M.brass); _engine(M); _smelter(M, Vector3(3.2, 1.2, -17.5), 14.0); _trees(M); _rocks(M); _mist_and_light(); _grass()
+	_land(); _course(M, M.stone, M.brass); _engine(M); _trees(M); _rocks(M); _mist_and_light(); _grass()
 	ring_mesh = add(tor(1.80, 2.0), sh("spark", {"along": 6.0, "power": 1.6}))
 	hud = preload("res://hud.gd").new(); hud.world = self; add_child(hud)
 	respawn()
@@ -278,41 +278,6 @@ func _engine(M):
 	var ps := SphereMesh.new(); ps.radius = .5; ps.height = 1.0; ps.radial_segments = 20; ps.rings = 10
 	var pf = multi(ps, sh("puff"), px, pc, false); pf.custom_aabb = AABB(e.position + Vector3(-10, 5, -15), Vector3(40, 30, 30))
 
-func _smelter(M, pos: Vector3, yaw: float):
-	## the first real building: chunky enamel panels, a big window onto the melt, a hopper on top
-	var e := Node3D.new(); add_child(e); e.position = pos; e.rotation_degrees.y = yaw; foot.append(Rect2(pos.x - 3.6, pos.z - 3.2, 7.2, 6.4)); var P_ := {}
-	var pt := func(k: String, m: Mesh, p := Vector3.ZERO, r := Vector3.ZERO, sc := Vector3.ONE):
-		if not P_.has(k): P_[k] = []
-		P_[k].append([m, Transform3D(Basis.from_euler(r * PI / 180.0).scaled_local(sc), p)])
-	var bs := BoxShape3D.new(); bs.size = Vector3(5.0, 3.6, 3.2); body(bs, e.transform * Transform3D(Basis(), Vector3(0, 1.7, 0)))
-	pt.call("navy", Kit.rbox(Vector3(5.6, .42, 3.7), .14), Vector3(0, .16, 0)); for x in [-2.35, 2.35]: for z in [-1.4, 1.4]: pt.call("navy", Kit.cyl(.34, .5, .07, 20), Vector3(x, .02, z)); pt.call("brass", Kit.bolt(.09), Vector3(x, .37, z * 1.12))
-	pt.call("cream", Kit.rbox(Vector3(3.5, 2.7, 2.9), .34), Vector3(.72, 1.72, 0)); pt.call("cream", Kit.rbox(Vector3(3.62, .50, 3.02), .18), Vector3(.72, .72, 0)) # main cabinet and skirt
-	pt.call("teal", Kit.rbox(Vector3(1.7, 3.35, 3.05), .38), Vector3(-1.72, 2.02, 0)); pt.call("teal", Kit.rbox(Vector3(3.6, .62, 3.06), .26), Vector3(.74, 2.98, 0)) # side tower and roof cap
-	pt.call("cream", Kit.rbox(Vector3(1.78, .34, 3.13), .14), Vector3(-1.72, 2.72, 0)); pt.call("navy", Kit.rbox(Vector3(1.76, .16, 3.11), .06), Vector3(-1.72, 2.42, 0))
-	# window: thick frame, molten metal behind it, bars
-	pt.call("navy", Kit.rbox(Vector3(2.62, 1.62, .34), .30), Vector3(.86, 1.88, 1.42)); pt.call("cream", Kit.rbox(Vector3(2.9, .24, .5), .11), Vector3(.86, 2.72, 1.50)); pt.call("cream", Kit.rbox(Vector3(2.9, .24, .56), .11), Vector3(.86, 1.02, 1.50))
-	var melt := ShaderMaterial.new(); melt.shader = load("res://shaders/melt.gdshader"); melt.set_shader_parameter("brush", tx.brush); add(Kit.rbox(Vector3(2.16, 1.18, .12), .05), melt, Vector3(.86, 1.88, 1.56), Vector3.ZERO, Vector3.ONE, e)
-	for x in [.16, .86, 1.56]: pt.call("brass", Kit.rbox(Vector3(.09, 1.32, .12), .04), Vector3(x, 1.88, 1.66))
-	# glowing status strip and round gauge on the tower, name plate with a flame
-	var glow := StandardMaterial3D.new(); glow.albedo_color = Color(.1, .5, .5); glow.emission_enabled = true; glow.emission = Color(.16, 1, .88); glow.emission_energy_multiplier = 1.7
-	pt.call("navy", Kit.rbox(Vector3(1.10, .36, .16), .15), Vector3(-1.72, 3.22, 1.50)); add(Kit.rbox(Vector3(.88, .17, .12), .08), glow, Vector3(-1.72, 3.22, 1.57), Vector3.ZERO, Vector3.ONE, e)
-	pt.call("cream", Kit.lathe([[0, -.1], [.46, -.1], [.52, -.04], [.52, .08], [.46, .14], [.38, .12], [.38, .06], [0, .06]], 36), Vector3(-1.72, 1.62, 1.54), Vector3(90, 0, 0)); pt.call("red", Kit.rbox(Vector3(.05, .34, .04), .015), Vector3(-1.64, 1.72, 1.64), Vector3(0, 0, -35)); pt.call("brass", Kit.cyl(.06, .1), Vector3(-1.72, 1.62, 1.64), Vector3(90, 0, 0))
-	for k in 7: var a := PI * .75 - PI * 1.5 * k / 6 + PI / 2; pt.call("navy", Kit.rbox(Vector3(.03, .08, .03), .01), Vector3(-1.72 + cos(a) * .30, 1.62 + sin(a) * .30, 1.615), Vector3(0, 0, rad_to_deg(a) - 90))
-	pt.call("navy", Kit.rbox(Vector3(1.0, .5, .12), .1), Vector3(-1.72, .78, 1.52)); for k in 4: pt.call("teal", Kit.rbox(Vector3(.8, .05, .05), .02), Vector3(-1.72, .63 + k * .10, 1.59))
-	for c in [Vector3(-2.36, 3.42, 1.46), Vector3(-1.08, 3.42, 1.46), Vector3(-2.36, .62, 1.5), Vector3(2.24, 2.98, 1.52), Vector3(-.70, 2.98, 1.52)]: pt.call("brass", Kit.bolt(.07), c, Vector3(90, 0, 0))
-	# hopper, chimney, side pipes
-	pt.call("brass", Kit.lathe([[.55, 0], [.62, .04], [.62, .14], [.50, .20], [.50, .34], [1.02, .92], [1.12, .95], [1.12, 1.10], [1.02, 1.13], [.94, 1.04], [.42, .40]], 36), Vector3(1.0, 3.22, 0)); pt.call("navy", Kit.cyl(.98, .06), Vector3(1.0, 4.18, 0))
-	pt.call("cream", Kit.lathe([[.44, 0], [.44, .16], [.34, .24], [.32, 1.35], [.40, 1.40], [.40, 1.56], [.32, 1.60], [.32, 1.75], [.52, 2.02], [.54, 2.10], [.46, 2.12], [.28, 1.8]], 32), Vector3(-1.72, 3.62, -.45)); pt.call("teal", Kit.ring(.37, .06, .12), Vector3(-1.72, 4.45, -.45))
-	pt.call("cream", Kit.tube(Kit.curve([Vector3(2.3, 2.45, -.6), Vector3(2.95, 2.45, -.6), Vector3(3.1, 2.1, -.6), Vector3(3.1, .1, -.6)], 26, .5), .24, 18)); for v in [[Vector3(2.52, 2.45, -.6), 90.0], [Vector3(3.1, 1.5, -.6), 0.0], [Vector3(3.1, .45, -.6), 0.0]]: pt.call("teal", Kit.ring(.32, .10, .11), v[0], Vector3(0, 0, v[1]))
-	# belt mouths, in and out
-	for x in [-1.0, 1.0]: pt.call("navy", Kit.rbox(Vector3(.5, 1.0, 1.5), .2), Vector3(2.55 * x - (.05 if x < 0 else -.05), 1.0, .55 if x > 0 else 0.0)); pt.call("brass", Kit.rbox(Vector3(.62, .14, 1.62), .05), Vector3(2.58 * x, 1.56, .55 if x > 0 else 0.0))
-	for k in P_: add(Kit.merge(P_[k]), M[k], Vector3.ZERO, Vector3.ZERO, Vector3.ONE, e)
-	var l := OmniLight3D.new(); l.position = Vector3(.86, 1.9, 2.6); l.light_color = Color(1, .48, .16); l.light_energy = 2.2; l.omni_range = 5.5; e.add_child(l)
-	# spark lamps by the door
-	for z in [Vector3(-3.6, 0, 2.6), Vector3(3.5, 0, 2.7)]:
-		add(Kit.merge([[Kit.cyl(.30, .34, .06, 24), Transform3D(Basis(), Vector3(0, .12, 0))], [Kit.cyl(.25, .22, .05, 24), Transform3D(Basis(), Vector3(0, .84, 0))]]), M.teal, z, Vector3.ZERO, Vector3.ONE, e); add(Kit.cyl(.24, .34, .05, 24), M.cream, z + Vector3(0, .5, 0), Vector3.ZERO, Vector3.ONE, e)
-		add(Kit.cyl(.20, .12, .02, 24), glow, z + Vector3(0, .70, 0), Vector3.ZERO, Vector3.ONE, e); add(sph(.20), glow, z + Vector3(0, .95, 0), Vector3.ZERO, Vector3(1, .6, 1), e)
-
 func _crate(e, M, p: Vector3, s: float, yaw: float):
 	var a := []; var ir := []
 	for ax in 3:
@@ -323,12 +288,11 @@ func _crate(e, M, p: Vector3, s: float, yaw: float):
 
 func _leafball(st: SurfaceTool, c: Vector3, R: float, r: RandomNumberGenerator, y0: float, y1: float):
 	## a puffy ball of big overlapping leaves, laid like scales so the outline stays round and soft
-	var n := int(95 * R * R / 2.2)
+	var n := int(125 * R * R / 2.2)
 	for i in n:
 		var y := 1.0 - 2.0 * (i + .5) / n; var a := i * 2.39996; var q := sqrt(1 - y * y); var d := Vector3(cos(a) * q, y, sin(a) * q)
-		if d.y < -.75: continue
 		d = (d + Vector3(r.randfn(), r.randfn(), r.randfn()) * .10).normalized(); var p := c + d * R * Vector3(1, .84, 1)
-		var dn := (Vector3.DOWN - d * Vector3.DOWN.dot(d) + d * .42 + Vector3(r.randfn(), 0, r.randfn()) * (.16 + 1.1 * smoothstep(.45, .95, d.y)) - d * .30 * smoothstep(.45, .95, d.y)).normalized(); var sd := dn.cross(d).normalized(); var L := r.randf_range(.50, .78) * sqrt(R / 1.6); var W := L * .34
+		var dn := (Vector3.DOWN - d * Vector3.DOWN.dot(d) + d * .42 + Vector3(r.randfn(), 0, r.randfn()) * (.16 + 1.1 * smoothstep(.45, .95, absf(d.y))) - d * .34 * smoothstep(.45, .95, absf(d.y))).normalized(); var sd := dn.cross(d).normalized(); var L := r.randf_range(.50, .78) * sqrt(R / 1.6); var W := L * .34
 		var h := clampf((p.y - y0) / (y1 - y0) * .8 + d.y * .28 + .06, 0, 1); var col := Color(h, r.randf(), 1)
 		var v := [p - dn * L * .35, p + dn * L * .10 - sd * W + d * .03, p + dn * L * .10 + sd * W + d * .03, p + dn * L * .45 - sd * W * .72, p + dn * L * .45 + sd * W * .72, p + dn * L + d * .02]
 		for k in [0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4]: st.set_normal(d); st.set_color(Color(clampf(h + (.10 if k == 5 else 0.0), 0, 1), col.g, 1)); st.add_vertex(v[k])
@@ -340,7 +304,7 @@ func _tree(sd: int) -> Array:
 	for k in 5: var a := TAU * k / 5 + r.randf() * .5; var o := Vector3(cos(a), 0, sin(a)); wd.append([Kit.tube(Kit.curve([o * .1 + Vector3.UP * .75, o * .5 + Vector3.UP * .22, o * 1.05 - Vector3.UP * .3], 6, .5), [.26, .25, .22, .19, .15, .11, .06], 8), Transform3D()])
 	var balls := [[top + Vector3(0, 1.75, 0), 1.75]]
 	for k in 4: var a := TAU * k / 4 + r.randf(); var p := top + Vector3(cos(a) * r.randf_range(1.5, 1.95), r.randf_range(-.1, .9), sin(a) * r.randf_range(1.5, 1.95)); balls.append([p, r.randf_range(1.15, 1.5)]); wd.append([Kit.tube(Kit.curve([top - Vector3.UP * .9, (top + p) * .5 - Vector3.UP * .35, p], 6, .5), [.22, .19, .17, .15, .13, .11, .09], 8), Transform3D()])
-	for b in balls: _leafball(st, b[0], b[1], r, 3.0, 8.2); var s := SphereMesh.new(); s.radial_segments = 18; s.rings = 9; core.append([s, Transform3D(Basis().scaled(Vector3(1.60, 1.24, 1.60) * b[1]), b[0])])
+	for b in balls: _leafball(st, b[0], b[1], r, 3.0, 8.2); var s := SphereMesh.new(); s.radial_segments = 18; s.rings = 9; core.append([s, Transform3D(Basis().scaled(Vector3(1.42, 1.04, 1.42) * b[1]), b[0])])
 	return [Kit.merge(wd), st.commit(), Kit.merge(core)]
 
 func _cypress(sd: int) -> Array:
@@ -361,7 +325,7 @@ func _trees(M):
 	for i in spots.size():
 		var t = spots[i]; var s: float = t[2]; var p := Vector3(t[0], hgt(t[0], t[1]), t[1]); sets[i % 3].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), p))
 		var cs := CylinderShape3D.new(); cs.radius = .36 * s; cs.height = 7 * s; body(cs, Transform3D(Basis(), p + Vector3.UP * 2.4 * s)); foot.append(Rect2(t[0] - .6 * s, t[1] - .6 * s, 1.2 * s, 1.2 * s))
-	for k in 3: var m := _cypress(9) if k == 1 else _tree(41 + k * 5); multi(m[0], M.wood, sets[k]); multi(m[1], kinds[k], sets[k]); multi(m[2], sh("paint", {"lit": cm[k], "shade": cm[k] * .55, "gloss": .1, "rim_k": 0.0}), sets[k])
+	for k in 3: var m := _cypress(9) if k == 1 else _tree(41 + k * 5); multi(m[0], M.wood, sets[k]); multi(m[1], kinds[k], sets[k]); multi(m[2], sh("paint", {"lit": cm[k], "shade": cm[k] * .85, "gloss": .1, "rim_k": 0.0}), sets[k])
 
 func _rock(sd: int, planes := 13, soft := 64.0, flat := .72, N := 14) -> ArrayMesh:
 	## a chunky faceted boulder: a handful of flat cuts blended with soft bevels
@@ -379,7 +343,7 @@ func _rock(sd: int, planes := 13, soft := 64.0, flat := .72, N := 14) -> ArrayMe
 						if k > .05: var e := exp(k * soft); s += e; g += p[0] / p[1] * e
 						if k > k1: k2 = k1; k1 = k
 						elif k > k2: k2 = k
-					var R := soft / log(s); st.set_color(Color(smoothstep(.0, .055, k1 - k2), 1, 1)); st.set_normal((g * Vector3(1, 1 / flat, 1)).normalized()); st.add_vertex(d * R * Vector3(1, flat, 1))
+					var R := soft / log(s); st.set_color(Color(smoothstep(.0, 3.2 / N, k1 - k2), 1, 1)); st.set_normal((g * Vector3(1, 1 / flat, 1)).normalized()); st.add_vertex(d * R * Vector3(1, flat, 1))
 			for i in N:
 				for j in N: var q := base + i * (N + 1) + j; for k in ([q, q + 1, q + N + 1, q + 1, q + N + 2, q + N + 1] if sg > 0 else [q, q + N + 1, q + 1, q + 1, q + N + 1, q + N + 2]): st.add_index(k)
 			base += (N + 1) * (N + 1)
@@ -390,12 +354,13 @@ func _rocks(M):
 	var xs := [[], [], [], []]
 	for g in 26: # small families of stones, one big and a few little ones leaning on it
 		var x := rng.randf_range(-84, 84); var z := rng.randf_range(-82, 84)
+		if Rect2(6, -92, 38, 36).has_point(Vector2(x, z)): continue
 		if Rect2(-29, -68, 20, 78).has_point(Vector2(x, z)) or Rect2(-14, -4, 62, 34).has_point(Vector2(x, z)) or Rect2(3, -34, 20, 20).has_point(Vector2(x, z)) or Vector2(x, z).distance_to(HILL) < 30: continue
 		for i in rng.randi_range(2, 5):
 			var s := rng.randf_range(1.0, 2.3) if i == 0 else rng.randf_range(.25, .8); var a := rng.randf() * TAU; var px := x + (cos(a) * 2.0 if i > 0 else 0.0); var pz := z + (sin(a) * 2.0 if i > 0 else 0.0); var k := rng.randi() % 4
 			var xf := Transform3D(Basis.from_euler(Vector3(rng.randf_range(-.25, .25), rng.randf() * TAU, rng.randf_range(-.25, .25))).scaled(Vector3(s * 1.15, s, s)), Vector3(px, hgt(px, pz) + s * .22, pz)); xs[k].append(xf); body(kinds[k].create_convex_shape(), xf); foot.append(Rect2(px - s * .7, pz - s * .7, s * 1.4, s * 1.4))
 	for k in 4: multi(kinds[k], M.rock, xs[k])
-	for q in [[-52, 34, 6, 13], [-60, 26, 4.5, 8], [-46, 40, 3.5, 5], [-74, -14, 8, 17], [-66, -8, 5, 8], [34, -80, 5, 12], [74, 44, 8, 15], [66, 50, 5, 8], [-12, 78, 8, 13], [-3, 82, 5, 7], [-54, -50, 5, 12], [90, 2, 7, 14]]:
+	for q in [[-52, 34, 6, 13], [-60, 26, 4.5, 8], [-46, 40, 3.5, 5], [-74, -14, 8, 17], [-66, -8, 5, 8], [47, -78, 5, 12], [74, 44, 8, 15], [66, 50, 5, 8], [-12, 78, 8, 13], [-3, 82, 5, 7], [-54, -50, 5, 12], [90, 2, 7, 14]]:
 		var m := _rock(int(q[0]) + 200, 11, 80.0, 1.0, 20); var xf := Transform3D(Basis.from_euler(Vector3(rng.randf_range(-.06, .06), rng.randf() * TAU, rng.randf_range(-.06, .06))).scaled(Vector3(q[2], q[3], q[2] * .9)), Vector3(q[0], hgt(q[0], q[1]) + q[3] * .35, q[1])); add(m, M.cliff).transform = xf; body(m.create_convex_shape(), xf); foot.append(Rect2(q[0] - q[2] * .8, q[1] - q[2] * .8, q[2] * 1.6, q[2] * 1.6))
 	# giant cliffs round the edge of the map, two staggered rows
 	var big := [[], [], [], []]
@@ -456,11 +421,12 @@ func _grass():
 
 func _mist_and_light():
 	var tr := Node3D.new(); add_child(tr); tr.position = Vector3(24, hgt(24, -88) - .3, -88); tr.scale = Vector3.ONE * 1.7; tr.rotation_degrees.y = -14
-	add(load("res://troll.obj"), sh("paint", {"lit": Color(.42, .86, .72), "shade": Color(.12, .20, .48), "gloss": .55, "strokes": .22, "scale": .11, "local": true, "rim_k": .6}), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, tr)
-	add(load("res://troll_horn.obj"), sh("paint", {"lit": Color(1, .90, .70), "shade": Color(.60, .36, .38), "gloss": .6, "local": true}), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, tr)
+	add(load("res://troll.obj"), sh("paint", {"lit": Color(.42, .86, .72), "shade": Color(.12, .20, .48), "gloss": .55, "strokes": .22, "scale": .11, "local": true, "rim_k": .8, "mist_k": .30}), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, tr)
+	add(load("res://troll_horn.obj"), sh("paint", {"lit": Color(1, .90, .70), "shade": Color(.60, .36, .38), "gloss": .6, "local": true, "mist_k": .3}), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, tr)
 	var ey := StandardMaterial3D.new(); ey.albedo_color = Color.BLACK; ey.emission_enabled = true; ey.emission = Color(1, .72, .20); ey.emission_energy_multiplier = 4.0
 	for x in [-.36, .36]: add(sph(.13), ey, Vector3(x, 8.61, 2.12), Vector3.ZERO, Vector3(1, .8, .7), tr)
-	sun = DirectionalLight3D.new(); sun.rotation_degrees = Vector3(-38, 128, 0); sun.shadow_enabled = true; sun.shadow_blur = 1.6; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS; sun.directional_shadow_split_1 = .22; sun.directional_shadow_max_distance = 95; add_child(sun)
+	var tl := SpotLight3D.new(); tl.position = Vector3(3, 7.5, 13); tl.light_color = Color(.85, .95, 1.0); tl.light_energy = 9.0; tl.spot_range = 26; tl.spot_angle = 42; tl.light_volumetric_fog_energy = 0.0; tr.add_child(tl); tl.look_at_from_position(tr.to_global(Vector3(3, 7.5, 13)), tr.to_global(Vector3(0, 5.8, 0)))
+	sun = DirectionalLight3D.new(); sun.rotation_degrees = Vector3(-38, 128, 0); sun.shadow_enabled = true; sun.shadow_blur = 2.2; sun.shadow_normal_bias = 3.5; sun.shadow_bias = .06; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS; sun.directional_shadow_split_1 = .22; sun.directional_shadow_max_distance = 95; add_child(sun)
 	var we := WorldEnvironment.new(); env = Environment.new(); we.environment = env; add_child(we); var en := env
 	sky_mat = sh("sky"); var sk := Sky.new(); sk.sky_material = sky_mat; sk.process_mode = Sky.PROCESS_MODE_QUALITY; en.sky = sk; en.background_mode = Environment.BG_SKY; en.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; en.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	en.tonemap_mode = Environment.TONE_MAPPER_LINEAR; en.adjustment_enabled = true; en.glow_enabled = true; en.glow_intensity = .35; en.glow_bloom = .04; en.glow_hdr_threshold = 1.05
@@ -473,7 +439,7 @@ func _mist_and_light():
 func set_time(t: int) -> void:
 	## 0 midday, 1 sunset, 2 night
 	hour = t % 3; var en := env; var T: Dictionary = [
-		{"sun": Color(1.0, .92, .76), "se": 1.42, "ang": Vector3(-44, 128, 0), "amb": Color(.40, .52, 1.0), "ae": .58, "fog": Color(.52, .70, .98), "fd": .0024, "sat": 1.12, "bg": 1.0},
+		{"sun": Color(1.0, .89, .68), "se": 1.62, "ang": Vector3(-44, 128, 0), "amb": Color(.60, .62, .90), "ae": .56, "fog": Color(.66, .76, .94), "fd": .0022, "sat": 1.08, "bg": 1.0},
 		{"sun": Color(1.0, .74, .52), "se": 1.45, "ang": Vector3(-24, 128, 0), "amb": Color(.70, .52, .90), "ae": .66, "fog": Color(.78, .55, .56), "fd": .0066, "sat": 1.06, "bg": 1.0},
 		{"sun": Color(.38, .66, 1.0), "se": .62, "ang": Vector3(-44, 128, 0), "amb": Color(.07, .30, .80), "ae": .66, "fog": Color(.02, .17, .42), "fd": .010, "sat": 1.10, "bg": .8}][hour]
 	sun.light_color = T.sun; sun.light_energy = T.se; sun.rotation_degrees = T.ang; sun.light_volumetric_fog_energy = .6; en.ambient_light_color = T.amb; en.ambient_light_energy = T.ae
