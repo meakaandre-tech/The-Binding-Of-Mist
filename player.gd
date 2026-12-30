@@ -26,14 +26,25 @@ const RIDE_WITH := 22.0         # with the flow
 const RIDE_AGAINST := 13.0
 const GRAB_RANGE := 3.4
 const CLIMB := 6.5
+const HP_MAX := 100.0
+const HEAL_WAIT := 5.0          # seconds without being hit before health comes back
+const HEAL := 14.0              # health per second
 
 enum S { NORMAL, DASH, SLIDE, MANTLE, RIDE, CLIMB }
 
 signal moved(name: String)
+signal was_hurt(from: Vector3)
+signal died
 
 var state := S.NORMAL
 var stamina := STAMINA_MAX
 var sprinting := false
+var hp := HP_MAX
+var dead := false
+var zoom := 1.0
+var lunge_t := 0.0
+var _safe := 0.0                # cannot be hurt while this is above zero
+var _hurt_at := -99.0
 var lines: Array = []           # filled in by the world: {curve, len, rope}
 var sens := 0.0022
 var base_fov := 90.0
@@ -78,13 +89,13 @@ func _ready():
 	_shape = CapsuleShape3D.new(); _shape.radius = .38; _shape.height = 1.8
 	_col = CollisionShape3D.new(); _col.shape = _shape; _col.position.y = .9; add_child(_col)
 	head = Node3D.new(); add_child(head); cam = Camera3D.new(); cam.near = .06; cam.far = 600; head.add_child(cam); cam.current = true
-	floor_max_angle = deg_to_rad(48); floor_snap_length = .5; floor_stop_on_slope = true; max_slides = 6
+	collision_layer = 4; collision_mask = 1; floor_max_angle = deg_to_rad(48); floor_snap_length = .5; floor_stop_on_slope = true; max_slides = 6
 	for k in ["jump", "dash", "land", "step", "grab"]: _snd[k] = _noise(k)
 	_snd.wind = _wind()
 
 func _unhandled_input(e):
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		look(-e.relative.x * sens, -e.relative.y * sens)
+		look(-e.relative.x * sens * zoom, -e.relative.y * sens * zoom)
 
 func look(yaw: float, pitch: float):
 	rotation.y += yaw; head.rotation.x = clampf(head.rotation.x + pitch, -1.5, 1.5)
@@ -101,10 +112,24 @@ func hspeed() -> float: return Vector2(velocity.x, velocity.z).length()
 
 func teleport(p: Vector3, yaw := 0.0):
 	global_position = p; velocity = Vector3.ZERO; rotation.y = yaw; head.rotation.x = 0; _set_h(1.8)
-	state = S.NORMAL; stamina = STAMINA_MAX; sprinting = false
+	state = S.NORMAL; stamina = STAMINA_MAX; sprinting = false; hp = HP_MAX; dead = false; _safe = .5
+
+func end_sprint():
+	## a sprint attack spends the sprint: double-tap again for the next one
+	sprinting = false; _last_fwd = -9.0; var v := Vector3(velocity.x, 0, velocity.z).limit_length(WALK); velocity.x = v.x; velocity.z = v.z
+
+func hurt(dmg: float, from: Vector3):
+	if dead or _safe > 0 or state == S.DASH: return # a dash goes straight through attacks
+	hp -= dmg; _hurt_at = _clock; _safe = .35; was_hurt.emit(from); _snd.land.volume_db = -3; _snd.land.play()
+	var d := global_position - from; d.y = 0; d = d.normalized()
+	if state in [S.RIDE, S.CLIMB]: _let_go(Vector3.ZERO)
+	if state != S.MANTLE: velocity += d * 5.5 + Vector3.UP * (2.5 if is_on_floor() else 1.0)
+	if hp <= 0: hp = 0; dead = true; sprinting = false; died.emit()
 
 func _physics_process(dt):
-	_clock += dt
+	_clock += dt; _safe -= dt; lunge_t -= dt
+	if dead: velocity.x = move_toward(velocity.x, 0, 14 * dt); velocity.z = move_toward(velocity.z, 0, 14 * dt); velocity.y -= GRAVITY * dt; move_and_slide(); _eye = lerpf(_eye, .35, 1 - exp(-5 * dt)); head.position.y = _eye; head.rotation.z = lerpf(head.rotation.z, .5, 1 - exp(-4 * dt)); return
+	if _clock - _hurt_at > HEAL_WAIT: hp = minf(HP_MAX, hp + HEAL * dt)
 	_jump_buf -= dt; _dash_buf -= dt; _coyote -= dt
 	if state != S.DASH: stamina = minf(STAMINA_MAX, stamina + STAMINA_REGEN * dt)
 	var iv := Input.get_vector("left", "right", "fwd", "back")
@@ -147,7 +172,7 @@ func _normal(dt, wish: Vector3):
 		var slope := acos(clampf(get_floor_normal().y, -1, 1))
 		if crouch and (hv.length() > SLIDE_MIN or (slope > .2 and hv.length() > 2.0)): _start_slide(hv); return
 		_set_h(1.25 if crouch or _blocked_above() else 1.8)
-		hv = hv.move_toward(wish * target, (62.0 if hv.length() <= target + .5 else 26.0) * dt)
+		if lunge_t <= 0: hv = hv.move_toward(wish * target, (62.0 if hv.length() <= target + .5 else 26.0) * dt)
 	else:
 		_set_h(1.25 if crouch or _blocked_above() else 1.8)
 		# steering in the air never costs you speed
@@ -239,7 +264,7 @@ func _try_mantle() -> bool:
 	if not _ray(sp, p + Vector3.UP * .9, Vector3(p.x, y + 1.0, p.z)).is_empty(): return false
 	var to: Vector3 = top.position + Vector3.UP * .04
 	var q := PhysicsShapeQueryParameters3D.new(); var c := CapsuleShape3D.new(); c.radius = .34; c.height = 1.1; q.shape = c
-	q.transform.origin = to + Vector3.UP * .72; q.exclude = [get_rid()]
+	q.transform.origin = to + Vector3.UP * .72; q.exclude = [get_rid()]; q.collision_mask = 1
 	if not sp.intersect_shape(q, 1).is_empty(): return false
 	_m_from = p; _m_to = to; _m_t = 0; _m_speed = maxf(hspeed(), WALK); state = S.MANTLE; _refresh_air(); say("Mantle", "grab", .6); return true
 
@@ -299,7 +324,7 @@ func _let_go(add: Vector3):
 	state = S.NORMAL; velocity += add; _coyote = 0
 
 func _ray(sp, a: Vector3, b: Vector3) -> Dictionary:
-	var q := PhysicsRayQueryParameters3D.create(a, b); q.exclude = [get_rid()]; return sp.intersect_ray(q)
+	var q := PhysicsRayQueryParameters3D.create(a, b); q.exclude = [get_rid()]; q.collision_mask = 1; return sp.intersect_ray(q)
 
 func _wall() -> Vector3:
 	var sp := get_world_3d().direct_space_state; var best := Vector3.ZERO; var bd := 9.0; var o := global_position + Vector3.UP * .9
@@ -338,7 +363,7 @@ func _feel(dt, iv: Vector2):
 	_tilt = lerpf(_tilt, want if cam_fx else 0.0, 1 - exp(-10 * dt))
 	head.position = Vector3(0, _eye - _dip + (sin(_bob * 2) * .035 if cam_fx else 0.0), 0); head.rotation.z = _tilt
 	var sp := velocity.length()
-	cam.fov = lerpf(cam.fov, base_fov + (clampf(sp - SPRINT, 0, 14) * 1.1 + (3.0 if sprinting else 0.0) if cam_fx else 0.0), 1 - exp(-8 * dt))
+	cam.fov = lerpf(cam.fov, base_fov * zoom + (clampf(sp - SPRINT, 0, 14) * 1.1 + (3.0 if sprinting else 0.0) if cam_fx else 0.0), 1 - exp(-8 * dt))
 	_snd.wind.volume_db = linear_to_db(clampf((sp - 7) / 22.0, .0001, .5))
 
 func _play(w: AudioStreamWAV, vol := 1.0) -> AudioStreamPlayer:

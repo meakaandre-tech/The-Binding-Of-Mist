@@ -28,7 +28,7 @@ static func lathe(pf: Array, seg := 40) -> ArrayMesh:
 		for e in 2:
 			var n: Vector2 = n0 if e == 0 else n1; var q = pf[i + e]
 			for j in seg + 1: var a := TAU * j / seg; st.set_color(Color(0 if dl < .045 else 1, 1, 1)); st.set_normal(Vector3(cos(a) * n.x, n.y, sin(a) * n.x)); st.set_uv(Vector2(float(j) / seg, (L + dl * e) * .01)); st.add_vertex(Vector3(cos(a) * q[0], q[1], sin(a) * q[0]))
-		for j in seg: for k in [b + j, b + j + seg + 1, b + j + 1, b + j + 1, b + j + seg + 1, b + j + seg + 2]: st.add_index(k)
+		for j in seg: for k in [b + j, b + j + 1, b + j + seg + 1, b + j + 1, b + j + seg + 2, b + j + seg + 1]: st.add_index(k)
 		b += (seg + 1) * 2; L += dl
 	return st.commit()
 static func tube(pts: Array, r, seg := 12, uvs := .01) -> ArrayMesh:

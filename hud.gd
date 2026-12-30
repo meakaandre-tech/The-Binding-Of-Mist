@@ -13,6 +13,11 @@ var t := 0.0
 var best := INF
 var last := 0.0
 var _ping: AudioStreamPlayer
+var toast_l: Label
+var _mark := 0.0
+var _mark_big := false
+var _hits: Array = []
+var _red := 0.0
 const CFG := "user://settings3.cfg"
 var cfg := ConfigFile.new()
 
@@ -23,9 +28,11 @@ func lab(size: int, preset: int, off := Vector2.ZERO, al := HORIZONTAL_ALIGNMENT
 func _ready():
 	layer = 5; process_mode = Node.PROCESS_MODE_ALWAYS
 	draw_c = Control.new(); draw_c.set_anchors_preset(Control.PRESET_FULL_RECT); draw_c.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(draw_c); draw_c.draw.connect(_draw_hud)
-	move_l = lab(30, Control.PRESET_CENTER_BOTTOM, Vector2(0, -170)); tip = lab(22, Control.PRESET_CENTER_BOTTOM, Vector2(0, -215)); time_l = lab(28, Control.PRESET_CENTER_TOP, Vector2(0, 18)); info = lab(17, Control.PRESET_TOP_LEFT, Vector2(20, 16), HORIZONTAL_ALIGNMENT_LEFT)
+	move_l = lab(30, Control.PRESET_CENTER_BOTTOM, Vector2(0, -190)); tip = lab(22, Control.PRESET_CENTER_BOTTOM, Vector2(0, -235)); time_l = lab(28, Control.PRESET_CENTER_TOP, Vector2(0, 18)); info = lab(17, Control.PRESET_TOP_LEFT, Vector2(20, 16), HORIZONTAL_ALIGNMENT_LEFT)
 	help = lab(18, Control.PRESET_TOP_LEFT, Vector2(20, 52), HORIZONTAL_ALIGNMENT_LEFT)
-	help.text = "Move  WASD\nSprint  double-tap W, keep holding\nJump, double jump, wall jump  Space\nDash, air dash  Shift\nDash jump  Space during a dash\nSlide  Ctrl or C at speed\nDown dash  double-tap Ctrl in the air\nClimb a ledge  hold W into it\nRide a pipe, grab a rope  E\nRestart  R\nChange time of day  N\nHide this  H     Settings  Esc"
+	help.text = "Hammer: tap to swing, hold for a heavy hit  Left mouse\nRifle: shoot  Left mouse     Aim  Right mouse     Reload  R\nSwap weapon  Q, 1, 2 or scroll\nSprint attack  swing while sprinting\nMove  WASD\nSprint  double-tap W, keep holding\nJump, double jump, wall jump  Space\nDash, air dash  Shift\nDash jump  Space during a dash\nSlide  Ctrl or C at speed\nDown dash  double-tap Ctrl in the air\nClimb a ledge  hold W into it\nRide a pipe, grab a rope  E\nRestart  T\nChange time of day  N\nHide this  H     Settings  Esc"
+	toast_l = lab(40, Control.PRESET_CENTER_TOP, Vector2(0, 130)); toast_l.modulate.a = 0
+	world.player.was_hurt.connect(func(from): _hits.append([from, 1.0]); _red = 1.0; world.sfx.play("hurt", .5))
 	world.player.moved.connect(func(s): move_l.text = s; move_l.modulate.a = 1.6)
 	var n := 11025; var b := PackedByteArray(); b.resize(n * 2)
 	for i in n: var x := float(i) / n; b.encode_s16(i * 2, int((sin(x * 0.5 * TAU * 880) + .5 * sin(x * .5 * TAU * 1320)) * pow(1 - x, 3) * 9000))
@@ -63,6 +70,8 @@ func pause(on: bool):
 	if on: _fill_menu()
 	else: cfg.save(CFG)
 
+func toast(s: String): toast_l.text = s; toast_l.modulate.a = 3.0
+func mark(big: bool): _mark = 1.0; _mark_big = big; world.sfx.play("hit", .22, 1.0 if not big else .75)
 func reset_run(): ring = 0; t = 0; _place()
 func _place():
 	var c: Array = world.course; var m = world.ring_mesh; m.position = c[ring]
@@ -83,12 +92,17 @@ func _physics_process(dt):
 func _process(dt):
 	if Input.is_action_just_pressed("pause"): pause(not get_tree().paused)
 	if Input.is_action_just_pressed("help"): help.visible = not help.visible
-	if Input.is_action_just_pressed("restart") and not get_tree().paused: world.respawn(); reset_run()
+	if Input.is_action_just_pressed("restart") and not get_tree().paused: world.respawn(); reset_run(); world._make_camps()
+	toast_l.modulate.a = maxf(0, toast_l.modulate.a - dt); _mark = maxf(0, _mark - dt * 5); _red = maxf(0, _red - dt * 1.6)
+	for x in _hits: x[1] -= dt
+	_hits = _hits.filter(func(x): return x[1] > 0)
 	move_l.modulate.a = maxf(0, move_l.modulate.a - dt * 1.4)
 	info.text = "%d FPS" % Engine.get_frames_per_second()
 	var b := "Best %.2f" % best if best < INF else ""
 	time_l.text = ("Ring %d of %d    %.2f\n%s" % [ring, world.course.size(), t, b]) if ring > 0 else ("Finished in %.2f\n%s" % [last, b] if last > 0 else "Go through the glowing ring to start the course")
 	tip.text = ""
+	for c in world.camps:
+		if c.awake and not c.cleared and world.player.global_position.distance_to(c.global_position) < 45: tip.text = "Goblins left: %d" % c.left()
 	for z in world.zones:
 		if world.player.global_position.distance_to(z.p) < z.r: tip.text = z.t
 	if tip.text == "" and world.player.state == Player.S.NORMAL:
@@ -96,7 +110,22 @@ func _process(dt):
 	draw_c.queue_redraw()
 
 func _draw_hud():
-	var s := draw_c.size; var c := s * .5; var p = world.player
+	var s := draw_c.size; var c := s * .5; var p = world.player; var W = world.weapons
+	# red edges when hurt or low
+	var low := clampf(1 - p.hp / 45.0, 0, 1) * (.55 + .2 * sin(Time.get_ticks_msec() * .006)); var ra := maxf(_red * .55, low * .6)
+	if ra > .01:
+		for i in 14: var g := float(i) / 14; draw_c.draw_rect(Rect2(Vector2.ONE * i * 9, s - Vector2.ONE * i * 18), Color(.85, .08, .20, ra * pow(1 - g, 2.2) * .5), false, 10)
+	for x in _hits: # which way the hit came from
+		var l: Vector3 = p.global_transform.affine_inverse() * x[0]; var a := atan2(l.z, l.x); draw_c.draw_arc(c, 96, a - .30, a + .30, 16, Color(1, .25, .30, x[1]), 9, true)
+	if _mark > 0:
+		var r0 := 15.0 + 5 * _mark; var r1 := r0 + (15 if _mark_big else 10)
+		for k in 4: var d := Vector2.RIGHT.rotated(PI / 4 + PI / 2 * k); draw_c.draw_line(c + d * r0, c + d * r1, Color(1, .80, .25, _mark) if _mark_big else Color(1, 1, 1, _mark), 5 if _mark_big else 4, true)
+	# health above hurt goblins
+	for g in get_tree().get_nodes_in_group("enemy"):
+		if g.dead or g._clock - g.hurt_at > 4: continue
+		var hp3: Vector3 = g.global_position + Vector3.UP * 1.62 * g.size; if p.cam.is_position_behind(hp3): continue
+		var u: Vector2 = p.cam.unproject_position(hp3) - Vector2(32, 0); _pill(Rect2(u - Vector2(3, 3), Vector2(70, 15)), Color(.96, .90, .80)); _pill(Rect2(u, Vector2(64, 9)), Color(.24, .27, .44)); _pill(Rect2(u, Vector2(maxf(9, 64 * g.hp / Goblin.HP), 9)), Color(.95, .28, .38))
+	if W.current == 0 and W._hold > .1: draw_c.draw_arc(c, 24, -PI / 2, -PI / 2 + TAU * clampf(W._hold / Weapons.CHARGE, 0, 1), 32, Color(1, .82, .35) if W._hold >= Weapons.CHARGE else Color(1, 1, 1, .8), 5, true)
 	draw_c.draw_arc(c, 11, 0, TAU, 32, Color(.12, .14, .30, .45), 6, true); draw_c.draw_arc(c, 11, 0, TAU, 32, Color(.98, .94, .86, .95), 3, true)
 	var cream := Color(.96, .90, .80); var navy := Color(.24, .27, .44); var font: Font = move_l.get_theme_font("font")
 	# stamina pill
@@ -106,6 +135,13 @@ func _draw_hud():
 	for i in 3:
 		var r := Rect2(o + Vector2(82 + i * 87, 18), Vector2(81, 38)); var f := clampf(p.stamina - i, 0, 1); _pill(r, navy)
 		if f > .12: _pill(Rect2(r.position, Vector2(r.size.x * f, r.size.y)), Color(1, .86, .35) if hot else (Color(.10, .78, .74) if f > .999 else Color(.38, .55, .72)))
+	# health pill
+	var ho := o - Vector2(0, 74); _pill(Rect2(ho + Vector2(24, 8), Vector2(330, 58)), cream); draw_c.draw_circle(ho + Vector2(38, 37), 38, cream); var pink := Color(.95, .28, .42)
+	draw_c.draw_circle(ho + Vector2(28, 30), 12.5, pink); draw_c.draw_circle(ho + Vector2(48, 30), 12.5, pink); draw_c.draw_colored_polygon([ho + Vector2(17, 36), ho + Vector2(38, 26), ho + Vector2(59, 36), ho + Vector2(38, 60)], pink)
+	_pill(Rect2(ho + Vector2(82, 18), Vector2(255, 38)), navy); if p.hp > 0: _pill(Rect2(ho + Vector2(82, 18), Vector2(maxf(38, 255 * p.hp / Player.HP_MAX), 38)), pink)
+	var ht := "%d" % ceil(p.hp); draw_c.draw_string(font, ho + Vector2(210 - font.get_string_size(ht, 0, -1, 28).x * .5, 47), ht, 0, -1, 28, Color.WHITE)
+	# weapon pill
+	var wr := Rect2(s.x - 268, s.y - 162, 240, 58); _pill(wr, cream); var wt := "Hammer" if W.current == 0 else ("Reloading" if W.reload_t > 0 else "%d / %d" % [W.ammo, Weapons.MAG]); draw_c.draw_string(font, wr.position + Vector2(120 - font.get_string_size(wt, 0, -1, 32).x * .5, 40), wt, 0, -1, 32, navy)
 	# speed pill
 	var v := "%.0f" % p.velocity.length(); var sq := Rect2(s.x - 188, s.y - 88, 160, 58); _pill(sq, cream); var w := font.get_string_size(v, 0, -1, 38).x
 	draw_c.draw_string(font, sq.position + Vector2(64 - w * .5, 43), v, 0, -1, 38, navy); draw_c.draw_string(font, sq.position + Vector2(98, 41), "m/s", 0, -1, 24, Color(.55, .52, .56))

@@ -13,13 +13,19 @@ func tap(a, n := 3): dn(a); await f(n); up(a)
 func clear(): for a in ["fwd", "back", "left", "right", "jump", "dash", "crouch", "grab"]: up(a)
 func at(v: Vector3, yaw := 0.0): clear(); await f(2); p.teleport(v, yaw); await f(20)
 func sprint(): dn("fwd"); await f(6); up("fwd"); await f(6); dn("fwd"); await f(2)
-func ok(n: String, c: bool, d := ""): print(("PASS  " if c else "FAIL  ") + n + "   " + str(d)); if not c: fails += 1
+func ok(n: String, c: bool, d: Variant = ""): print(("PASS  " if c else "FAIL  ") + n + "   " + str(d)); if not c: fails += 1
 func _ready():
 	p = world.player
 	if mode.begins_with("shots"): _shots(); return
+	var cb = load("res://tests_combat.gd").new(); cb.t = self; cb.world = world; add_child(cb)
+	if mode.begins_with("fight"): cb.shots(mode); return
+	world.weapons.set_physics_process(false)
 	var pl := BoxShape3D.new(); pl.size = Vector3(300, 2, 300); world.body(pl, Transform3D(Basis(), Vector3(0, Y - 1, 0)))
 	for x in [-2.6, 2.6]: var b := BoxShape3D.new(); b.size = Vector3(1.2, 40, 30); world.body(b, Transform3D(Basis(), Vector3(60 + x, Y + 20, 0)))
-	await f(10); await _run(); print("FAILED: %d" % fails); get_tree().quit(1 if fails else 0)
+	await f(10)
+	if mode != "testc": await _run()
+	clear(); world.weapons.set_physics_process(true); if not await cb.run(): ok("Combat checks ran to the end", false)
+	print("FAILED: %d" % fails); get_tree().quit(1 if fails else 0)
 func _run():
 	var o := Vector3(0, Y + .05, 60)
 	await at(o); dn("fwd"); await sec(1); ok("Walk", absf(p.hspeed() - 6) < .1, "%.1f m/s" % p.hspeed())

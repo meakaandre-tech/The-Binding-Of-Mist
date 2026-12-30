@@ -21,6 +21,13 @@ var tx := {}
 var loose_mat
 var sky_mat: ShaderMaterial
 var hour := 0
+var mats := {}
+var view_mats := {}
+var sfx: Sfx
+var fx: Fx
+var weapons: Weapons
+var camps: Array = []
+var _cache := {}
 var ring_mesh: MeshInstance3D
 var P := 0.0               # height of the course's top platform
 var T := 0.0               # height of the course's middle platforms
@@ -37,7 +44,9 @@ func hgt(x: float, z: float) -> float:
 	var e := maxf(absf(x), z)
 	y += 16.0 * smoothstep(88.0, 135.0, e)
 	var pd := Vector2(x, z).distance_to(Vector2(12.5, -23.5)); if pd < 24.0: y = lerpf(1.2, y, smoothstep(14.0, 24.0, pd))
+	for c in CAMPS: var q := Vector2(x, z).distance_to(c[0]); if q < 16.0: y = lerpf(_flat(c[0]), y, smoothstep(7.0, 16.0, q))
 	return y
+func _flat(p: Vector2) -> float: return nz.get_noise_2d(p.x, p.y) * 4.5
 func add(mesh: Mesh, mat, pos := Vector3.ZERO, rot := Vector3.ZERO, sc := Vector3.ONE, par: Node = self) -> MeshInstance3D:
 	var i := MeshInstance3D.new(); i.mesh = mesh; i.material_override = mat; i.position = pos; i.rotation_degrees = rot; i.scale = sc; par.add_child(i); return i
 func cyl(r, h, r2 := -1.0):
@@ -131,21 +140,44 @@ func _ready():
 		"loose": pm.call(Color(.97, .88, .90), Color(.56, .46, .66), {"gloss": .22, "strokes": .55, "local": false, "scale": .2, "rim_k": .15}),
 		"rope": pm.call(Color(.95, .78, .48), Color(.55, .34, .22), {"gloss": .1}), "spark": sh("spark"), "stone": sh("stone")}
 	loose_mat = M.loose
+	M.goblin = pm.call(Color(.62, .86, .30), Color(.10, .38, .36), {"gloss": .42, "strokes": .22, "scale": .9, "rim_k": .45}); M.goblin2 = pm.call(Color(.96, .62, .34), Color(.48, .16, .34), {"gloss": .42, "strokes": .22, "scale": .9, "rim_k": .45})
+	M.bone = pm.call(Color(1, .93, .76), Color(.66, .46, .44), {"gloss": .5}); M.cloth = pm.call(Color(.98, .80, .46), Color(.62, .32, .30), {"gloss": .1, "strokes": .8, "scale": .5}); M.fire = sh("fire")
+	for q in [["eye", Color(1, .96, .72), .55], ["eye_hot", Color(1, .24, .10), 3.2]]: var e := StandardMaterial3D.new(); e.albedo_color = q[1]; e.emission_enabled = true; e.emission = q[1]; e.emission_energy_multiplier = q[2]; M[q[0]] = e
+	mats = M; var vm := {"view": true, "strokes": .30, "rim_k": .3}
+	for k in {"wood": 0, "brass": 0, "teal": 0, "steel": 0, "navy": 0}: view_mats[k] = (M[k] as ShaderMaterial).duplicate(); view_mats[k].set_shader_parameter("view", true); view_mats[k].set_shader_parameter("scale", 2.2); view_mats[k].set_shader_parameter("edge", .30); view_mats[k].set_shader_parameter("mist_k", 0.0)
+	view_mats.spark = (M.spark as ShaderMaterial).duplicate(); view_mats.spark.set_shader_parameter("view", true); view_mats.spark.set_shader_parameter("along", 6.0); view_mats.spark.set_shader_parameter("power", 1.3)
+	view_mats.glove = pm.call(Color(.86, .46, .24), Color(.40, .13, .16), vm.merged({"gloss": .35, "scale": 3.0, "mist_k": 0.0})); view_mats.sleeve = pm.call(Color(.30, .36, .62), Color(.12, .11, .30), vm.merged({"gloss": .2, "scale": 3.0, "mist_k": 0.0}))
 	player = Player.new(); add_child(player)
-	_land(); _course(M, M.stone, M.brass); _engine(M); _trees(M); _rocks(M); _mist_and_light(); _grass()
+	_land(); _course(M, M.stone, M.brass); _engine(M); _camp_spots(); _trees(M); _rocks(M); _mist_and_light(); _grass()
 	ring_mesh = add(tor(1.80, 2.0), sh("spark", {"along": 6.0, "power": 1.6}))
 	hud = preload("res://hud.gd").new(); hud.world = self; add_child(hud)
+	sfx = Sfx.new(); add_child(sfx); fx = Fx.new(); fx.world = self; add_child(fx); fx.setup()
+	weapons = Weapons.new(); weapons.world = self; weapons.player = player; player.cam.add_child(weapons); player.died.connect(_on_died); _make_camps()
 	respawn()
 	for a in OS.get_cmdline_user_args():
 		if a == "tour": var tb = load("res://tour.gd").new(); tb.world = self; add_child(tb)
 		if a == "bench": var bn = load("res://bench.gd").new(); bn.world = self; add_child(bn)
-		if a.begins_with("test") or a.begins_with("shots"):
+		if a.begins_with("test") or a.begins_with("shots") or a.begins_with("fight"):
 			var t = load("res://tests.gd").new(); t.world = self; t.mode = a; add_child(t)
 
-func _keys(): return [["fwd", [KEY_W, KEY_UP]], ["back", [KEY_S, KEY_DOWN]], ["left", [KEY_A, KEY_LEFT]], ["right", [KEY_D, KEY_RIGHT]], ["jump", [KEY_SPACE]], ["dash", [KEY_SHIFT]], ["crouch", [KEY_CTRL, KEY_C]], ["grab", [KEY_E]], ["restart", [KEY_R]], ["help", [KEY_H]], ["pause", [KEY_ESCAPE]], ["night", [KEY_N]]]
+func _keys(): return [["fwd", [KEY_W, KEY_UP]], ["back", [KEY_S, KEY_DOWN]], ["left", [KEY_A, KEY_LEFT]], ["right", [KEY_D, KEY_RIGHT]], ["jump", [KEY_SPACE]], ["dash", [KEY_SHIFT]], ["crouch", [KEY_CTRL, KEY_C]], ["grab", [KEY_E]], ["restart", [KEY_T]], ["reload", [KEY_R]], ["attack", [-1]], ["aim", [-2]], ["weapon1", [KEY_1]], ["weapon2", [KEY_2]], ["swap", [-4, -5, KEY_Q]], ["help", [KEY_H]], ["pause", [KEY_ESCAPE]], ["night", [KEY_N]]]
 func _bind(n, ks):
 	if not InputMap.has_action(n): InputMap.add_action(n)
-	for k in ks: var e := InputEventKey.new(); e.physical_keycode = k; InputMap.action_add_event(n, e)
+	for k in ks:
+		if k < 0: var m := InputEventMouseButton.new(); m.button_index = -k; InputMap.action_add_event(n, m) # negative = mouse button
+		else: var e := InputEventKey.new(); e.physical_keycode = k; InputMap.action_add_event(n, e)
+
+const CAMPS := [[Vector2(-50, -2), 4, 0, 11], [Vector2(32, 52), 4, 2, 23], [Vector2(-38, -44), 5, 3, 37]]
+func shared(k: String, make: Callable) -> Mesh:
+	if not _cache.has(k): _cache[k] = make.call()
+	return _cache[k]
+func _camp_spots(): for c in CAMPS: foot.append(Rect2(c[0].x - 4.2, c[0].y - 4.2, 8.4, 8.4))
+func _make_camps():
+	for c in camps: c.queue_free()
+	camps = []
+	for c in CAMPS: var n := Camp.new(); n.world = self; add_child(n); n.build(c[0], c[1], c[2], c[3]); camps.append(n)
+func _on_died():
+	hud.toast("You died"); await get_tree().create_timer(2.0).timeout; respawn()
 
 func respawn(): player.teleport(Vector3(SPAWN.x, hgt(SPAWN.x, SPAWN.y) + .3, SPAWN.y), deg_to_rad(38))
 
@@ -320,7 +352,7 @@ func _cypress(sd: int) -> Array:
 	return [Kit.merge(wd), st.commit(), Kit.lathe(prof, 18)]
 
 func _trees(M):
-	var spots := [[-8, 6, 1.0], [10, 2, 1.1], [-38, -8, 1.25], [-36, -30, 1.0], [4, -44, .95], [26, -34, 1.1], [-44, 18, 1.2], [20, 34, 1.2], [-14, 38, 1.1], [40, 36, 1.0], [-40, -56, 1.3], [30, -66, 1.1], [-60, -30, 1.35], [72, 24, 1.2], [84, -30, 1.3], [-70, 10, 1.3], [-64, -66, 1.2], [62, -62, 1.2], [0, 62, 1.3], [-46, 52, 1.2], [48, 66, 1.3], [-78, -40, 1.2], [70, -8, 1.0], [-30, 70, 1.3], [-6, -70, 1.0], [80, 60, 1.3], [-80, 44, 1.2], [-41, 14, .8], [23, 38, .8], [-63, -26, .9]]
+	var spots := [[-8, 6, 1.0], [10, 2, 1.1], [-38, -8, 1.25], [-32, -28, 1.0], [4, -44, .95], [26, -34, 1.1], [-44, 18, 1.2], [20, 34, 1.2], [-14, 38, 1.1], [52, 34, 1.0], [-24, -68, 1.1], [30, -66, 1.1], [-66, -34, 1.35], [72, 24, 1.2], [84, -30, 1.3], [-70, 10, 1.3], [-64, -66, 1.2], [62, -62, 1.2], [0, 62, 1.3], [-46, 52, 1.2], [50, 70, 1.3], [-78, -40, 1.2], [70, -8, 1.0], [-30, 70, 1.3], [-6, -70, 1.0], [80, 60, 1.3], [-80, 44, 1.2], [-41, 14, .8], [23, 38, .8], [-69, -28, .9]]
 	var kinds := [sh("leaf"), sh("leaf", {"top": Color(.36, .90, .70), "mid": Color(.10, .56, .60), "low": Color(.10, .22, .56)}), sh("leaf", {"top": Color(1.0, .68, .74), "mid": Color(.90, .32, .56), "low": Color(.36, .12, .48)})]; var cm := [Color(.55, .10, .30), Color(.08, .32, .48), Color(.45, .14, .42)]; var sets := [[], [], []]
 	for i in spots.size():
 		var t = spots[i]; var s: float = t[2]; var p := Vector3(t[0], hgt(t[0], t[1]), t[1]); sets[i % 3].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), p))
@@ -340,7 +372,7 @@ func _rock(sd: int, planes := 13, soft := 64.0, flat := .72, N := 14) -> ArrayMe
 					var s := 0.0; var g := Vector3.ZERO; var k1 := 0.0; var k2 := 0.0
 					for p in pl:
 						var k: float = d.dot(p[0]) / p[1]
-						if k > .05: var e := exp(k * soft); s += e; g += p[0] / p[1] * e
+						if k > .05: s += exp(k * soft); g = g * exp(minf(0, (k1 - k) * soft)) + p[0] / p[1] * exp((k - maxf(k, k1)) * soft) # kept near 1 so it cannot overflow
 						if k > k1: k2 = k1; k1 = k
 						elif k > k2: k2 = k
 					var R := soft / log(s); st.set_color(Color(smoothstep(.0, 3.2 / N, k1 - k2), 1, 1)); st.set_normal((g * Vector3(1, 1 / flat, 1)).normalized()); st.add_vertex(d * R * Vector3(1, flat, 1))
@@ -354,13 +386,13 @@ func _rocks(M):
 	var xs := [[], [], [], []]
 	for g in 26: # small families of stones, one big and a few little ones leaning on it
 		var x := rng.randf_range(-84, 84); var z := rng.randf_range(-82, 84)
-		if Rect2(6, -92, 38, 36).has_point(Vector2(x, z)): continue
+		if Rect2(6, -92, 38, 36).has_point(Vector2(x, z)) or CAMPS.any(func(c): return Vector2(x, z).distance_to(c[0]) < 13.0): continue
 		if Rect2(-29, -68, 20, 78).has_point(Vector2(x, z)) or Rect2(-14, -4, 62, 34).has_point(Vector2(x, z)) or Rect2(3, -34, 20, 20).has_point(Vector2(x, z)) or Vector2(x, z).distance_to(HILL) < 30: continue
 		for i in rng.randi_range(2, 5):
 			var s := rng.randf_range(1.0, 2.3) if i == 0 else rng.randf_range(.25, .8); var a := rng.randf() * TAU; var px := x + (cos(a) * 2.0 if i > 0 else 0.0); var pz := z + (sin(a) * 2.0 if i > 0 else 0.0); var k := rng.randi() % 4
 			var xf := Transform3D(Basis.from_euler(Vector3(rng.randf_range(-.25, .25), rng.randf() * TAU, rng.randf_range(-.25, .25))).scaled(Vector3(s * 1.15, s, s)), Vector3(px, hgt(px, pz) + s * .22, pz)); xs[k].append(xf); body(kinds[k].create_convex_shape(), xf); foot.append(Rect2(px - s * .7, pz - s * .7, s * 1.4, s * 1.4))
 	for k in 4: multi(kinds[k], M.rock, xs[k])
-	for q in [[-52, 34, 6, 13], [-60, 26, 4.5, 8], [-46, 40, 3.5, 5], [-74, -14, 8, 17], [-66, -8, 5, 8], [47, -78, 5, 12], [74, 44, 8, 15], [66, 50, 5, 8], [-12, 78, 8, 13], [-3, 82, 5, 7], [-54, -50, 5, 12], [90, 2, 7, 14]]:
+	for q in [[-52, 34, 6, 13], [-60, 26, 4.5, 8], [-46, 40, 3.5, 5], [-74, -14, 8, 17], [-66, -8, 5, 8], [47, -78, 5, 12], [74, 44, 8, 15], [66, 50, 5, 8], [-12, 78, 8, 13], [-3, 82, 5, 7], [-58, -58, 5, 12], [90, 2, 7, 14]]:
 		var m := _rock(int(q[0]) + 200, 11, 80.0, 1.0, 20); var xf := Transform3D(Basis.from_euler(Vector3(rng.randf_range(-.06, .06), rng.randf() * TAU, rng.randf_range(-.06, .06))).scaled(Vector3(q[2], q[3], q[2] * .9)), Vector3(q[0], hgt(q[0], q[1]) + q[3] * .35, q[1])); add(m, M.cliff).transform = xf; body(m.create_convex_shape(), xf); foot.append(Rect2(q[0] - q[2] * .8, q[1] - q[2] * .8, q[2] * 1.6, q[2] * 1.6))
 	# giant cliffs round the edge of the map, two staggered rows
 	var big := [[], [], [], []]
@@ -426,7 +458,7 @@ func _mist_and_light():
 	var ey := StandardMaterial3D.new(); ey.albedo_color = Color.BLACK; ey.emission_enabled = true; ey.emission = Color(1, .72, .20); ey.emission_energy_multiplier = 4.0
 	for x in [-.36, .36]: add(sph(.13), ey, Vector3(x, 8.61, 2.12), Vector3.ZERO, Vector3(1, .8, .7), tr)
 	var tl := SpotLight3D.new(); tl.position = Vector3(3, 7.5, 13); tl.light_color = Color(.85, .95, 1.0); tl.light_energy = 9.0; tl.spot_range = 26; tl.spot_angle = 42; tl.light_volumetric_fog_energy = 0.0; tr.add_child(tl); tl.look_at_from_position(tr.to_global(Vector3(3, 7.5, 13)), tr.to_global(Vector3(0, 5.8, 0)))
-	sun = DirectionalLight3D.new(); sun.rotation_degrees = Vector3(-38, 128, 0); sun.shadow_enabled = true; sun.shadow_blur = 2.2; sun.shadow_normal_bias = 3.5; sun.shadow_bias = .06; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS; sun.directional_shadow_split_1 = .22; sun.directional_shadow_max_distance = 95; add_child(sun)
+	sun = DirectionalLight3D.new(); sun.rotation_degrees = Vector3(-38, 128, 0); sun.shadow_enabled = true; sun.shadow_blur = 1.5; sun.shadow_normal_bias = 5.0; sun.shadow_bias = .10; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS; sun.directional_shadow_split_1 = .22; sun.directional_shadow_max_distance = 95; add_child(sun)
 	var we := WorldEnvironment.new(); env = Environment.new(); we.environment = env; add_child(we); var en := env
 	sky_mat = sh("sky"); var sk := Sky.new(); sk.sky_material = sky_mat; sk.process_mode = Sky.PROCESS_MODE_QUALITY; en.sky = sk; en.background_mode = Environment.BG_SKY; en.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; en.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	en.tonemap_mode = Environment.TONE_MAPPER_LINEAR; en.adjustment_enabled = true; en.glow_enabled = true; en.glow_intensity = .35; en.glow_bloom = .04; en.glow_hdr_threshold = 1.05
