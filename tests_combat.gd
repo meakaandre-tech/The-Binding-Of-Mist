@@ -61,6 +61,7 @@ func run() -> bool:
 	for x in k.members: if is_instance_valid(x): x.hit(999, Vector3.UP, true)
 	await t.sec(1.6); t.ok("Clearing a camp", k.cleared and k.left() == 0)
 	p.hp = 5; p._safe = 0; p.hurt(20, cp); var died := p.dead; await t.sec(2.4); t.ok("Death, then back at the start", died and not p.dead and p.hp > 99 and Vector2(p.global_position.x, p.global_position.z).distance_to(world.SPAWN) < 3); t.ok("Cleared camps stay cleared", k.cleared and k.left() == 0)
+	var nb: int = world.find_children("*", "StaticBody3D", true, false).size(); world._make_camps(); await t.f(4); world._make_camps(); await t.f(4); t.ok("Restarting leaves nothing behind", world.find_children("*", "StaticBody3D", true, false).size() == nb and world.camps.size() == 3 and world.camps[0].left() == world.camps[0].total, nb)
 	fresh(); return true
 func shots(m: String):
 	p = world.player; world.hud.pause(false); world.hud.help.visible = false; c = FakeCamp.new(); world.add_child(c); var W: Weapons = world.weapons; var k: Camp = world.camps[1]; var cp := k.global_position
@@ -71,6 +72,22 @@ func shots(m: String):
 			for z in 40: g._animate(.03)
 		await t.f(6); for z in 3: await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("/home/claude/fg.png"); get_tree().quit(); return
+	if m == "fightcost": # what a camp costs to draw
+		var q0 := cp + Vector3(9, 0, 9); q0.y = world.hgt(q0.x, q0.z) + .2; p.teleport(q0, deg_to_rad(45)); await t.f(6)
+		for step in ["everything", "no goblins", "no camp props", "no shadows", "no grass"]:
+			if step == "no goblins": for q in world.camps: for x in q.members: x.visible = false
+			if step == "no camp props": for q in world.camps: q.visible = false
+			if step == "no shadows": world.sun.shadow_enabled = false
+			if step == "no grass": for g in world.grass: g.visible = false
+			for z in 3: await RenderingServer.frame_post_draw
+			print("COST %-16s %5d k tris  %4d draws" % [step, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
+		get_tree().quit(); return
+	if m == "fightcamp": # the camp itself, by day and by night
+		W.visible = false; for i in 2:
+			world.set_time([0, 2][i]); var q1 := cp + Vector3(5.5, 0, 8); q1.y = world.hgt(q1.x, q1.z) + .2; p.teleport(q1, deg_to_rad(38)); p.head.rotation.x = -.12; for x in k.members: x._go(Goblin.G.IDLE); x.set_physics_process(false)
+			await t.f(8); for z in 3: await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("/home/claude/k%d.png" % i)
+		get_tree().quit(); return
 	if m == "fightrun": # a scripted fight, saved as a strip of frames
 		var c0: Vector3 = k.global_position; var st := c0 + Vector3(12, 0, 5); st.y = world.hgt(st.x, st.z) + .3; p.teleport(st, atan2(12, 5)); p.hp = 100; W.current = 0; await t.f(30); t.sprint(); var shot := 0
 		for i in 1500:

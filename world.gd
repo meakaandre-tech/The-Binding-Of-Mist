@@ -402,7 +402,7 @@ func _rocks(M):
 			var a := TAU * (i + rng.randf_range(-.25, .25) + row * .5) / n; var D := 128.0 + row * 34.0; var x := cos(a) * D; var z := sin(a) * D
 			if z < -92: continue
 			var s := rng.randf_range(15, 23) * (1.0 + row * .45); big[rng.randi() % 4].append(Transform3D(Basis.from_euler(Vector3(rng.randf_range(-.12, .12), rng.randf() * TAU, rng.randf_range(-.12, .12))).scaled(Vector3(s, s * rng.randf_range(1.3, 2.7), s)), Vector3(x, 8, z)))
-	for k in 4: multi(_rock(k * 3 + 20, 13, 80.0, .9, 20), M.cliff, big[k])
+	for k in 4: multi(_rock(k * 3 + 20, 13, 80.0, .9, 15), M.cliff, big[k], [], false) # too far away for their shadows to show
 
 func _tuft(fans: int, leaves: int, fine: bool) -> ArrayMesh:
 	## crossed fans of broad, round-tipped leaves
@@ -444,12 +444,16 @@ func _grass():
 			if xs.is_empty(): continue
 			for v in [[near, 0.0, 28.0], [farm, 28.0, 82.0]]: var half: bool = v[0] == farm; var n = multi(v[0], mat, xs.slice(0, xs.size() / 2).map(func(q): return q.scaled_local(Vector3.ONE * 1.3)) if half else xs, cs, false); n.position = o; n.visibility_range_begin = v[1]; n.visibility_range_end = v[2]; n.extra_cull_margin = 1.0; grass.append(n)
 	# a glossy lantern-shaped bloom with folded petals and a bright heart
-	multi(Kit.tube([Vector3(0, -.05, 0), Vector3(.02, .22, 0), Vector3(.01, .45, .01), Vector3(0, .60, 0)], [.016, .013, .011, .012], 6), sh("paint", {"lit": Color(.62, .86, .60), "shade": Color(.22, .42, .38), "gloss": .3, "local": true, "strokes": .1}), fl, [], false)
-	var petals := []; for k in 5: var a := TAU * k / 5; var m := SphereMesh.new(); m.radius = .062; m.height = .10; m.radial_segments = 12; m.rings = 6; petals.append([m, Transform3D(Basis(Vector3.UP, -a) * Basis(Vector3.BACK, -.55), Vector3(cos(a) * .052, .635, sin(a) * .052))])
-	multi(Kit.merge(petals), sh("paint", {"lit": Color(1.0, .42, .40), "shade": Color(.72, .12, .24), "gloss": .85, "local": true, "strokes": .1, "rim_k": .5}), fl, [], false)
+	_spread(Kit.tube([Vector3(0, -.05, 0), Vector3(.02, .22, 0), Vector3(.01, .45, .01), Vector3(0, .60, 0)], [.016, .013, .011, .012], 6), sh("paint", {"lit": Color(.62, .86, .60), "shade": Color(.22, .42, .38), "gloss": .3, "local": true, "strokes": .1}), fl)
+	var petals := []; for k in 5: var a := TAU * k / 5; var m := SphereMesh.new(); m.radius = .062; m.height = .10; m.radial_segments = 9; m.rings = 4; petals.append([m, Transform3D(Basis(Vector3.UP, -a) * Basis(Vector3.BACK, -.55), Vector3(cos(a) * .052, .635, sin(a) * .052))])
+	_spread(Kit.merge(petals), sh("paint", {"lit": Color(1.0, .42, .40), "shade": Color(.72, .12, .24), "gloss": .85, "local": true, "strokes": .1, "rim_k": .5}), fl)
 	var hm := StandardMaterial3D.new(); hm.albedo_color = Color(1, .85, .6); hm.emission_enabled = true; hm.emission = Color(1, .72, .42); hm.emission_energy_multiplier = 1.1; var hs := SphereMesh.new(); hs.radius = .035; hs.height = .06; hs.radial_segments = 10; hs.rings = 5
 	var hx := []; for x in fl: hx.append(x * Transform3D(Basis(), Vector3(0, .672, 0)))
-	multi(hs, hm, hx, [], false)
+	_spread(hs, hm, hx)
+func _spread(mesh, mat, xs: Array): # small plants in 40 m squares, so only the near ones are drawn
+	var by := {}
+	for x in xs: var k := Vector2i((x.origin / 40.0).floor().x, (x.origin / 40.0).floor().z); by.get_or_add(k, []).append(x)
+	for k in by: var o := Vector3(k.x * 40 + 20, 0, k.y * 40 + 20); o.y = hgt(o.x, o.z); var n = multi(mesh, mat, by[k].map(func(q): return q.translated(-o)), [], false); n.position = o; n.visibility_range_end = 75
 
 func _mist_and_light():
 	var tr := Node3D.new(); add_child(tr); tr.position = Vector3(24, hgt(24, -88) - .3, -88); tr.scale = Vector3.ONE * 1.7; tr.rotation_degrees.y = -14
