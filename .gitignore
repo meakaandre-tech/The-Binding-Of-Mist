@@ -1,0 +1,5 @@
+.godot/
+*.x86_64
+*.exe
+*.zip
+build/
