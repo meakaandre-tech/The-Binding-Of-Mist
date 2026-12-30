@@ -57,8 +57,8 @@ func box(x, y, z):
 	var b := BoxMesh.new(); b.size = Vector3(x, y, z); return b
 func sph(r):
 	var s := SphereMesh.new(); s.radius = r; s.height = r * 2; return s
-func body(shape: Shape3D, xf: Transform3D):
-	var b := StaticBody3D.new(); var c := CollisionShape3D.new(); c.shape = shape; b.add_child(c); b.transform = xf; add_child(b)
+func body(shape: Shape3D, xf: Transform3D, made_of := "stone"):
+	var b := StaticBody3D.new(); b.set_meta("made_of", made_of); var c := CollisionShape3D.new(); c.shape = shape; b.add_child(c); b.transform = xf; add_child(b)
 func block(c: Vector3, s: Vector3, mat, trim = null):
 	## c is the centre of the TOP face
 	add(Kit.rbox(s, .22), mat, c - Vector3(0, s.y * .5, 0)); var b := BoxShape3D.new(); b.size = s; body(b, Transform3D(Basis(), c - Vector3(0, s.y * .5, 0)))
@@ -136,12 +136,12 @@ func _ready():
 		"red": pm.call(Color(.93, .24, .22), Color(.45, .06, .20), {"edge": 0.6, "gloss": .62, "strokes": .30}),
 		"wood": pm.call(Color(.86, .54, .30), Color(.40, .19, .18), {"edge": 0.45, "gloss": .25, "strokes": .9, "scale": .6}),
 		"rock": pm.call(Color(.93, .82, .82), Color(.64, .52, .64), {"strata": 1.0, "gloss": .22, "strokes": .16, "local": false, "scale": .10, "mossy": 0.0, "rim_k": .18, "edge": .22, "edge_col": Color(.93, .98, .97)}),
-		"cliff": pm.call(Color(.92, .85, .82), Color(.68, .59, .68), {"strata": 2.0, "gloss": .15, "strokes": .15, "local": false, "scale": .030, "mossy": .95, "rim_k": .10, "edge": 0.0}),
+		"cliff": sh("cliff"),
 		"loose": pm.call(Color(.97, .88, .90), Color(.56, .46, .66), {"gloss": .22, "strokes": .55, "local": false, "scale": .2, "rim_k": .15}),
 		"rope": pm.call(Color(.95, .78, .48), Color(.55, .34, .22), {"gloss": .1}), "spark": sh("spark"), "stone": sh("stone")}
 	loose_mat = M.loose
 	M.goblin = pm.call(Color(.62, .86, .30), Color(.10, .38, .36), {"gloss": .42, "strokes": .22, "scale": .9, "rim_k": .45}); M.goblin2 = pm.call(Color(.96, .62, .34), Color(.48, .16, .34), {"gloss": .42, "strokes": .22, "scale": .9, "rim_k": .45})
-	M.bone = pm.call(Color(1, .93, .76), Color(.66, .46, .44), {"gloss": .5}); M.cloth = pm.call(Color(.98, .80, .46), Color(.62, .32, .30), {"gloss": .1, "strokes": .8, "scale": .5}); M.cloth2 = pm.call(Color(.96, .34, .32), Color(.44, .10, .30), {"gloss": .1, "strokes": .8, "scale": .5}); M.fire = sh("fire")
+	M.bone = pm.call(Color(1, .93, .76), Color(.66, .46, .44), {"gloss": .5}); M.cloth = pm.call(Color(.98, .80, .46), Color(.62, .32, .30), {"gloss": .1, "strokes": .8, "scale": .5}); M.cloth2 = pm.call(Color(.96, .34, .32), Color(.44, .10, .30), {"gloss": .1, "strokes": .8, "scale": .5}); M.grass_bit = pm.call(Color(.45, .84, .42), Color(.10, .42, .30), {"gloss": .1, "strokes": .2}); M.fire = sh("fire")
 	for q in [["eye", Color(1, .96, .72), .55], ["eye_hot", Color(1, .24, .10), 3.2]]: var e := StandardMaterial3D.new(); e.albedo_color = q[1]; e.emission_enabled = true; e.emission = q[1]; e.emission_energy_multiplier = q[2]; M[q[0]] = e
 	mats = M; var vm := {"view": true, "strokes": .30, "rim_k": .3}
 	for k in {"wood": 0, "brass": 0, "teal": 0, "steel": 0, "navy": 0}: view_mats[k] = (M[k] as ShaderMaterial).duplicate(); view_mats[k].set_shader_parameter("view", true); view_mats[k].set_shader_parameter("scale", 2.2); view_mats[k].set_shader_parameter("edge", .30); view_mats[k].set_shader_parameter("mist_k", 0.0)
@@ -167,6 +167,14 @@ func _bind(n, ks):
 		if k < 0: var m := InputEventMouseButton.new(); m.button_index = -k; InputMap.action_add_event(n, m) # negative = mouse button
 		else: var e := InputEventKey.new(); e.physical_keycode = k; InputMap.action_add_event(n, e)
 
+func impact(h: Dictionary, n := 6, sp := 4.0): # chips and sound that match whatever was hit
+	var k: String = h.collider.get_meta("made_of", "stone") if h.collider else "stone"
+	match k:
+		"wood": fx.chips(h.position, h.normal, mats.wood, n + 4, sp, Vector3(.42, 2.4, .5)); fx.chips(h.position, h.normal, mats.bone, int(n * .7), sp, Vector3(.3, 1.8, .35)); sfx.at("wood", h.position, .8)
+		"metal": fx.chips(h.position, h.normal, fx.spark, n + 2, sp * 1.5, Vector3(.35, 1.2, .35)); sfx.at("clang", h.position, .5)
+		"cloth": fx.chips(h.position, h.normal, mats.cloth, n, sp * .6, Vector3(1.2, .25, 1.2)); sfx.at("thud", h.position, .5, 1.2)
+		"ground": fx.chips(h.position, h.normal, mats.grass_bit, n + 2, sp, Vector3(.5, 1.7, .22)); sfx.at("thud", h.position, .5)
+		_: fx.chips(h.position, h.normal, mats.loose, n, sp); sfx.at("clang", h.position, .45, .8)
 const CAMPS := [[Vector2(-50, -2), 4, 0, 11], [Vector2(32, 52), 4, 2, 23], [Vector2(-38, -44), 5, 3, 37]]
 func shared(k: String, make: Callable) -> Mesh:
 	if not _cache.has(k): _cache[k] = make.call()
@@ -195,7 +203,7 @@ func _land():
 		for j in N:
 			var a := i * (N + 1) + j
 			for k in [a, a + 1, a + N + 1, a + 1, a + N + 2, a + N + 1]: st.add_index(k)
-	st.generate_normals(); var m := st.commit(); add(m, sh("terrain")); body(m.create_trimesh_shape(), Transform3D())
+	st.generate_normals(); var m := st.commit(); add(m, sh("terrain")); body(m.create_trimesh_shape(), Transform3D(), "ground")
 	# invisible limits: the mist to the north, high ground elsewhere
 	for w in [[Vector3(0, 40, EDGE_N - 1), Vector3(400, 200, 2)], [Vector3(LIMIT, 40, 0), Vector3(2, 200, 400)], [Vector3(-LIMIT, 40, 0), Vector3(2, 200, 400)], [Vector3(0, 40, LIMIT), Vector3(400, 200, 2)]]:
 		var b := BoxShape3D.new(); b.size = w[1]; body(b, Transform3D(Basis(), w[0]))
@@ -237,8 +245,8 @@ func _course(M, stone, trim):
 
 func _engine(M):
 	var e := Node3D.new(); add_child(e); e.position = Vector3(12, hgt(12, -24) + .1, -24); e.rotation_degrees.y = -28; foot.append(Rect2(4.5, -31, 15.5, 14))
-	var bs := BoxShape3D.new(); bs.size = Vector3(10, 2.7, 6.6); body(bs, e.transform * Transform3D(Basis(), Vector3(.2, -.7, .3)))
-	var cs := CylinderShape3D.new(); cs.radius = 1.8; cs.height = 7.2; body(cs, e.transform * Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(-.3, 2.9, 0)))
+	var bs := BoxShape3D.new(); bs.size = Vector3(10, 2.7, 6.6); body(bs, e.transform * Transform3D(Basis(), Vector3(.2, -.7, .3)), "metal")
+	var cs := CylinderShape3D.new(); cs.radius = 1.8; cs.height = 7.2; body(cs, e.transform * Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(-.3, 2.9, 0)), "metal")
 	var P_ := {"brass": [], "copper": [], "iron": [], "steel": [], "red": [], "wood": [], "cream": [], "teal": [], "navy": []}
 	var pt := func(k: String, m: Mesh, p := Vector3.ZERO, r := Vector3.ZERO, sc := Vector3.ONE): P_[k].append([m, Transform3D(Basis.from_euler(r * PI / 180.0).scaled_local(sc), p)])
 	add(Kit.rbox(Vector3(10, 2.7, 6.6), .22), M.navy, Vector3(.2, -.7, .3), Vector3.ZERO, Vector3.ONE, e); add(Kit.rbox(Vector3(10.4, .34, 7.0), .15), M.cream, Vector3(.2, .55, .3), Vector3.ZERO, Vector3.ONE, e)
@@ -284,7 +292,7 @@ func _engine(M):
 	for y in [1.75, 2.75]: pt.call("brass", Kit.ring(.93, .09, .07), tk + Vector3(0, y, 0))
 	for k in 6: var a := TAU * k / 6; pt.call("brass", Kit.cyl(.045, 3.0, .01, 10), tk + Vector3(cos(a) * .90, 2.35, sin(a) * .90))
 	for rv in Kit.around(1.05, 12, .78, false): P_.steel.append([Kit.bolt(.055), Transform3D(Basis(), tk) * rv])
-	cs = CylinderShape3D.new(); cs.radius = .95; cs.height = 5.4; body(cs, e.transform * Transform3D(Basis(), Vector3(5.6, 1.4, 1.2)))
+	cs = CylinderShape3D.new(); cs.radius = .95; cs.height = 5.4; body(cs, e.transform * Transform3D(Basis(), Vector3(5.6, 1.4, 1.2)), "metal")
 	# railing, crates, barrels
 	for x in 6: pt.call("iron", Kit.cyl(.03, 1.05, .01, 8), Vector3(-4.6 + x * 1.86, 1.2, -2.85)); 
 	for y in [1.25, 1.7]: pt.call("iron", Kit.cyl(.028, 9.4, .01, 8), Vector3(.05, y, -2.85), lay)
@@ -356,7 +364,7 @@ func _trees(M):
 	var kinds := [sh("leaf"), sh("leaf", {"top": Color(.36, .90, .70), "mid": Color(.10, .56, .60), "low": Color(.10, .22, .56)}), sh("leaf", {"top": Color(1.0, .68, .74), "mid": Color(.90, .32, .56), "low": Color(.36, .12, .48)})]; var cm := [Color(.55, .10, .30), Color(.08, .32, .48), Color(.45, .14, .42)]; var sets := [[], [], []]
 	for i in spots.size():
 		var t = spots[i]; var s: float = t[2]; var p := Vector3(t[0], hgt(t[0], t[1]), t[1]); sets[i % 3].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), p))
-		var cs := CylinderShape3D.new(); cs.radius = .36 * s; cs.height = 7 * s; body(cs, Transform3D(Basis(), p + Vector3.UP * 2.4 * s)); foot.append(Rect2(t[0] - .6 * s, t[1] - .6 * s, 1.2 * s, 1.2 * s))
+		var cs := CylinderShape3D.new(); cs.radius = .36 * s; cs.height = 7 * s; body(cs, Transform3D(Basis(), p + Vector3.UP * 2.4 * s), "wood"); foot.append(Rect2(t[0] - .6 * s, t[1] - .6 * s, 1.2 * s, 1.2 * s))
 	for k in 3: var m := _cypress(9) if k == 1 else _tree(41 + k * 5); multi(m[0], M.wood, sets[k]); multi(m[1], kinds[k], sets[k]); multi(m[2], sh("paint", {"lit": cm[k], "shade": cm[k] * .85, "gloss": .1, "rim_k": 0.0}), sets[k])
 
 func _rock(sd: int, planes := 13, soft := 64.0, flat := .72, N := 14) -> ArrayMesh:
@@ -381,6 +389,34 @@ func _rock(sd: int, planes := 13, soft := 64.0, flat := .72, N := 14) -> ArrayMe
 			base += (N + 1) * (N + 1)
 	return st.commit()
 
+## A cluster of rock columns of different heights, each with ledges and a grass cap that hangs over the edge.
+func _mesa(sd: int, cols := 6) -> ArrayMesh:
+	var r := RandomNumberGenerator.new(); r.seed = sd; var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for c in cols:
+		var ca := TAU * c / maxf(1, cols - 1) + r.randf_range(-.35, .35); var cd := 0.0 if c == 0 else r.randf_range(.42, .66); var o := Vector3(cos(ca) * cd, 0, sin(ca) * cd); var top := .92 if c == 0 else r.randf_range(.05, .80); var rad := .56 if c == 0 else r.randf_range(.30, .46); var ns := r.randi_range(5, 7)
+		var an := []; var rr := [] # corners are doubled to leave a thin worn edge between faces
+		for k in ns: var a := TAU * k / ns + r.randf_range(-.24, .24); var q := r.randf_range(.86, 1.12); var g := .10; an.append_array([a - g, a + g]); rr.append_array([q, q])
+		var H := top + 1.0; var L := [[-1.0, 1.16, 0.0]]; var lv := r.randi_range(2, 3)
+		for k in lv: var y := -1.0 + H * (k + 1.0) / (lv + 1.0) + r.randf_range(-.06, .06); var f := 1.12 - .12 * (k + 1); L.append([y - .012, f + .02, 0.0]); L.append([y + .012, f - .045, 0.0]) # small ledges
+		var ft: float = L[-1][1] - .03; var cap := .055 + rad * .10; L.append([top - cap * 1.9, ft, .30]); L.append([top - cap * 1.25, ft + .015, .50]); L.append([top - cap, ft + .075, .95]); L.append([top - cap * .3, ft + .055, 1.0]); L.append([top, ft - .10, 1.0]); L.append([top + cap * .35, .0, 1.0])
+		var tone := []; for k in an.size(): tone.append(r.randf())
+		var rows := []
+		for l in L:
+			var row := []
+			for k in an.size():
+				var jag: float = 1.0 + (r.randf_range(-.02, .02) if l[2] == 0 else 0.0); var dy: float = r.randf_range(-.6, .5) * cap if l[2] == .5 or l[2] == .3 else 0.0
+				row.append(o + Vector3(cos(an[k]) * rad * rr[k] * l[1] * jag, l[0] + dy, sin(an[k]) * rad * rr[k] * l[1] * jag))
+			rows.append(row)
+		for i in L.size() - 1:
+			for k in an.size():
+				var j := (k + 1) % an.size(); var edge := 0.0 if k % 2 == 0 else 1.0; var A: Vector3 = rows[i][k]; var B: Vector3 = rows[i][j]; var C: Vector3 = rows[i + 1][j]; var D: Vector3 = rows[i + 1][k]; var ga: float = L[i][2]; var gb: float = L[i + 1][2]
+				for t in [[A, B, C, ga, ga, gb], [A, C, D, ga, gb, gb]]:
+					var nr: Vector3 = (t[2] - t[0]).cross(t[1] - t[0]); if nr.length() < 1e-7: continue
+					nr = nr.normalized()
+					if gb > .9: nr = (nr + Vector3.UP * .6).normalized()
+					for q in 3: st.set_normal(nr); st.set_color(Color(edge, t[q + 3], tone[k])); st.add_vertex(t[q])
+	return st.commit()
+
 func _rocks(M):
 	var kinds := []; for k in 4: kinds.append(_rock(k * 3 + 5, 10 + k)); 
 	var xs := [[], [], [], []]
@@ -393,7 +429,7 @@ func _rocks(M):
 			var xf := Transform3D(Basis.from_euler(Vector3(rng.randf_range(-.25, .25), rng.randf() * TAU, rng.randf_range(-.25, .25))).scaled(Vector3(s * 1.15, s, s)), Vector3(px, hgt(px, pz) + s * .22, pz)); xs[k].append(xf); body(kinds[k].create_convex_shape(), xf); foot.append(Rect2(px - s * .7, pz - s * .7, s * 1.4, s * 1.4))
 	for k in 4: multi(kinds[k], M.rock, xs[k])
 	for q in [[-52, 34, 6, 13], [-60, 26, 4.5, 8], [-46, 40, 3.5, 5], [-74, -14, 8, 17], [-66, -8, 5, 8], [47, -78, 5, 12], [74, 44, 8, 15], [66, 50, 5, 8], [-12, 78, 8, 13], [-3, 82, 5, 7], [-58, -58, 5, 12], [90, 2, 7, 14]]:
-		var m := _rock(int(q[0]) + 200, 11, 80.0, 1.0, 20); var xf := Transform3D(Basis.from_euler(Vector3(rng.randf_range(-.06, .06), rng.randf() * TAU, rng.randf_range(-.06, .06))).scaled(Vector3(q[2], q[3], q[2] * .9)), Vector3(q[0], hgt(q[0], q[1]) + q[3] * .35, q[1])); add(m, M.cliff).transform = xf; body(m.create_convex_shape(), xf); foot.append(Rect2(q[0] - q[2] * .8, q[1] - q[2] * .8, q[2] * 1.6, q[2] * 1.6))
+		var m := _mesa(int(q[0]) + 200); var xf := Transform3D(Basis.from_euler(Vector3(rng.randf_range(-.06, .06), rng.randf() * TAU, rng.randf_range(-.06, .06))).scaled(Vector3(q[2], q[3], q[2] * .9)), Vector3(q[0], hgt(q[0], q[1]) + q[3] * .35, q[1])); add(m, M.cliff).transform = xf; body(m.create_trimesh_shape(), xf); foot.append(Rect2(q[0] - q[2] * .8, q[1] - q[2] * .8, q[2] * 1.6, q[2] * 1.6))
 	# giant cliffs round the edge of the map, two staggered rows
 	var big := [[], [], [], []]
 	for row in 2:
@@ -402,7 +438,7 @@ func _rocks(M):
 			var a := TAU * (i + rng.randf_range(-.25, .25) + row * .5) / n; var D := 128.0 + row * 34.0; var x := cos(a) * D; var z := sin(a) * D
 			if z < -92: continue
 			var s := rng.randf_range(15, 23) * (1.0 + row * .45); big[rng.randi() % 4].append(Transform3D(Basis.from_euler(Vector3(rng.randf_range(-.12, .12), rng.randf() * TAU, rng.randf_range(-.12, .12))).scaled(Vector3(s, s * rng.randf_range(1.3, 2.7), s)), Vector3(x, 8, z)))
-	for k in 4: multi(_rock(k * 3 + 20, 13, 80.0, .9, 15), M.cliff, big[k], [], false) # too far away for their shadows to show
+	for k in 4: multi(_mesa(k * 3 + 20, 9), M.cliff, big[k], [], false) # too far away for their shadows to show
 
 func _tuft(fans: int, leaves: int, fine: bool) -> ArrayMesh:
 	## crossed fans of broad, round-tipped leaves
@@ -422,8 +458,8 @@ func _grass():
 	var near := _tuft(2, 6, true); var farm := _tuft(2, 3, false); var mat = sh("grass"); var C := 20; var im: Image = (tx.ground_map as Texture2D).get_image(); if im.is_compressed(): im.decompress()
 	var W := im.get_width()
 	var fl := []
-	for cx in range(-5, 5):
-		for cz in range(-5, 5):
+	for cx in range(-6, 6):
+		for cz in range(-5, 6):
 			var xs := []; var cs := []; var o := Vector3((cx + .5) * C, 0, (cz + .5) * C); o.y = hgt(o.x, o.z)
 			for i in 2100:
 				var x := (cx + rng.randf()) * C; var z := (cz + rng.randf()) * C
@@ -432,7 +468,7 @@ func _grass():
 				var skip := false
 				for r in foot: if r.has_point(Vector2(x, z)): skip = true; break
 				if skip: continue
-				var y := hgt(x, z); if absf(hgt(x + .5, z) - y) > .46 or absf(hgt(x, z + .5) - y) > .46: continue
+				var y := hgt(x, z); if absf(hgt(x + .5, z) - y) > .70 or absf(hgt(x, z + .5) - y) > .70: continue
 				xs.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(.8, 1.25) * lerpf(1.15, .70, px.a * 2.0)), Vector3(x, y, z) - o)); cs.append(px)
 			# flowers come in little crowds
 			if rng.randf() < .42:

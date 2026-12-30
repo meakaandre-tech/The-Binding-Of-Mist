@@ -153,7 +153,7 @@ func _draw_hud():
 	draw_c.draw_string(font, sq.position + Vector2(64 - w * .5, 43), v, 0, -1, 38, navy); draw_c.draw_string(font, sq.position + Vector2(98, 41), "m/s", 0, -1, 24, Color(.55, .52, .56))
 	# arrow to the next ring when it is off screen
 	var cam: Camera3D = p.cam; var r: Vector3 = world.course[ring]; var l := cam.global_transform.affine_inverse() * r
-	if l.z > -1 or not Rect2(Vector2.ZERO, s).has_point(cam.unproject_position(r)):
+	if (ring > 0 or p.global_position.distance_to(r) < 26) and (l.z > -1 or not Rect2(Vector2.ZERO, s).has_point(cam.unproject_position(r))):
 		var d := Vector2(l.x, -l.y * .3).normalized(); if d == Vector2.ZERO: d = Vector2.RIGHT
 		var q := c + d * 110; var n := d.orthogonal(); draw_c.draw_colored_polygon([q + d * 16, q + n * 10, q - n * 10], Color(.35, 1, .92, .9))
 

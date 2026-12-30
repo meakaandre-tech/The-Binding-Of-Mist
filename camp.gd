@@ -13,7 +13,7 @@ var _snd: AudioStreamPlayer3D
 var _smoke: MultiMeshInstance3D
 var _heat := 1.0                # 1 burning, fades to 0 once the camp is cleared
 var _sm: ShaderMaterial
-func _solid(sh: Shape3D, p: Vector3): var b := StaticBody3D.new(); var c := CollisionShape3D.new(); c.shape = sh; b.add_child(c); add_child(b); b.global_position = p # belongs to the camp, so it goes when the camp goes
+func _solid(sh: Shape3D, p: Vector3, made_of := "wood"): var b := StaticBody3D.new(); b.set_meta("made_of", made_of); var c := CollisionShape3D.new(); c.shape = sh; b.add_child(c); add_child(b); b.global_position = p # belongs to the camp, so it goes when the camp goes
 func build(at: Vector2, clubs: int, throwers: int, seed_: int):
 	var r := RandomNumberGenerator.new(); r.seed = seed_; global_position = Vector3(at.x, world.hgt(at.x, at.y), at.y); var M: Dictionary = world.mats; total = clubs + throwers
 	var place := func(mesh: Mesh, mat, x: float, z: float, y := 0.0, yaw := 0.0) -> void: var i := MeshInstance3D.new(); i.mesh = mesh; i.material_override = mat; add_child(i); i.global_position = Vector3(at.x + x, world.hgt(at.x + x, at.y + z) + y, at.y + z); i.rotation.y = yaw
@@ -41,7 +41,7 @@ func build(at: Vector2, clubs: int, throwers: int, seed_: int):
 	for k in 3:
 		var a := TAU * k / 3 + r.randf() * .6; var x := cos(a) * 5.2; var z := sin(a) * 5.2; var cl := world.shared("tent", func(): return Kit.lathe([[1.55, 0], [1.50, .12], [1.10, .85], [.62, 1.60], [.20, 2.25], [.12, 2.32]], 7)) as Mesh
 		place.call(cl, M.cloth2 if k % 2 == 0 else M.cloth, x, z, -.12, r.randf() * 6); var pol := []; for q in 3: pol.append([Kit.cyl(.045, 1.1, .01, 8), Transform3D(Basis(Vector3.UP, TAU * q / 3) * Basis(Vector3.RIGHT, .35), Vector3(0, 2.45, 0))])
-		place.call(Kit.merge(pol), M.wood, x, z, -.12); var cs := CylinderShape3D.new(); cs.radius = 1.15; cs.height = 2.2; _solid(cs, Vector3(at.x + x, world.hgt(at.x + x, at.y + z) + 1.0, at.y + z))
+		place.call(Kit.merge(pol), M.wood, x, z, -.12); var cs := CylinderShape3D.new(); cs.radius = 1.15; cs.height = 2.2; _solid(cs, Vector3(at.x + x, world.hgt(at.x + x, at.y + z) + 1.0, at.y + z), "cloth")
 	for k in 16:
 		var a := TAU * k / 16; if k % 4 == 0: continue
 		place.call(world.shared("stake", func(): return Kit.lathe([[.13, -.5], [.12, 1.35], [.0, 1.75]], 9)), M.wood, cos(a) * 8.4 + r.randfn() * .2, sin(a) * 8.4 + r.randfn() * .2, 0, r.randf() * 6); get_child(-1).rotation.z = r.randf_range(-.18, .18); var ss := CylinderShape3D.new(); ss.radius = .16; ss.height = 1.9; _solid(ss, get_child(-1).global_position + Vector3.UP * .7)

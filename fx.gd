@@ -29,8 +29,8 @@ func _oldest(a: Array) -> Dictionary:
 	var b: Dictionary = a[0]
 	for x in a: if x.t > b.t: b = x
 	return b
-func chips(p: Vector3, dir: Vector3, mat: Material, n := 8, sp := 6.0):
-	for i in n: var b: Dictionary = _oldest(bits); b.t = 0.0; b.n.visible = true; b.n.material_override = mat; b.n.global_position = p; b.n.scale = Vector3.ONE * randf_range(.6, 1.5); b.life = randf_range(.4, .8); b.v = (dir * .8 + Vector3(randfn(0, .6), randf_range(.2, 1.1), randfn(0, .6))) * sp
+func chips(p: Vector3, dir: Vector3, mat: Material, n := 8, sp := 6.0, form := Vector3.ONE):
+	for i in n: var b: Dictionary = _oldest(bits); b.t = 0.0; b.n.visible = true; b.n.material_override = mat; b.n.global_position = p; b.n.basis = Basis.from_euler(Vector3(randf(), randf(), randf()) * TAU).scaled_local(form * randf_range(.6, 1.5)); b.life = randf_range(.4, .8); b.v = (dir * .8 + Vector3(randfn(0, .6), randf_range(.2, 1.1), randfn(0, .6))) * sp
 func burst(p: Vector3, s := 1.0):
 	var b := _oldest(bursts); b.t = 0.0; b.s = s; b.n.visible = true; b.n.global_position = p; b.n.look_at(world.player.cam.global_position); b.n.rotate_object_local(Vector3.FORWARD, randf() * TAU); chips(p, (p - world.player.cam.global_position).normalized() * .9, spark, int(9 * s), 5.0)
 func puff(p: Vector3, n := 6, s := 1.0, sp := 3.0):

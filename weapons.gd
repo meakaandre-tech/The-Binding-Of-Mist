@@ -4,7 +4,7 @@ class_name Weapons extends Node3D
 const LIGHT := 30.0
 const HEAVY := 85.0
 const SPRINT_HIT := 60.0        # first hit out of a sprint
-const REACH := 3.1
+const REACH := 3.5
 const ARC := .35                # cosine of half the swing's width
 const CHARGE := .45             # hold this long for a heavy
 const LUNGE := 13.5
@@ -80,11 +80,11 @@ func _ready():
 	# sword: grip at the origin, blade up Y, cutting edge facing -Z
 	var z := Vector3(0, 0, -1)
 	put.call(_sword, "steel", [[_blade(), F]])
-	put.call(_sword, "spark", [[Kit.rbox(Vector3(.040, .52, .022), .008), Kit.X(Vector3(0, .43, .030))]]) # spark burning in a slot along the spine
+	put.call(_sword, "spark", [[Kit.rbox(Vector3(.040, .88, .022), .008), Kit.X(Vector3(0, .61, .030))]]) # spark burning in a slot along the spine
 	put.call(_sword, "wood", [[Kit.lathe([[0, -.17], [.030, -.17], [.034, -.13], [.027, -.09], [.031, -.04], [.027, .01], [.031, .06], [.028, .10]], 16), F]])
 	put.call(_sword, "brass", [[Kit.rbox(Vector3(.085, .045, .25), .018), Kit.X(Vector3(0, .115, -.005))], [Kit.lathe([[0, -.235], [.034, -.225], [.046, -.20], [.040, -.175], [.028, -.165]], 18), F],
 		[Kit.tube([Vector3(0, .10, -.115), Vector3(0, .04, -.150), Vector3(0, -.09, -.145), Vector3(0, -.175, -.085), Vector3(0, -.20, -.02)], .013, 10), F], # knuckle guard, made from pipe
-		[Kit.ring(.030, .012, .012, .003), Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(.050, .115, .06))], [Kit.rbox(Vector3(.058, .034, .10), .010), Kit.X(Vector3(0, .205, .030))], [Kit.rbox(Vector3(.058, .034, .10), .010), Kit.X(Vector3(0, .665, .030))]])
+		[Kit.ring(.030, .012, .012, .003), Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(.050, .115, .06))], [Kit.rbox(Vector3(.058, .034, .10), .010), Kit.X(Vector3(0, .205, .030))], [Kit.rbox(Vector3(.058, .034, .10), .010), Kit.X(Vector3(0, 1.03, .030))]])
 	put.call(_sword, "teal", [[Kit.rbox(Vector3(.062, .085, .115), .020), Kit.X(Vector3(0, .165, .018))]])
 	hand.call(_sword, Transform3D(Basis(), Vector3(-.012, -.03, .008)), Vector3(.46, -.66, -.02))
 	# rifle: grip behind the origin, barrel down -Z
@@ -106,10 +106,10 @@ func _ready():
 
 ## Broad single-edged blade with a clipped point. The worn-edge colour puts a bright line on the cutting edge.
 func _blade() -> ArrayMesh:
-	var S := [[.13, .060, -.055], [.22, .062, -.070], [.45, .064, -.080], [.70, .068, -.098], [.86, .058, -.106], [.95, .010, -.085], [1.03, -.050, -.056]] # height, spine, edge
+	var S := [[.13, .062, -.058], [.24, .064, -.074], [.60, .067, -.086], [1.02, .072, -.108], [1.24, .062, -.118], [1.35, .010, -.094], [1.45, -.055, -.062]] # height, spine, edge
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var tri := func(a: Vector3, b: Vector3, c: Vector3, k: Array): var n := (c - a).cross(b - a).normalized(); var v := [a, b, c]; for q in 3: st.set_normal(n); st.set_color(Color(k[q], k[q], k[q])); st.set_uv(Vector2(v[q].z, v[q].y)); st.add_vertex(v[q])
-	var ring := func(r: Array) -> Array: var t: float = .017 * clampf((1.06 - r[0]) * 5, .12, 1); var w: float = r[1] - r[2]; return [Vector3(t * .6, r[0], r[1]), Vector3(t, r[0], r[1] - w * .12), Vector3(t, r[0], r[2] + w * .34), Vector3(0, r[0], r[2]), Vector3(-t, r[0], r[2] + w * .34), Vector3(-t, r[0], r[1] - w * .12), Vector3(-t * .6, r[0], r[1])]
+	var ring := func(r: Array) -> Array: var t: float = .017 * clampf((1.48 - r[0]) * 5, .12, 1); var w: float = r[1] - r[2]; return [Vector3(t * .6, r[0], r[1]), Vector3(t, r[0], r[1] - w * .12), Vector3(t, r[0], r[2] + w * .34), Vector3(0, r[0], r[2]), Vector3(-t, r[0], r[2] + w * .34), Vector3(-t, r[0], r[1] - w * .12), Vector3(-t * .6, r[0], r[1])]
 	var wear := [.3, 1.0, 1.0, 0.0, 1.0, 1.0, .3]
 	for i in S.size() - 1:
 		var a: Array = ring.call(S[i]); var b: Array = ring.call(S[i + 1])
@@ -208,7 +208,7 @@ func _strike():
 		_stop = _swing.stop; _shake = maxf(_shake, .010 if push < 10 else .026); _view += Vector3(-.012, 0, 0) * (1.0 if push < 10 else 2.0); world.hud.mark(push > 10)
 	else:
 		var h := _ray(o, o + f * REACH)
-		if not h.is_empty(): world.sfx.at("clang" if h.normal.y < .6 else "thud", h.position, .5); world.fx.chips(h.position, h.normal, world.mats.loose, 6, 4); _stop = .05; _shake = maxf(_shake, .010)
+		if not h.is_empty(): world.impact(h); _stop = .05; _shake = maxf(_shake, .010)
 	if n == "heavy" and got == 0 or n == "heavy" and player.is_on_floor(): # slam the ground
 		var a := o + flat * 2.0; var gr := _ray(a, a + Vector3.DOWN * 3.2)
 		if not gr.is_empty(): world.fx.ring(gr.position, 11); world.sfx.at("thud", gr.position, .8, .6); _shake = maxf(_shake, .022)
@@ -235,7 +235,7 @@ func _fire():
 			var t := (part[0] - o as Vector3).dot(f); if t > 0 and t < L and (o + f * t).distance_to(part[0]) < part[1]: L = t; tg = g; head = part[2]
 	var e := o + f * L; world.fx.tracer(_rifle.global_transform * Vector3(0, .075, -.9), e); world.sfx.play("shot", .42)
 	if tg: tg.hit(SHOT * (HEAD if head else 1.0), f * 4 + Vector3.UP, false); world.fx.chips(e, -f, world.mats.goblin, 5, 4); world.hud.mark(head)
-	elif not h.is_empty(): world.fx.chips(e, h.normal, world.mats.loose, 4, 3)
+	elif not h.is_empty(): world.impact(h, 3, 3.0)
 	_muzzle.visible = true; _muzzle.rotation.z = randf() * TAU; _muzzle.scale = Vector3.ONE * randf_range(.8, 1.25); _kick = 1.0; _flash.light_energy = 3.0; player.look(randf_range(-.002, .002), .006 * (1 - .4 * aim))
 	if ammo <= 0: reload_t = RELOAD; world.sfx.play("reload", .4, .8)
 
@@ -270,7 +270,7 @@ func _draw_trail(dt):
 	_tp = _tp.filter(func(q): return q[2] < TRAIL)
 	if current == 0 and not _swing.is_empty() and not _wait: # sampled finely, so the smear is smooth at any frame rate
 		var a: float = maxf(_tl, _swing.hit - .05); var b: float = minf(_st, _swing.hit + .075)
-		while a <= b: var x := _arc(a); _tp.append([x * Vector3(0, .05, 0), x * Vector3(0, 1.06, 0), maxf(0, _st - a) if _stop <= 0 else 0.0]); a += .003
+		while a <= b: var x := _arc(a); _tp.append([x * Vector3(0, .05, 0), x * Vector3(0, 1.48, 0), maxf(0, _st - a) if _stop <= 0 else 0.0]); a += .003
 		_tl = maxf(_tl, a)
 	_trail.clear_surfaces(); if _tp.size() < 2: return
 	var hot := Color(.62, .96, .95) if _swing.is_empty() or _swing.name.begins_with("light") else Color(1, .95, .74); var edge := Color(.10, .92, .88) if hot.r < .9 else Color(1, .62, .22)
