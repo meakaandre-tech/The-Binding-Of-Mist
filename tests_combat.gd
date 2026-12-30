@@ -43,7 +43,7 @@ func run() -> bool:
 		last = p.hp
 	t.ok("Goblin hits, always after a wind-up", hits >= 2 and warned, "%d hits in 10 s" % hits)
 	await at(); g = gob(O + F * 1.6, false, true); for i in 400: await t.f(); if g.state == Goblin.G.WINDUP and g._t > .2: break
-	var mid_wind := g.state == Goblin.G.WINDUP; g.hit(30, F * 5, false); await t.f(20); t.ok("Hitting one mid wind-up stops the attack", mid_wind and g.state == Goblin.G.STAGGER and p.hp > 99 and c.tokens == 2)
+	var mid_wind := g.state == Goblin.G.WINDUP; g.hit(30, F * 5, false); await t.f(20); t.ok("Hitting one mid wind-up stops the attack", mid_wind and g.state == Goblin.G.STAGGER and p.hp > 99 and c.tokens == 2, "wound up %s, state %d, health %.0f, turns %d" % [mid_wind, g.state, p.hp, c.tokens])
 	await at(); for i in 5: gob(O + Vector3(cos(i * 1.2), 0, sin(i * 1.2)) * 5, false, true)
 	var most := 0; for i in 900: await t.f(); p.hp = 100; most = maxi(most, c.members.filter(func(x): return x.state in [Goblin.G.WINDUP, Goblin.G.STRIKE]).size())
 	t.ok("Never more than two attack at once", most > 0 and most <= 2, most)
@@ -87,6 +87,17 @@ func shots(m: String):
 			world.set_time([0, 2][i]); var q1 := cp + Vector3(5.5, 0, 8); q1.y = world.hgt(q1.x, q1.z) + .2; p.teleport(q1, deg_to_rad(38)); p.head.rotation.x = -.12; for x in k.members: x._go(Goblin.G.IDLE); x.set_physics_process(false)
 			await t.f(8); for z in 3: await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png("/home/claude/k%d.png" % i)
+		get_tree().quit(); return
+	if m == "fightgun": # firing, reloading, sprinting, dying
+		for i in 4:
+			var q2 := cp + Vector3(9, 0, 9); q2.y = world.hgt(q2.x, q2.z) + .2; p.teleport(q2, deg_to_rad(45)); for x in k.members: x._go(Goblin.G.IDLE); x.set_physics_process(false)
+			W.current = 0 if i == 2 else 1; W._swap = 0; p.head.rotation.x = -.10; await t.f(4); p.set_physics_process(false); W.set_physics_process(false)
+			if i == 1: W.reload_t = .75
+			if i == 2: p.sprinting = true; p.velocity = Vector3(-6, 0, -6); W._shot_t = -1
+			if i == 3: p.hp = 0; p.dead = true
+			await t.f(40 if i > 1 else 8)
+			if i == 0: W._fire(); await get_tree().process_frame
+			await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("/home/claude/g%d.png" % i); p.set_physics_process(true); W.set_physics_process(true); p.dead = false; W.reload_t = 0
 		get_tree().quit(); return
 	if m == "fightrun": # a scripted fight, saved as a strip of frames
 		var c0: Vector3 = k.global_position; var st := c0 + Vector3(12, 0, 5); st.y = world.hgt(st.x, st.z) + .3; p.teleport(st, atan2(12, 5)); p.hp = 100; W.current = 0; await t.f(30); t.sprint(); var shot := 0

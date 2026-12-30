@@ -17,6 +17,7 @@ func ok(n: String, c: bool, d: Variant = ""): print(("PASS  " if c else "FAIL  "
 func _ready():
 	p = world.player
 	if mode.begins_with("shots"): _shots(); return
+	if mode in ["testbot", "testfuzz"]: var b = load("res://tests_bot.gd").new(); b.t = self; b.world = world; add_child(b); await f(10); b.call(mode.trim_prefix("test")); return
 	var cb = load("res://tests_combat.gd").new(); cb.t = self; cb.world = world; add_child(cb)
 	if mode.begins_with("fight"): cb.shots(mode); return
 	world.weapons.set_physics_process(false)

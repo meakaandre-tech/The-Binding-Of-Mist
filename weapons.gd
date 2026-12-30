@@ -41,6 +41,9 @@ var _hands: Array = []          # each hand holds a grip; its forearm always poi
 const WRIST := Vector3(.047, -.015, .145)
 var _pose := [Vector3.ZERO, Vector3.ZERO]
 var aim := 0.0
+var _muzzle: MeshInstance3D
+var _run := 0.0
+var on_target := false
 var _trail := ImmediateMesh.new()
 var _tp: Array = []             # recent hammer head positions: inner, outer, time
 
@@ -81,6 +84,10 @@ func _ready():
 	put.call(_rifle, "navy", [[Kit.rbox(Vector3(.05, .16, .09), .018), Transform3D(Basis(Vector3.RIGHT, .12), Vector3(0, -.055, -.10))]])
 	hand.call(_rifle, Transform3D(Basis(Vector3.RIGHT, -.30), Vector3(-.012, -.055, .085)), Vector3(.44, -.52, .10)); hand.call(_rifle, Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3(0, -.004, -.36)), Vector3(-.42, -.62, -.10))
 	_flash = OmniLight3D.new(); _flash.light_color = Color(.4, 1, .9); _flash.omni_range = 6; _flash.light_energy = 0; _flash.position = Vector3(.2, -.1, -1.2); add_child(_flash)
+	# muzzle flash: a little star that lives for a few hundredths of a second
+	var sm := SurfaceTool.new(); sm.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 7: var a := TAU * k / 7; var d := Vector3(cos(a), sin(a), 0); var e := Vector3(-sin(a), cos(a), 0) * .035; var L := .20 if k % 2 == 0 else .12; for v in [Vector3(0, 0, -.26 if k == 0 else 0.0), d * L, e, d * L, Vector3.ZERO, -e]: sm.add_vertex(v)
+	_muzzle = MeshInstance3D.new(); _muzzle.mesh = sm.commit(); var mm := StandardMaterial3D.new(); mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mm.albedo_color = Color(.9, 2.2, 2.0); mm.cull_mode = BaseMaterial3D.CULL_DISABLED; _muzzle.material_override = mm; _muzzle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _rifle.add_child(_muzzle); _muzzle.position = Vector3(0, .075, -.90); _muzzle.visible = false
 	var tr := MeshInstance3D.new(); tr.mesh = _trail; tr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tr.extra_cull_margin = 8; add_child(tr); var tm := StandardMaterial3D.new(); tm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; tm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; tm.vertex_color_use_as_albedo = true; tm.cull_mode = BaseMaterial3D.CULL_DISABLED; tm.no_depth_test = true; tm.disable_fog = true; tm.render_priority = -1; tr.material_override = tm
 	_rifle.visible = false; _pose = IDLE.duplicate()
 
@@ -178,17 +185,20 @@ func _fire():
 	var e := o + f * L; world.fx.tracer(_rifle.global_transform * Vector3(0, .075, -.9), e); world.sfx.play("shot", .42)
 	if tg: tg.hit(SHOT * (HEAD if head else 1.0), f * 4 + Vector3.UP, false); world.fx.chips(e, -f, world.mats.goblin, 5, 4); world.hud.mark(head)
 	elif not h.is_empty(): world.fx.chips(e, h.normal, world.mats.loose, 4, 3)
-	_kick = 1.0; _flash.light_energy = 3.0; player.look(randf_range(-.002, .002), .006 * (1 - .4 * aim))
+	_muzzle.visible = true; _muzzle.rotation.z = randf() * TAU; _muzzle.scale = Vector3.ONE * randf_range(.8, 1.25); _kick = 1.0; _flash.light_energy = 3.0; player.look(randf_range(-.002, .002), .006 * (1 - .4 * aim))
 	if ammo <= 0: reload_t = RELOAD; world.sfx.play("reload", .4, .8)
 
 func _process(dt):
 	_kick = lerpf(_kick, 0, 1 - exp(-16 * dt)); _flash.light_energy = lerpf(_flash.light_energy, 0, 1 - exp(-30 * dt)); _swap = move_toward(_swap, 0, dt * 5); _shake = lerpf(_shake, 0, 1 - exp(-11 * dt))
 	player.cam.h_offset = randfn(0, 1) * _shake; player.cam.v_offset = randfn(0, 1) * _shake; player.zoom = lerpf(1.0, .72, aim * aim * (3 - 2 * aim))
+	_muzzle.visible = _muzzle.visible and _shot_t > 1.0 / RATE - .045; _run = lerpf(_run, 1.0 if player.sprinting and player.state == Player.S.NORMAL and player.hspeed() > 7 and _swing.is_empty() and not _held and aim < .1 and reload_t <= 0 and _shot_t < -.25 else 0.0, 1 - exp(-9 * dt))
+	on_target = _best(REACH if current == 0 else 60.0, .90 if current == 0 else .9985) != null
 	_hammer.visible = current == 0; _rifle.visible = current == 1
 	# sway, bob and landing dip make the weapon feel held
 	var rot := Vector2(player.rotation.y, player.head.rotation.x); var dr := Vector2(wrapf(rot.x - _last_rot.x, -PI, PI), rot.y - _last_rot.y); _last_rot = rot; _sway = _sway.lerp((dr / maxf(dt, .001) * .010).limit_length(.07), 1 - exp(-12 * dt))
 	var sp := clampf(player.hspeed() / 9.5, 0, 1) if player.is_on_floor() and player.state == Player.S.NORMAL else 0.0
 	var off := Vector3(cos(player._bob) * .016 * sp + _sway.x * .5, absf(sin(player._bob)) * -.018 * sp - _sway.y * .4 - player._dip * .25 + clampf(-player.velocity.y * .0022, -.02, .035) * (0.0 if player.is_on_floor() else 1.0) - sin(PI * _swap) * .30, 0); var tw := Vector3(-_sway.y * 60, _sway.x * 60, _sway.x * 45)
+	off += Vector3(0, -.11 if current == 0 else -.04, .02) * _run; tw += (Vector3(-20, 0, -12) if current == 0 else Vector3(-14, 26, 10)) * _run # carried lower while sprinting
 	if current == 0:
 		var t := [IDLE[0], IDLE[1]]; var sharp := 14.0
 		if _held and _hold > .10: t = CHARGED.duplicate(); var c := clampf((_hold - CHARGE) * 4, 0, 1); t[0] += Vector3(randfn(0, 1), randfn(0, 1), 0) * .003 * c

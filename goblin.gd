@@ -67,7 +67,7 @@ func _go(s: G, d := 0.0):
 	if state == G.WINDUP or state == G.STRIKE: if s != G.STRIKE: _drop_token()
 	state = s; _t = 0; _dur = d
 func _drop_token(): if _token: _token = false; camp.tokens += 1
-func alert(): if state == G.IDLE: _go(G.NOTICE, randf_range(.35, .75)); _cool = randf_range(.3, 1.2)
+func alert(): if state == G.IDLE: _go(G.NOTICE, randf_range(.35, .75)); _cool = randf_range(.1, .8)
 
 func hit(dmg: float, push: Vector3, big: bool):
 	if dead: return
@@ -85,6 +85,7 @@ func _physics_process(dt):
 	match state:
 		G.IDLE:
 			if not p.dead and dist < SEE and absf(up) < 9: camp.alert()
+			if _clock - hurt_at > 6: hp = minf(HP, hp + 20 * dt) # back home, patching up
 			var g := _goal - global_position; g.y = 0
 			if g.length() > .6: want = g.normalized() * 1.6; face = want
 			elif _t > 2.5: _t = randf(); _goal = home + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
@@ -113,8 +114,8 @@ func _physics_process(dt):
 			if not _landed and dist < (1.35 if _pounce else 2.0) and absf(up) < 1.7 and (dist < .7 or dir.dot(f) > .35): _landed = true; p.hurt(16.0 if _pounce else 12.0, global_position)
 			if dist < 1.25 and (_landed or not _pounce): velocity.x *= .6; velocity.z *= .6 # stop short instead of ending up in your face
 			if _t >= _dur or (_pounce and _t > .25 and ground): _go(G.RECOVER, .85 if _pounce else .60)
-		G.RECOVER: if _t >= _dur: _cool = randf_range(1.0, 2.2); _slot = randf() * TAU; _go(G.CHASE)
-		G.STAGGER: if _t >= _dur: _cool = randf_range(.4, 1.0); _go(G.CHASE)
+		G.RECOVER: if _t >= _dur: _cool = randf_range(.6, 1.5); _slot = randf() * TAU; _go(G.CHASE)
+		G.STAGGER: if _t >= _dur: _cool = randf_range(.05, .5); _go(G.CHASE)
 		G.DEAD:
 			_rig.rotate_object_local(Vector3.RIGHT, _spin.x * dt); _rig.rotate_y(_spin.y * dt)
 			if _t > 1.1 or (_t > .35 and ground): world.fx.puff(centre(), 9, 1.3, 3.5); world.sfx.at("pop", centre(), .8); queue_free(); return
@@ -140,7 +141,9 @@ func _throw(p: Player):
 
 func _animate(dt):
 	for m in _meshes: m.set_instance_shader_parameter("flash", _flash)
-	var sp := Vector2(velocity.x, velocity.z).length(); _walk += sp * dt * 2.9; var s := sin(_walk) * clampf(sp / 5.0, 0, 1); var k := 1 - exp(-18 * dt)
+	var sp := Vector2(velocity.x, velocity.z).length(); var wb := _walk; _walk += sp * dt * 2.9;
+	if floorf(wb / PI) != floorf(_walk / PI) and sp > 3 and is_on_floor() and state != G.DEAD: world.sfx.at("step", global_position, .28)
+	var s := sin(_walk) * clampf(sp / 5.0, 0, 1); var k := 1 - exp(-18 * dt)
 	if state == G.DEAD: _al.rotation.x = 2.6; _ar.rotation.x = 2.4; _ll.rotation.x = .7; _lr.rotation.x = -.5; return
 	var w := {"lean": -.10 - clampf(sp * .035, 0, .28), "al": .20 - s * 1.0, "ar": .45 + s * .6, "y": absf(cos(_walk)) * .05 * clampf(sp / 5.0, 0, 1) + sin(_clock * 2.6 + _slot) * .006, "sq": 1.0, "held": -70.0}; var hot := 0.0
 	match state:

@@ -18,6 +18,7 @@ var _mark := 0.0
 var _mark_big := false
 var _hits: Array = []
 var _red := 0.0
+var _dead := 0.0
 const CFG := "user://settings3.cfg"
 var cfg := ConfigFile.new()
 
@@ -115,6 +116,7 @@ func _process(dt):
 
 func _draw_hud():
 	var s := draw_c.size; var c := s * .5; var p = world.player; var W = world.weapons
+	_dead = move_toward(_dead, 1.0 if p.dead else 0.0, get_process_delta_time() * (.75 if p.dead else 1.6)); if _dead > 0: draw_c.draw_rect(Rect2(Vector2.ZERO, s), Color(.10, .05, .20, _dead * .96))
 	# red edges when hurt or low
 	var low := clampf(1 - p.hp / 45.0, 0, 1) * (.55 + .2 * sin(Time.get_ticks_msec() * .006)); var ra := maxf(_red * .55, low * .6)
 	if ra > .01:
@@ -130,7 +132,7 @@ func _draw_hud():
 		var hp3: Vector3 = g.global_position + Vector3.UP * 1.62 * g.size; if p.cam.is_position_behind(hp3): continue
 		var u: Vector2 = p.cam.unproject_position(hp3) - Vector2(32, 0); _pill(Rect2(u - Vector2(3, 3), Vector2(70, 15)), Color(.96, .90, .80)); _pill(Rect2(u, Vector2(64, 9)), Color(.24, .27, .44)); _pill(Rect2(u, Vector2(maxf(9, 64 * g.hp / Goblin.HP), 9)), Color(.95, .28, .38))
 	if W.current == 0 and W._hold > .1: draw_c.draw_arc(c, 24, -PI / 2, -PI / 2 + TAU * clampf(W._hold / Weapons.CHARGE, 0, 1), 32, Color(1, .82, .35) if W._hold >= Weapons.CHARGE else Color(1, 1, 1, .8), 5, true)
-	draw_c.draw_arc(c, 11, 0, TAU, 32, Color(.12, .14, .30, .45), 6, true); draw_c.draw_arc(c, 11, 0, TAU, 32, Color(.98, .94, .86, .95), 3, true)
+	draw_c.draw_arc(c, 11, 0, TAU, 32, Color(.12, .14, .30, .45), 6, true); draw_c.draw_arc(c, 11, 0, TAU, 32, Color(1, .42, .40) if W.on_target else Color(.98, .94, .86, .95), 3, true)
 	var cream := Color(.96, .90, .80); var navy := Color(.24, .27, .44); var font: Font = move_l.get_theme_font("font")
 	# stamina pill
 	var o := Vector2(28, s.y - 96); _pill(Rect2(o + Vector2(24, 8), Vector2(330, 58)), cream); draw_c.draw_circle(o + Vector2(38, 37), 38, cream)
