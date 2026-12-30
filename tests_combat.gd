@@ -71,6 +71,19 @@ func shots(m: String):
 			for z in 40: g._animate(.03)
 		await t.f(6); for z in 3: await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("/home/claude/fg.png"); get_tree().quit(); return
+	if m == "fightrun": # a scripted fight, saved as a strip of frames
+		var c0: Vector3 = k.global_position; var st := c0 + Vector3(12, 0, 5); st.y = world.hgt(st.x, st.z) + .3; p.teleport(st, atan2(12, 5)); p.hp = 100; W.current = 0; await t.f(30); t.sprint(); var shot := 0
+		for i in 1500:
+			await t.f(); p.hp = maxf(p.hp, 40)
+			var g: Node3D = null; var bd := 99.0
+			for x in k.members: if is_instance_valid(x) and not x.dead and x.global_position.distance_to(p.global_position) < bd: bd = x.global_position.distance_to(p.global_position); g = x
+			if g: var d: Vector3 = g.global_position - p.global_position; p.rotation.y = lerp_angle(p.rotation.y, atan2(-d.x, -d.z), .12); p.head.rotation.x = -.16
+			if bd < 3.0: t.dn("attack") if i % 40 < 26 else t.up("attack")
+			else: t.up("attack")
+			if i % 100 < 6 and i > 60 and bd > 4: t.dn("fwd")
+			RenderingServer.render_loop_enabled = i % 24 >= 21 and i > 70 # skip drawing between saved frames
+			if i % 24 == 23 and i > 70: await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("/home/claude/r/%02d.png" % shot); shot += 1; if shot >= 15: break
+		get_tree().quit(); return
 	for i in 6:
 		if m.length() > 5 and not str(i) in m: continue
 		var q := cp + Vector3(9, 0, 9); q.y = world.hgt(q.x, q.z) + .2; p.teleport(q, deg_to_rad(45)); W.current = 1 if i in [1, 3] else 0; W._swing = {}; Input.action_release("aim"); Input.action_release("attack")

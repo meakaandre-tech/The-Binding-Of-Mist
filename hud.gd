@@ -50,7 +50,7 @@ func _fill_menu():
 	for c in menu.get_children(): c.free()
 	var v := VBoxContainer.new(); v.custom_minimum_size.x = 460; v.add_theme_constant_override("separation", 12); menu.add_child(v)
 	var h := Label.new(); h.text = "Settings"; h.add_theme_font_size_override("font_size", 30); v.add_child(h)
-	for s in [["Mouse speed", "sens", .4, 4.0, 1.0], ["Field of view", "fov", 70, 115, 90], ["Grass", "grass", 0.0, 1.0, 1.0], ["Render scale", "scale", .5, 1.0, 1.0]]:
+	for s in [["Volume", "volume", 0.0, 1.0, .8], ["Mouse speed", "sens", .4, 4.0, 1.0], ["Field of view", "fov", 70, 115, 90], ["Grass", "grass", 0.0, 1.0, 1.0], ["Render scale", "scale", .5, 1.0, 1.0]]:
 		var r := HBoxContainer.new(); v.add_child(r); var l := Label.new(); l.text = s[0]; l.custom_minimum_size.x = 170; r.add_child(l)
 		var sl := HSlider.new(); sl.min_value = s[2]; sl.max_value = s[3]; sl.step = 1.0 if s[3] > 10 else .05; sl.value = opt(s[1], s[4]); sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; sl.custom_minimum_size.y = 28; r.add_child(sl)
 		var n := Label.new(); n.text = str(sl.value); n.custom_minimum_size.x = 48; r.add_child(n); sl.value_changed.connect(func(x): n.text = str(x); cfg.set_value("opt", s[1], x); _apply())
@@ -60,6 +60,7 @@ func _fill_menu():
 		var b := Button.new(); b.text = s[0]; b.custom_minimum_size.y = 44; b.pressed.connect(s[1]); v.add_child(b)
 
 func _apply():
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(.0001, opt("volume", .8))))
 	var p = world.player; p.sens = .0022 * opt("sens", 1.0); p.base_fov = opt("fov", 90.0); p.cam_fx = opt("fx", true)
 	world.env.volumetric_fog_enabled = opt("mist", true); world.env.ssao_enabled = opt("ao", false); world.env.ssil_enabled = opt("ssil", false); world.sun.shadow_enabled = opt("shadow", true); get_viewport().scaling_3d_scale = opt("scale", 1.0)
 	for g in world.grass: g.multimesh.visible_instance_count = int(g.multimesh.instance_count * opt("grass", 1.0)); g.visible = opt("grass", 1.0) > .01
@@ -70,6 +71,8 @@ func pause(on: bool):
 	if on: _fill_menu()
 	else: cfg.save(CFG)
 
+var _ht := 0.0
+func _clock_help(dt) -> bool: _ht += dt; return _ht > 40.0 and _ht - dt <= 40.0 # the key list tucks itself away once; H brings it back
 func toast(s: String): toast_l.text = s; toast_l.modulate.a = 3.0
 func mark(big: bool): _mark = 1.0; _mark_big = big; world.sfx.play("hit", .22, 1.0 if not big else .75)
 func reset_run(): ring = 0; t = 0; _place()
@@ -99,8 +102,9 @@ func _process(dt):
 	move_l.modulate.a = maxf(0, move_l.modulate.a - dt * 1.4)
 	info.text = "%d FPS" % Engine.get_frames_per_second()
 	var b := "Best %.2f" % best if best < INF else ""
-	time_l.text = ("Ring %d of %d    %.2f\n%s" % [ring, world.course.size(), t, b]) if ring > 0 else ("Finished in %.2f\n%s" % [last, b] if last > 0 else "Go through the glowing ring to start the course")
+	time_l.text = ("Ring %d of %d    %.2f\n%s" % [ring, world.course.size(), t, b]) if ring > 0 else ("Finished in %.2f\n%s" % [last, b] if last > 0 and world.player.global_position.distance_to(world.course[-1]) < 40 else ("Go through the glowing ring to start the course" if world.player.global_position.distance_to(world.course[0]) < 26 else ""))
 	tip.text = ""
+	if help.visible and _clock_help(dt): help.visible = false
 	for c in world.camps:
 		if c.awake and not c.cleared and world.player.global_position.distance_to(c.global_position) < 45: tip.text = "Goblins left: %d" % c.left()
 	for z in world.zones:

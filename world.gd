@@ -141,7 +141,7 @@ func _ready():
 		"rope": pm.call(Color(.95, .78, .48), Color(.55, .34, .22), {"gloss": .1}), "spark": sh("spark"), "stone": sh("stone")}
 	loose_mat = M.loose
 	M.goblin = pm.call(Color(.62, .86, .30), Color(.10, .38, .36), {"gloss": .42, "strokes": .22, "scale": .9, "rim_k": .45}); M.goblin2 = pm.call(Color(.96, .62, .34), Color(.48, .16, .34), {"gloss": .42, "strokes": .22, "scale": .9, "rim_k": .45})
-	M.bone = pm.call(Color(1, .93, .76), Color(.66, .46, .44), {"gloss": .5}); M.cloth = pm.call(Color(.98, .80, .46), Color(.62, .32, .30), {"gloss": .1, "strokes": .8, "scale": .5}); M.fire = sh("fire")
+	M.bone = pm.call(Color(1, .93, .76), Color(.66, .46, .44), {"gloss": .5}); M.cloth = pm.call(Color(.98, .80, .46), Color(.62, .32, .30), {"gloss": .1, "strokes": .8, "scale": .5}); M.cloth2 = pm.call(Color(.96, .34, .32), Color(.44, .10, .30), {"gloss": .1, "strokes": .8, "scale": .5}); M.fire = sh("fire")
 	for q in [["eye", Color(1, .96, .72), .55], ["eye_hot", Color(1, .24, .10), 3.2]]: var e := StandardMaterial3D.new(); e.albedo_color = q[1]; e.emission_enabled = true; e.emission = q[1]; e.emission_energy_multiplier = q[2]; M[q[0]] = e
 	mats = M; var vm := {"view": true, "strokes": .30, "rim_k": .3}
 	for k in {"wood": 0, "brass": 0, "teal": 0, "steel": 0, "navy": 0}: view_mats[k] = (M[k] as ShaderMaterial).duplicate(); view_mats[k].set_shader_parameter("view", true); view_mats[k].set_shader_parameter("scale", 2.2); view_mats[k].set_shader_parameter("edge", .30); view_mats[k].set_shader_parameter("mist_k", 0.0)
@@ -151,7 +151,7 @@ func _ready():
 	_land(); _course(M, M.stone, M.brass); _engine(M); _camp_spots(); _trees(M); _rocks(M); _mist_and_light(); _grass()
 	ring_mesh = add(tor(1.80, 2.0), sh("spark", {"along": 6.0, "power": 1.6}))
 	hud = preload("res://hud.gd").new(); hud.world = self; add_child(hud)
-	sfx = Sfx.new(); add_child(sfx); fx = Fx.new(); fx.world = self; add_child(fx); fx.setup()
+	sfx = Sfx.new(); sfx.world = self; add_child(sfx); sfx.place("engine", Vector3(12, hgt(12, -24) + 1.5, -24), .9, 7, 60); fx = Fx.new(); fx.world = self; add_child(fx); fx.setup()
 	weapons = Weapons.new(); weapons.world = self; weapons.player = player; player.cam.add_child(weapons); player.died.connect(_on_died); _make_camps()
 	respawn()
 	for a in OS.get_cmdline_user_args():

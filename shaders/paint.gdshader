@@ -15,5 +15,5 @@ void fragment(){float b=texture(brush,dom(p,n)*scale).r-.5;float t=smoothstep(-.
   c=mix(c,c*vec3(.80,.76,.88),smoothstep(.44,.34,s)*side*.22);c=mix(c,vec3(.95,.92,.95),smoothstep(.60,.74,s)*side*.14);}
  float wr=smoothstep(.55,.90,(1.-COLOR.r)+b*.9);c=mix(c,edge_col,wr*edge);
  if(mossy>0.)c=mix(c,meadow(w.xz)*1.05,smoothstep(.74,.80,n.y+b*.22)*mossy);
- ALBEDO=mix(mix(c,mist_tint(c,w),mist_k),vec3(1.),flash);EMISSION=vec3(1.,.95,.9)*flash*.8;ROUGHNESS=clamp(1.-gloss+b*.15,.08,1.);METALLIC=metal;SPECULAR=.35+.3*gloss;
+ ALBEDO=mix(mix(c,mist_tint(c,w),mist_k),vec3(1.),flash*.8);EMISSION=vec3(1.,.95,.9)*flash*.45;ROUGHNESS=clamp(1.-gloss+b*.15,.08,1.);METALLIC=metal;SPECULAR=.35+.3*gloss;
  RIM=rim_k;RIM_TINT=.35;}

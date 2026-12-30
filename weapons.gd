@@ -41,6 +41,8 @@ var _hands: Array = []          # each hand holds a grip; its forearm always poi
 const WRIST := Vector3(.047, -.015, .145)
 var _pose := [Vector3.ZERO, Vector3.ZERO]
 var aim := 0.0
+var _trail := ImmediateMesh.new()
+var _tp: Array = []             # recent hammer head positions: inner, outer, time
 
 # poses: time, position, rotation in degrees
 const IDLE := [Vector3(.42, -.46, -.66), Vector3(-16, 16, -20)]
@@ -79,6 +81,7 @@ func _ready():
 	put.call(_rifle, "navy", [[Kit.rbox(Vector3(.05, .16, .09), .018), Transform3D(Basis(Vector3.RIGHT, .12), Vector3(0, -.055, -.10))]])
 	hand.call(_rifle, Transform3D(Basis(Vector3.RIGHT, -.30), Vector3(-.012, -.055, .085)), Vector3(.44, -.52, .10)); hand.call(_rifle, Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3(0, -.004, -.36)), Vector3(-.42, -.62, -.10))
 	_flash = OmniLight3D.new(); _flash.light_color = Color(.4, 1, .9); _flash.omni_range = 6; _flash.light_energy = 0; _flash.position = Vector3(.2, -.1, -1.2); add_child(_flash)
+	var tr := MeshInstance3D.new(); tr.mesh = _trail; tr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tr.extra_cull_margin = 8; add_child(tr); var tm := StandardMaterial3D.new(); tm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; tm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; tm.vertex_color_use_as_albedo = true; tm.cull_mode = BaseMaterial3D.CULL_DISABLED; tm.no_depth_test = true; tm.disable_fog = true; tm.render_priority = -1; tr.material_override = tm
 	_rifle.visible = false; _pose = IDLE.duplicate()
 
 func busy() -> bool: return not _swing.is_empty() and _st < _swing.end
@@ -148,6 +151,9 @@ func _strike():
 	else:
 		var h := _ray(o, o + f * REACH)
 		if not h.is_empty(): world.sfx.at("clang" if h.normal.y < .6 else "thud", h.position, .5); world.fx.chips(h.position, h.normal, world.mats.loose, 6, 4); _stop = .05; _shake = maxf(_shake, .010)
+	if n == "heavy" and got == 0 or n == "heavy" and player.is_on_floor(): # slam the ground
+		var a := o + flat * 2.0; var gr := _ray(a, a + Vector3.DOWN * 3.2)
+		if not gr.is_empty(): world.fx.ring(gr.position, 11); world.sfx.at("thud", gr.position, .8, .6); _shake = maxf(_shake, .022)
 	if n == "sprint": player.end_sprint()
 
 func _ray(a: Vector3, b: Vector3) -> Dictionary: return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 1))
@@ -193,8 +199,19 @@ func _process(dt):
 	else:
 		var a := aim * aim * (3 - 2 * aim); var rl := sin(PI * clampf(reload_t / RELOAD, 0, 1)) if reload_t > 0 else 0.0
 		_rifle.position = R_IDLE[0].lerp(R_AIM[0], a) + off * (1 - .75 * a) + Vector3(0, -.10 * rl, .055 * _kick); _rifle.rotation_degrees = R_IDLE[1].lerp(R_AIM[1], a) + tw * (1 - .7 * a) + Vector3(3.5 * _kick * (1 - .6 * a) - 18 * rl, 0, 34 * rl)
+	_draw_trail(dt)
 	for h in _hands:
 		h.fist.visible = h.on.visible; h.arm.visible = h.on.visible
 		var g: Transform3D = h.on.transform * h.grip; var y := g.basis.y.normalized(); var to: Vector3 = h.elbow - g.origin; var z := to - y * to.dot(y); if z.length() < .05: z = g.basis.z
 		z = z.normalized(); var b := Basis(y.cross(z), y, z); h.fist.transform = Transform3D(b, g.origin); var wr := g.origin + b * WRIST; var d: Vector3 = (h.elbow - wr).normalized().lerp(z, .25).normalized(); var x := y.cross(d).normalized() if absf(y.dot(d)) < .98 else b.x
-		h.arm.transform = Transform3D(Basis(x, d.cross(x), d) * Basis(Vector3.RIGHT, -.11), wr).scaled_local(Vector3(1, 1, 1.35))
+		h.arm.transform = Transform3D(Basis(x, d.cross(x), d) * Basis(Vector3.RIGHT, -.11), wr).scaled_local(Vector3(1, 1, maxf(1.35, wr.distance_to(h.elbow) / .26)))
+
+func _draw_trail(dt):
+	for q in _tp: q[2] += dt
+	_tp = _tp.filter(func(q): return q[2] < .11)
+	if current == 0 and not _swing.is_empty() and _st > _swing.hit - .08 and _st < _swing.hit + .07: _tp.append([_hammer.transform * Vector3(0, .40, 0), _hammer.transform * Vector3(0, .72, 0), 0.0])
+	_trail.clear_surfaces(); if _tp.size() < 2: return
+	var c := Color(1, .86, .50) if _swing.is_empty() or _swing.name in ["heavy", "sprint"] else Color(.85, 1, .97)
+	_trail.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in _tp.size(): var q: Array = _tp[i]; var a: float = clampf(1 - q[2] / .11, 0, 1) * minf(1, i * .5); _trail.surface_set_color(Color(c, a * .05)); _trail.surface_add_vertex(q[0]); _trail.surface_set_color(Color(c, a * .55)); _trail.surface_add_vertex(q[1])
+	_trail.surface_end()

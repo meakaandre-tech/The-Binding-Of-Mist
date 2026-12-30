@@ -14,10 +14,10 @@ func build(at: Vector2, clubs: int, throwers: int, seed_: int):
 	var st := []; for x in Kit.around(.62, 9, .05, false): st.append([Kit.rbox(Vector3(.30, .24, .26), .09), x])
 	place.call(Kit.merge(st), M.rock, 0, 0); var lg := []; for k in 5: lg.append([Kit.cyl(.07, .95, .02, 10), Transform3D(Basis(Vector3.UP, TAU * k / 5) * Basis(Vector3.RIGHT, .75), Vector3(0, .32, 0))])
 	place.call(Kit.merge(lg), M.wood, 0, 0); var fl := MeshInstance3D.new(); fl.mesh = Kit.lathe([[.0, 0], [.30, .10], [.36, .32], [.22, .72], [.07, 1.05], [0, 1.2]], 16); fl.material_override = M.fire; fl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(fl); fl.position.y = .15
-	var l := OmniLight3D.new(); l.light_color = Color(1, .55, .22); l.light_energy = 1.8; l.omni_range = 9; l.position.y = 1.3; add_child(l)
+	var l := OmniLight3D.new(); l.light_color = Color(1, .55, .22); l.light_energy = 1.8; l.omni_range = 9; l.position.y = 1.3; add_child(l); var snd := AudioStreamPlayer3D.new(); snd.stream = world.sfx.shared_loop("fire"); snd.unit_size = 4; snd.max_distance = 28; snd.volume_db = -4; snd.position.y = .5; add_child(snd); snd.play()
 	for k in 3:
 		var a := TAU * k / 3 + r.randf() * .6; var x := cos(a) * 5.2; var z := sin(a) * 5.2; var cl := world.shared("tent", func(): return Kit.lathe([[1.55, 0], [1.50, .12], [1.10, .85], [.62, 1.60], [.20, 2.25], [.12, 2.32]], 7)) as Mesh
-		place.call(cl, M.red if k % 2 == 0 else M.cloth, x, z, -.12, r.randf() * 6); var pol := []; for q in 3: pol.append([Kit.cyl(.045, 1.1, .01, 8), Transform3D(Basis(Vector3.UP, TAU * q / 3) * Basis(Vector3.RIGHT, .35), Vector3(0, 2.45, 0))])
+		place.call(cl, M.cloth2 if k % 2 == 0 else M.cloth, x, z, -.12, r.randf() * 6); var pol := []; for q in 3: pol.append([Kit.cyl(.045, 1.1, .01, 8), Transform3D(Basis(Vector3.UP, TAU * q / 3) * Basis(Vector3.RIGHT, .35), Vector3(0, 2.45, 0))])
 		place.call(Kit.merge(pol), M.wood, x, z, -.12); var cs := CylinderShape3D.new(); cs.radius = 1.15; cs.height = 2.2; world.body(cs, Transform3D(Basis(), Vector3(at.x + x, world.hgt(at.x + x, at.y + z) + 1.0, at.y + z)))
 	for k in 16:
 		var a := TAU * k / 16; if k % 4 == 0: continue

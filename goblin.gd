@@ -1,7 +1,7 @@
 class_name Goblin extends CharacterBody3D
 ## Runs in packs. Always winds up before it hits, so there is always time to dodge or interrupt it.
 
-enum G { IDLE, CHASE, WINDUP, STRIKE, RECOVER, STAGGER, DEAD }
+enum G { IDLE, CHASE, WINDUP, STRIKE, RECOVER, STAGGER, DEAD, NOTICE }
 const HP := 80.0
 const RUN := 7.6                # faster than your walk, slower than your sprint
 const SEE := 20.0
@@ -51,7 +51,7 @@ func _ready():
 	part.call(load("res://models/goblin_body.obj"), skin, _body); part.call(load("res://models/goblin_teeth.obj"), M.bone, _body)
 	_al = part.call(load("res://models/goblin_arm.obj"), skin, _body, Vector3(-.265, .67, 0)); _ar = part.call(load("res://models/goblin_arm.obj"), skin, _body, Vector3(.265, .67, 0)); _ll = part.call(load("res://models/goblin_leg.obj"), skin, _rig, Vector3(-.12, .41, 0)); _lr = part.call(load("res://models/goblin_leg.obj"), skin, _rig, Vector3(.12, .41, 0))
 	var fit := Transform3D(Basis().scaled(Vector3(1, 1, .90)), Vector3(0, 0, .035))
-	part.call(world.shared("skirt", func(): return Kit.lathe([[.262, .235], [.300, .225], [.312, .24], [.285, .36], [.258, .49], [.235, .50]], 11)), M.red if thrower else M.cloth, _body).get_child(0).transform *= fit
+	part.call(world.shared("skirt", func(): return Kit.lathe([[.262, .235], [.300, .225], [.312, .24], [.285, .36], [.258, .49], [.235, .50]], 11)), M.cloth2 if thrower else M.cloth, _body).get_child(0).transform *= fit
 	part.call(world.shared("belt", func(): return Kit.ring(.272, .035, .024, .010)), M.wood, _body, Vector3(0, .485, 0)).get_child(0).transform *= fit
 	if not thrower: part.call(world.shared("pad", func(): return Kit.merge([[Kit.lathe([[.115, -.05], [.128, -.045], [.125, .0], [.10, .06], [.055, .098], [.03, .105], [0, .20]], 16), Kit.X(Vector3(0, .015, 0), Vector3(.45, 1, 0))]])), M.steel, _al)
 	for x in [-.105, .105]: var e := MeshInstance3D.new(); e.mesh = world.shared("eye", func(): return sph(.056)); e.material_override = M.eye; e.position = Vector3(x, 1.02, -.248); _body.add_child(e); _eyes.append(e); var q := MeshInstance3D.new(); q.mesh = world.shared("pupil", func(): return sph(.024)); q.material_override = M.navy; q.position = Vector3(x * .92, 1.02, -.292); _body.add_child(q)
@@ -67,7 +67,7 @@ func _go(s: G, d := 0.0):
 	if state == G.WINDUP or state == G.STRIKE: if s != G.STRIKE: _drop_token()
 	state = s; _t = 0; _dur = d
 func _drop_token(): if _token: _token = false; camp.tokens += 1
-func alert(): if state == G.IDLE: _go(G.CHASE); _cool = randf_range(.3, 1.2)
+func alert(): if state == G.IDLE: _go(G.NOTICE, randf_range(.35, .75)); _cool = randf_range(.3, 1.2)
 
 func hit(dmg: float, push: Vector3, big: bool):
 	if dead: return
@@ -88,6 +88,10 @@ func _physics_process(dt):
 			var g := _goal - global_position; g.y = 0
 			if g.length() > .6: want = g.normalized() * 1.6; face = want
 			elif _t > 2.5: _t = randf(); _goal = home + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
+		G.NOTICE: # spots you: a hop and a yelp before running in
+			face = dir
+			if _t - dt <= 0 and ground: velocity.y = 4.2; world.sfx.at("yelp", centre(), .5, 1.25)
+			if _t >= _dur: _go(G.CHASE)
 		G.CHASE:
 			face = dir
 			if p.dead or global_position.distance_to(home) > LEASH or dist > SEE * 2.2: _go(G.IDLE); _goal = home
@@ -95,7 +99,7 @@ func _physics_process(dt):
 				want = dir * RUN * .8 if dist > 14 else (-dir * RUN * .75 if dist < 7 else dir.cross(Vector3.UP) * 2.2 * (1 if _slot > PI else -1))
 				if _cool <= 0 and dist < 22 and camp.take(self): _token = true; _go(G.WINDUP, .75); world.sfx.at("growl", centre(), .6, 1.4)
 			else:
-				var ring := p.global_position + Vector3(cos(_slot), 0, sin(_slot)) * (2.7 if _cool > 0 else .8) - global_position; ring.y = 0; want = ring.normalized() * RUN * clampf(ring.length() * .9, 0, 1)
+				var ring := p.global_position + Vector3(cos(_slot), 0, sin(_slot)) * (2.8 if _cool > 0 else 1.5) - global_position; ring.y = 0; want = ring.normalized() * RUN * clampf(ring.length() * .9, 0, 1)
 				if _cool <= 0 and ground and absf(up) < 2.0 and (dist < 2.1 or (dist > 3.6 and dist < 6.8 and randf() < dt * 1.6)) and camp.take(self): _token = true; _pounce = dist > 3.0; _go(G.WINDUP, .62 if _pounce else .50); world.sfx.at("growl", centre(), .7)
 		G.WINDUP:
 			face = dir if _t < _dur * .75 else Vector3.ZERO
@@ -107,6 +111,7 @@ func _physics_process(dt):
 		G.STRIKE:
 			var f := -Basis(Vector3.UP, _yaw).z
 			if not _landed and dist < (1.35 if _pounce else 2.0) and absf(up) < 1.7 and (dist < .7 or dir.dot(f) > .35): _landed = true; p.hurt(16.0 if _pounce else 12.0, global_position)
+			if dist < 1.25 and (_landed or not _pounce): velocity.x *= .6; velocity.z *= .6 # stop short instead of ending up in your face
 			if _t >= _dur or (_pounce and _t > .25 and ground): _go(G.RECOVER, .85 if _pounce else .60)
 		G.RECOVER: if _t >= _dur: _cool = randf_range(1.0, 2.2); _slot = randf() * TAU; _go(G.CHASE)
 		G.STAGGER: if _t >= _dur: _cool = randf_range(.4, 1.0); _go(G.CHASE)
@@ -123,6 +128,7 @@ func _physics_process(dt):
 			_stuck = _stuck + dt if Vector2(velocity.x, velocity.z).length() < 1.2 else 0.0; if _stuck > .5 and ground: velocity.y = 8.5; _stuck = 0
 		velocity.x = move_toward(velocity.x, want.x, 38 * dt); velocity.z = move_toward(velocity.z, want.z, 38 * dt)
 	elif ground and state != G.STRIKE: velocity.x = move_toward(velocity.x, 0, 24 * dt); velocity.z = move_toward(velocity.z, 0, 24 * dt)
+	if dist < 1.15 and absf(up) < 1.5 and ground and state != G.DEAD: velocity -= dir * (1.15 - dist) * 60 * dt
 	velocity.y -= 22 * dt; move_and_slide()
 	if global_position.y < -30: global_position = home + Vector3.UP
 	if face.length() > .1: _yaw = lerp_angle(_yaw, atan2(-face.x, -face.z), 1 - exp(-10 * dt))
@@ -141,6 +147,7 @@ func _animate(dt):
 		G.WINDUP: var u := clampf(_t / (_dur * .6), 0, 1); hot = u; w.lean = .16 * u; w.ar = lerpf(.5, 2.75 if not _pounce else -1.0, u); w.al = lerpf(.2, 1.2 if not _pounce else -1.0, u); w.held = lerpf(-70, -138, u); w.sq = 1 - .20 * u + sin(_clock * 55) * .012 * u; w.y = -.07 * u
 		G.STRIKE: w.lean = -.65; w.ar = .75 if not _pounce else 2.1; w.al = -.6 if not _pounce else 2.1; w.held = -135.0; w.sq = 1.10
 		G.RECOVER: w.lean = -.40; w.ar = .5; w.al = .2; w.held = -125.0; w.sq = .94 + sin(_clock * 9) * .02
+		G.NOTICE: w.lean = .12; w.ar = 2.2; w.al = 2.2; w.held = -120.0
 		G.STAGGER: w.lean = .50; w.ar = -.9; w.al = -1.1; w.sq = .92
 	if state == G.STRIKE: k = 1 - exp(-42 * dt)
 	_rig.rotation.y = _yaw; _body.rotation.x = lerpf(_body.rotation.x, w.lean, k); _al.rotation.x = lerpf(_al.rotation.x, w.al, k); _ar.rotation.x = lerpf(_ar.rotation.x, w.ar, k); _ll.rotation.x = lerpf(_ll.rotation.x, s * .95, k); _lr.rotation.x = lerpf(_lr.rotation.x, -s * .95, k); _body.position.y = lerpf(_body.position.y, w.y, k)
