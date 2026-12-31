@@ -33,7 +33,7 @@ func run() -> bool:
 	W.current = 1; W._swap = 0; await at(); p.head.rotation.x = -.15; g = gob(O + F * 8); p.head.rotation.x = -atan2(p.cam.global_position.y - (O.y + .48), 8.0); t.dn("aim"); await t.sec(.3); t.dn("attack"); await t.f(3); t.up("attack"); await t.f(3); t.ok("Gun body shot", absf(g.hp - 46) < .1 and W.ammo == 19, "%.0f left" % g.hp)
 	p.head.rotation.x = -atan2(p.cam.global_position.y - (O.y + 1.0), 8.0); await t.sec(.3); var h0 := g.hp; await t.tap("attack"); await t.f(3); t.ok("Headshot does more", h0 - g.hp > 35, "%.0f" % (h0 - g.hp)); t.up("aim")
 	W.ammo = 5; await t.tap("reload"); await t.sec(1.0); var mid := W.ammo; await t.sec(.7); t.ok("Reload takes 1.5 s", mid == 5 and W.ammo == 20)
-	await at(); await t.sprint(); await t.sec(.5); t.dn("crouch"); await t.f(6); t.dn("attack"); await t.f(40); t.up("attack"); t.ok("Sliding shots use no ammo", p.state == Player.S.SLIDE and W.ammo == 20, W.ammo); t.clear()
+	await at(); await t.sprint(); await t.sec(.5); t.dn("crouch"); await t.f(6); t.dn("attack"); await t.f(40); t.up("attack"); t.ok("Sliding shots use no ammo", p.state == Player.S.SLIDE and W.ammo == 20, W.ammo); W.ammo = 0; t.dn("attack"); await t.f(3); t.ok("An empty gun still fires in a slide", W._shot_t > 0 and W.reload_t <= 0 and p.state == Player.S.SLIDE, [W._shot_t, W.reload_t, p.state]); t.clear()
 	W.current = 0
 	# goblins
 	await at(); g = gob(O + F * 6, false, true); var hits := 0; var wind := 0.0; var warned := true; var last := 100.0

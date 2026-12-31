@@ -242,6 +242,9 @@ func _strike():
 func _ray(a: Vector3, b: Vector3) -> Dictionary: return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 1))
 func _see(a: Vector3, b: Vector3) -> bool: return _ray(a, b).is_empty()
 
+## Shots cost nothing while sliding, even with an empty magazine. The ammo counter shows infinity.
+func free_shots() -> bool: return player.state == Player.S.SLIDE
+
 func _gun(dt):
 	aim = move_toward(aim, 1.0 if Input.is_action_pressed("aim") and reload_t <= 0 else 0.0, dt * 7)
 	if reload_t > 0:
@@ -249,11 +252,11 @@ func _gun(dt):
 		for e in [[.02, "cloth", .35], [.20, "magout", .6], [.665, "magin", .8], [.70, "charge", .4], [.79, "rack", .55], [.885, "magin", .5]]: if was < e[0] and now >= e[0]: world.sfx.play(e[1], e[2])
 		if reload_t <= 0: ammo = MAG
 		return
-	if (Input.is_action_just_pressed("reload") and ammo < MAG) or (ammo <= 0 and Input.is_action_just_pressed("attack")): reload_t = RELOAD; return
-	if Input.is_action_pressed("attack") and _shot_t <= 0 and ammo > 0 and _swap < .3: _fire()
+	if (Input.is_action_just_pressed("reload") and ammo < MAG) or (ammo <= 0 and not free_shots() and Input.is_action_just_pressed("attack")): reload_t = RELOAD; return
+	if Input.is_action_pressed("attack") and _shot_t <= 0 and (ammo > 0 or free_shots()) and _swap < .3: _fire()
 
 func _fire():
-	_shot_t = 1.0 / RATE; if player.state != Player.S.SLIDE: ammo -= 1 # sliding shots are free
+	_shot_t = 1.0 / RATE; if not free_shots(): ammo -= 1
 	var o: Vector3 = player.cam.global_position; var sp := lerpf(.016, .003, aim); var f: Vector3 = (-player.cam.global_basis.z + player.cam.global_basis.x * randfn(0, sp) + player.cam.global_basis.y * randfn(0, sp)).normalized()
 	var h := _ray(o, o + f * RANGE); var L: float = o.distance_to(h.position) if not h.is_empty() else RANGE; var tg: Node3D = null; var head := false
 	for g in get_tree().get_nodes_in_group("enemy"):
