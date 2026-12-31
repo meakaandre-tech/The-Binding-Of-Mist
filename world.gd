@@ -143,7 +143,8 @@ func _ready():
 		"loose": pm.call(Color(.97, .88, .90), Color(.56, .46, .66), {"gloss": .22, "strokes": .55, "local": false, "scale": .2, "rim_k": .15}),
 		"rope": pm.call(Color(.95, .78, .48), Color(.55, .34, .22), {"gloss": .1}), "spark": sh("spark"), "stone": sh("stone")}
 	loose_mat = M.loose
-	M.goblin = pm.call(Color(.62, .86, .30), Color(.10, .38, .36), {"gloss": .42, "strokes": .22, "scale": .9, "rim_k": .45}); M.goblin2 = pm.call(Color(.96, .62, .34), Color(.48, .16, .34), {"gloss": .42, "strokes": .22, "scale": .9, "rim_k": .45})
+	M.goblin = pm.call(Color(.62, .86, .30), Color(.10, .38, .36), {"gloss": .42}) # chips when one is hit
+	M.goblin_skin = sh("creature", {"skin_lit": Color(.66, .92, .34), "skin_shade": Color(.16, .47, .40)}); M.goblin_skin2 = sh("creature", {"skin_lit": Color(1.0, .70, .36), "skin_shade": Color(.60, .24, .36)})
 	M.bone = pm.call(Color(1, .93, .76), Color(.66, .46, .44), {"gloss": .5}); M.cloth = pm.call(Color(.98, .80, .46), Color(.62, .32, .30), {"gloss": .1, "strokes": .8, "scale": .5}); M.cloth2 = pm.call(Color(.96, .34, .32), Color(.44, .10, .30), {"gloss": .1, "strokes": .8, "scale": .5}); M.grass_bit = pm.call(Color(.45, .84, .42), Color(.10, .42, .30), {"gloss": .1, "strokes": .2}); M.fire = sh("fire")
 	for q in [["eye", Color(1, .96, .72), .55], ["eye_hot", Color(1, .24, .10), 3.2]]: var e := StandardMaterial3D.new(); e.albedo_color = q[1]; e.emission_enabled = true; e.emission = q[1]; e.emission_energy_multiplier = q[2]; M[q[0]] = e
 	mats = M; var vm := {"view": true, "strokes": .30, "rim_k": .3}

@@ -32,35 +32,26 @@ var _spin := Vector3.ZERO
 var _yaw := 0.0
 var _stuck := 0.0
 var _rig: Node3D
-var _body: Node3D
-var _al: Node3D
-var _ar: Node3D
-var _ll: Node3D
-var _lr: Node3D
-var _meshes: Array = []
-var _eyes: Array = []
-var _held: Node3D
+var _skel: Skeleton3D
+var _mesh: MeshInstance3D
+var _bone := {}
+var _rest := {}
+var _loc := {}
+var _p := {}                    # the pose being shown, eased towards the one each state asks for
+var _held: MeshInstance3D
 
 func _ready():
 	add_to_group("enemy"); collision_layer = 2; collision_mask = 1; floor_max_angle = deg_to_rad(52); floor_snap_length = .4
 	var c := CollisionShape3D.new(); var s := CapsuleShape3D.new(); s.radius = .28 * size; s.height = 1.15 * size; c.shape = s; c.position.y = .58 * size; add_child(c)
 	_slot = randf() * TAU; _cool = randf_range(.3, 1.4); home = global_position; _goal = home; _yaw = randf() * TAU
-	var M: Dictionary = world.mats; _rig = Node3D.new(); add_child(_rig); _rig.scale = Vector3.ONE * size; _body = Node3D.new(); _rig.add_child(_body)
-	var part := func(mesh, mat, par: Node3D, p := Vector3.ZERO) -> Node3D: var n := Node3D.new(); par.add_child(n); n.position = p; var i := MeshInstance3D.new(); i.mesh = mesh; i.material_override = mat; i.rotation.y = PI; n.add_child(i); i.visibility_range_end = 130; _meshes.append(i); return n
-	var skin = M.goblin2 if thrower else M.goblin
-	part.call(load("res://models/goblin_body.obj"), skin, _body); part.call(load("res://models/goblin_teeth.obj"), M.bone, _body)
-	_al = part.call(load("res://models/goblin_arm.obj"), skin, _body, Vector3(-.265, .67, 0)); _ar = part.call(load("res://models/goblin_arm.obj"), skin, _body, Vector3(.265, .67, 0)); _ll = part.call(load("res://models/goblin_leg.obj"), skin, _rig, Vector3(-.12, .41, 0)); _lr = part.call(load("res://models/goblin_leg.obj"), skin, _rig, Vector3(.12, .41, 0))
-	var fit := Transform3D(Basis().scaled(Vector3(1, 1, .90)), Vector3(0, 0, .035))
-	part.call(world.shared("skirt", func(): return Kit.lathe([[.262, .235], [.300, .225], [.312, .24], [.285, .36], [.258, .49], [.235, .50]], 11)), M.cloth2 if thrower else M.cloth, _body).get_child(0).transform *= fit
-	part.call(world.shared("belt", func(): return Kit.ring(.272, .035, .024, .010)), M.wood, _body, Vector3(0, .485, 0)).get_child(0).transform *= fit
-	if not thrower: part.call(world.shared("pad", func(): return Kit.merge([[Kit.lathe([[.115, -.05], [.128, -.045], [.125, .0], [.10, .06], [.055, .098], [.03, .105], [0, .20]], 16), Kit.X(Vector3(0, .015, 0), Vector3(.45, 1, 0))]])), M.steel, _al)
-	for x in [-.105, .105]: var e := MeshInstance3D.new(); e.mesh = world.shared("eye", func(): return sph(.056)); e.material_override = M.eye; e.position = Vector3(x, 1.02, -.248); _body.add_child(e); _eyes.append(e); var q := MeshInstance3D.new(); q.mesh = world.shared("pupil", func(): return sph(.024)); q.material_override = M.navy; q.position = Vector3(x * .92, 1.02, -.292); _body.add_child(q)
-	_held = Node3D.new(); _ar.add_child(_held); _held.position = Vector3(0, -.49, -.10)
-	if thrower: part.call(world.shared("rock", func(): return world._rock(77, 10, 40.0, .85, 8)), M.rock, _held); _held.get_child(0).scale = Vector3.ONE * .17
-	else:
-		part.call(world.shared("club", func(): return Kit.lathe([[0, -.16], [.035, -.15], [.030, .1], [.055, .35], [.10, .55], [.105, .68], [.07, .77], [0, .79]], 14)), M.wood, _held); part.call(world.shared("clubring", func(): return Kit.merge([[Kit.ring(.094, .03, .022, .006), Kit.X(Vector3(0, .46, 0))], [Kit.ring(.117, .03, .022, .006), Kit.X(Vector3(0, .62, 0))]] + Kit.around(.10, 5, .54).map(func(x): return [Kit.lathe([[.03, 0], [0, .08]], 8), x]))), M.steel, _held); _held.rotation_degrees.x = -70
+	_rig = Node3D.new(); add_child(_rig); _rig.scale = Vector3.ONE * size
+	# modelled in Blender, see art/goblin.blend. One skinned mesh, moved by the bones below
+	var model: Node3D = load("res://models/goblin.glb").instantiate(); _rig.add_child(model); _skel = model.find_children("*", "Skeleton3D", true, false)[0]
+	_mesh = model.find_child("Goblin", true, false); _mesh.material_override = world.mats.goblin_skin2 if thrower else world.mats.goblin_skin; _mesh.visibility_range_end = 130
+	for b in _skel.get_bone_count(): var nm := _skel.get_bone_name(b).replace("_", "."); _bone[nm] = b; _rest[nm] = _skel.get_bone_global_rest(b).basis.orthonormalized(); _loc[nm] = _skel.get_bone_rest(b).basis.orthonormalized()
+	_held = model.find_child("Club", true, false); _held.reparent(_skel, false); _held.material_override = _mesh.material_override; _held.visibility_range_end = 90
+	if thrower: _held.mesh = world.shared("rock", func(): return world._rock(77, 10, 40.0, .85, 8)); _held.material_override = world.mats.rock; _held.scale = Vector3.ONE * .17
 	_rig.rotation.y = _yaw
-func sph(r): var s := SphereMesh.new(); s.radius = r; s.height = r * 2; s.radial_segments = 14; s.rings = 7; return s
 
 func centre() -> Vector3: return global_position + Vector3.UP * .7 * size
 func _go(s: G, d := 0.0):
@@ -139,20 +130,39 @@ func _throw(p: Player):
 	var r := ThrownRock.new(); r.world = world; r.owner_goblin = self; world.add_child(r); r.global_position = global_position + Vector3.UP * 1.3 * size
 	var tgt := p.global_position + Vector3.UP * .9 + Vector3(p.velocity.x, 0, p.velocity.z) * .45; var d := tgt - r.global_position; var T := clampf(Vector2(d.x, d.z).length() / 15.0, .45, 1.4); r.vel = Vector3(d.x / T, d.y / T + .5 * ThrownRock.GRAV * T, d.z / T); world.sfx.at("throw", centre(), .8)
 
+## Turns a bone by R, written in the goblin's own space: X right, Y up, -Z forward.
+func _turn(b: String, R: Basis): _skel.set_bone_pose_rotation(_bone[b], (_loc[b] * _rest[b].inverse() * R * _rest[b]).get_rotation_quaternion())
+func _rx(a: float) -> Basis: return Basis(Vector3.RIGHT, a)
+const REST := {"y": 0.0, "lean": -.14, "twist": 0.0, "head": .10, "nod": 0.0, "ls": .20, "lo": .62, "le": .55, "rs": .30, "ro": .62, "re": .80, "tl": .28, "tr": .28, "kl": .50, "kr": .50, "club": 62.0, "ear": 0.0, "sq": 1.0}
 func _animate(dt):
-	for m in _meshes: m.set_instance_shader_parameter("flash", _flash)
-	var sp := Vector2(velocity.x, velocity.z).length(); var wb := _walk; _walk += sp * dt * 2.9;
+	_mesh.set_instance_shader_parameter("flash", _flash)
+	var sp := Vector2(velocity.x, velocity.z).length(); var wb := _walk; _walk += sp * dt * 2.7
 	if floorf(wb / PI) != floorf(_walk / PI) and sp > 3 and is_on_floor() and state != G.DEAD: world.sfx.at("step", global_position, .28)
-	var s := sin(_walk) * clampf(sp / 5.0, 0, 1); var k := 1 - exp(-18 * dt)
-	if state == G.DEAD: _al.rotation.x = 2.6; _ar.rotation.x = 2.4; _ll.rotation.x = .7; _lr.rotation.x = -.5; return
-	var w := {"lean": -.10 - clampf(sp * .035, 0, .28), "al": .20 - s * 1.0, "ar": .45 + s * .6, "y": absf(cos(_walk)) * .05 * clampf(sp / 5.0, 0, 1) + sin(_clock * 2.6 + _slot) * .006, "sq": 1.0, "held": -70.0}; var hot := 0.0
+	var run := clampf(sp / 5.0, 0, 1) if state in [G.IDLE, G.CHASE] else 0.0; var s := sin(_walk) * run; var k := 1 - exp(-16 * dt); var hot := 0.0; var w := REST.duplicate()
+	# idle breathing and the run
+	w.lean -= .26 * run - sin(_clock * 2.4 + _slot) * .02; w.head += .20 * run + sin(_clock * 1.1 + _slot) * .05; w.twist = s * .30; w.y = absf(cos(_walk)) * .055 * run + sin(_clock * 2.4 + _slot) * .005
+	w.tl = lerpf(w.tl, .30 + s * .95, run); w.tr = lerpf(w.tr, .30 - s * .95, run); w.kl = lerpf(w.kl, .35 + maxf(0, cos(_walk)) * 1.35, run); w.kr = lerpf(w.kr, .35 + maxf(0, -cos(_walk)) * 1.35, run)
+	w.ls -= s * .85; w.le += .55 * run; w.rs += s * .45; w.club += 40 * run; w.ear = -.30 * run + sin(_walk * 2) * .10 * run + sin(_clock * 1.7 + _slot * 3) * .05
 	match state:
-		G.WINDUP: var u := clampf(_t / (_dur * .6), 0, 1); hot = u; w.lean = .16 * u; w.ar = lerpf(.5, 2.75 if not _pounce else -1.0, u); w.al = lerpf(.2, 1.2 if not _pounce else -1.0, u); w.held = lerpf(-70, -138, u); w.sq = 1 - .20 * u + sin(_clock * 55) * .012 * u; w.y = -.07 * u
-		G.STRIKE: w.lean = -.65; w.ar = .75 if not _pounce else 2.1; w.al = -.6 if not _pounce else 2.1; w.held = -135.0; w.sq = 1.10
-		G.RECOVER: w.lean = -.40; w.ar = .5; w.al = .2; w.held = -125.0; w.sq = .94 + sin(_clock * 9) * .02
-		G.NOTICE: w.lean = .12; w.ar = 2.2; w.al = 2.2; w.held = -120.0
-		G.STAGGER: w.lean = .50; w.ar = -.9; w.al = -1.1; w.sq = .92
-	if state == G.STRIKE: k = 1 - exp(-42 * dt)
-	_rig.rotation.y = _yaw; _body.rotation.x = lerpf(_body.rotation.x, w.lean, k); _al.rotation.x = lerpf(_al.rotation.x, w.al, k); _ar.rotation.x = lerpf(_ar.rotation.x, w.ar, k); _ll.rotation.x = lerpf(_ll.rotation.x, s * .95, k); _lr.rotation.x = lerpf(_lr.rotation.x, -s * .95, k); _body.position.y = lerpf(_body.position.y, w.y, k)
-	if not thrower: _held.rotation_degrees.x = lerpf(_held.rotation_degrees.x, w.held, k)
-	_rig.scale = Vector3(size / sqrt(w.sq), size * w.sq, size / sqrt(w.sq)); for e in _eyes: e.material_override = world.mats.eye_hot if hot > .15 else world.mats.eye
+		G.WINDUP:
+			var u := clampf(_t / (_dur * .55), 0, 1); u = 1 - (1 - u) * (1 - u); hot = u; var sh := sin(_clock * 55) * .02 * u; w.ear = -.55 * u; w.head = .25 * u
+			if _pounce: w.merge({"lean": -.55 * u, "ls": -.9 * u, "rs": -.9 * u, "le": .3, "re": .3, "tl": .28 + .75 * u, "tr": .28 + .75 * u, "kl": .5 + 1.25 * u, "kr": .5 + 1.25 * u, "y": -.12 * u, "club": 62 + 110 * u, "head": .6 * u, "sq": 1 - .10 * u + sh}, true)
+			else: w.merge({"lean": .16 * u, "twist": -.60 * u, "rs": lerpf(.3, 2.55, u) + sh, "re": lerpf(.8, 1.15, u), "ro": .35, "ls": 1.05 * u, "le": .5, "tl": .28 + .35 * u, "tr": .28 - .30 * u, "kl": .7, "kr": .75, "y": -.05 * u, "club": lerpf(62, 172, u), "sq": 1 - .07 * u}, true)
+		G.STRIKE:
+			k = 1 - exp(-38 * dt); hot = .6
+			if _pounce: w.merge({"lean": -.45, "rs": 2.3, "ls": 2.2, "re": .4, "le": .4, "tl": .9, "tr": .2, "kl": 1.5, "kr": 1.0, "club": 110.0, "head": .45, "ear": -.6, "sq": 1.07}, true)
+			else: w.merge({"lean": -.62, "twist": .70, "rs": .95, "re": .10, "ro": .45, "ls": -.8, "le": .5, "tl": .85, "tr": -.45, "kl": .8, "kr": .35, "club": -22.0, "head": .5, "ear": .3, "sq": 1.05, "y": -.05}, true)
+		G.RECOVER: w.merge({"lean": -.48 + sin(_clock * 8) * .03, "head": -.05, "rs": .45, "re": .25, "ls": .35, "le": .25, "club": -35.0, "tl": .45, "kl": .75, "tr": .1, "kr": .5, "ear": -.35, "y": -.03}, true)
+		G.NOTICE: w.merge({"lean": .10, "head": .15, "rs": 2.3, "ls": 2.3, "re": .5, "le": .6, "club": 80.0, "ear": .45, "tl": .5, "tr": .2, "kl": .8, "kr": .5}, true)
+		G.STAGGER: k = 1 - exp(-26 * dt); w.merge({"lean": .50, "head": .55, "twist": .35, "rs": -.7, "ls": -.9, "re": .7, "le": .7, "club": 120.0, "ear": .6, "tl": .7, "tr": -.2, "kl": .6, "kr": .5}, true)
+		G.DEAD: w.merge({"lean": .3, "head": .7, "rs": 2.6, "ls": 2.4, "re": .3, "le": .3, "tl": .8, "tr": -.6, "kl": .9, "kr": 1.1, "ear": .7, "club": 100.0}, true)
+	for q in w: _p[q] = lerpf(_p.get(q, w[q]), w[q], k)
+	var P := _p; _mesh.set_instance_shader_parameter("rage", hot); _skel.position.y = P.y
+	_turn("hips", _rx(P.lean * .35) * Basis(Vector3.UP, P.twist * .3)); _turn("chest", _rx(P.lean * .65) * Basis(Vector3.UP, P.twist * .7)); _turn("head", Basis(Vector3.UP, -P.twist * .8) * _rx(P.head - P.lean * .45))
+	for e in [["L", 1.0], ["R", -1.0]]: _turn("ear." + e[0], Basis(Vector3.BACK, -e[1] * P.ear * .7) * Basis(Vector3.UP, e[1] * minf(P.ear, 0) * .9))
+	for e in [["L", 1.0, P.ls, P.lo, P.le], ["R", -1.0, P.rs, P.ro, P.re]]: var out := Basis(Vector3.BACK, e[1] * e[3]); _turn("uarm." + e[0], _rx(e[2]) * out); _turn("farm." + e[0], out.inverse() * _rx(e[4]) * out)
+	for e in [["L", P.tl, P.kl], ["R", P.tr, P.kr]]: _turn("thigh." + e[0], _rx(e[1] - P.lean * .35)); _turn("shin." + e[0], _rx(-e[2])); _turn("foot." + e[0], _rx(e[2] - e[1]))
+	# the club follows the hand but points where the move needs it
+	var at := _skel.get_bone_global_pose(_bone["grip.R"]).origin; var a := deg_to_rad(P.club); var y := Vector3(.12, sin(a), -cos(a)).normalized(); var x := y.cross(Vector3(0, -cos(a), -sin(a))).normalized()
+	_held.transform = Transform3D(Basis(x, y, x.cross(y)), at) if not thrower else Transform3D(Basis().scaled(Vector3.ONE * .17), at); if thrower: _held.visible = state != G.RECOVER
+	if state != G.DEAD: _rig.rotation.y = _yaw; _rig.scale = Vector3(size / sqrt(P.sq), size * P.sq, size / sqrt(P.sq))
