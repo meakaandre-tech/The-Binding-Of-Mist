@@ -96,6 +96,16 @@ def islands(bm):
     for c in R:
         s=set(c); n=bm.copy(); n.verts.ensure_lookup_table(); bm.verts.index_update(); idx={v.index for v in s}; bmesh.ops.delete(n,geom=[v for v in n.verts if v.index not in idx],context='VERTS'); out.append(n)
     return out
+from PIL import Image as Pic
+PX=np.array(Pic.open(HERE+'/tex/kit/gun.png').convert('RGB')).astype(int)
+def glass(bm): # the pack's lenses are solid brass-coloured discs: take them out so you can look through, and remember the middle
+    uv=bm.loops.layers.uv.active; F=[]
+    for f in bm.faces:
+        if abs(f.normal.y)<.7: continue
+        u=f.loops[0][uv].uv; c=PX[int((1-u.y%1)*PX.shape[0])%PX.shape[0],int(u.x%1*PX.shape[1])%PX.shape[1]]
+        if c[0]>1.35*c[2]: F.append(f)
+    a=sum(f.calc_area() for f in F); mid=sum((f.calc_center_median()*f.calc_area() for f in F),V())/a if a else None
+    bmesh.ops.delete(bm,geom=F,context='FACES'); return mid
 bpy.ops.wm.read_factory_settings(use_empty=True); M=bpy.data.materials.new('Gun'); M.use_nodes=True; info={}; objs=[]
 def box(bs): P=np.array([v.co[:] for b in bs for v in b.verts]); return P.min(0),P.max(0)
 for f in sorted(glob.glob(SRC+'*/*.fbx')):
@@ -131,6 +141,8 @@ for f in sorted(glob.glob(SRC+'*/*.fbx')):
     [bpy.data.objects.remove(o) for o in new]
     for x in 'cbgsm':
         if (k,x)!=('shotgun_1','m'): [close(b) for b in parts[x]]
+    eye=None
+    for b in parts['i']: b.faces.ensure_lookup_table(); b.normal_update(); eye=glass(b)
     # where things join
     lo,hi=box(parts['c']+parts['b']); J={}
     muz=[v.co for b in parts['b']+parts['c'] for v in b.verts if v.co.y>hi[1]-.02]; bore=(min(c.z for c in muz)+max(c.z for c in muz))/2; mx=(min(c.x for c in muz)+max(c.x for c in muz))/2
@@ -151,6 +163,7 @@ for f in sorted(glob.glob(SRC+'*/*.fbx')):
         bmesh.ops.triangulate(al,faces=[q for q in al.faces if len(q.verts)>4]); al.to_mesh(me); me.transform(Matrix.Scale(K,4)@Matrix.Translation(-V(org))); me.materials.clear(); me.materials.append(M); [setattr(p,'use_smooth',False) or setattr(p,'material_index',0) for p in me.polygons]; me.uv_layers[0].name='UV'
         ob=bpy.data.objects.new(me.name,me); bpy.context.scene.collection.objects.link(ob); objs.append((ob,name,x,V(org))); entry['parts'].append(NAME[x])
         if x!='c': entry['joins'][NAME[x]]=god(org,C)
+    if parts['i']: l,h=box(parts['i']); eye=eye or V((mx,0,(l[2]+h[2])/2+.03)); entry['eye']=god((mx,J['Sight'][1],eye.z),J['Sight'])
     entry['muzzle']=god((mx,hi[1],bore),J['Barrel'] if parts['b'] else C); info[name]=entry; print('%-13s'%name,' '.join('%s:%d'%(NAME[x],sum(len(b.faces) for b in parts[x])) for x in 'cbgsmif' if parts[x]),'(mag in grip)' if inside else '')
 json.dump(info,open(HERE+'/models/gun_parts.json','w'),indent=1)
 if 'look' in sys.argv: import runpy; runpy.run_path('/home/claude/sheets/look_parts.py',init_globals=globals()); sys.exit()

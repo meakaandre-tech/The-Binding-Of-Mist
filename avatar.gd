@@ -1,7 +1,7 @@
 class_name Avatar extends Node3D
 ## Another player, as you see them. Bodies and moves are Quaternius's, dressed by art/people.py.
 const SKINS := [[Color(1.0, .96, .92), Color(.62, .50, .66)], [Color(.62, 1.02, .55), Color(.22, .46, .42)], [Color(.62, .86, 1.10), Color(.26, .34, .66)], [Color(.78, .60, .50), Color(.36, .24, .36)], [Color(1.10, .66, .60), Color(.56, .22, .38)], [Color(.80, .72, 1.05), Color(.36, .28, .64)]]
-const CLOTH := [Color(.20, .46, .78), Color(.82, .30, .24), Color(.92, .66, .22), Color(.16, .60, .52), Color(.60, .30, .66), Color(.86, .80, .70)]
+const OUTFITS := ["peasant", "ranger"]
 const LOCO := ["Idle_Loop", "Jog_Fwd_Loop", "Sprint_Loop", "Crouch_Idle_Loop", "Crouch_Fwd_Loop", "Jump_Loop", "Slide_Loop", "NinjaJump_Idle_Loop", "Death01", "Walk_Loop"]
 const ARMS := ["Sword_Idle", "Sword_Regular_A", "Sword_Regular_B", "Sword_Regular_C", "Pistol_Reload"]
 const PACE := {"Jog_Fwd_Loop": 5.2, "Sprint_Loop": 8.2, "Crouch_Fwd_Loop": 1.9, "Walk_Loop": 1.6} # how fast each one looks right, in m/s
@@ -26,6 +26,7 @@ var _mesh: MeshInstance3D
 var _tree: AnimationTree
 var _sword: Node3D
 var _gun: Node3D
+var _hold: Hold
 var _tag: Label3D
 var _loco := ""
 var _sk: Skeleton3D
@@ -57,13 +58,14 @@ static func moves() -> AnimationLibrary: # only the parts that move, and loops t
 	for i in g0.get_track_count(): var j := g.add_track(g0.track_get_type(i)); g.track_set_path(j, g0.track_get_path(i)); g.track_insert_key(j, 0.0, g0.track_get_key_value(i, 0))
 	_lib.add_animation("Sword_Guard", g); return _lib
 
-static func body(look: int) -> Node3D: return load("res://models/%s.glb" % ("female" if look % 2 == 1 else "male")).instantiate()
+static func outfit(look: int) -> int: return (look / 2) % OUTFITS.size()
+static func body(look: int) -> Node3D: return load("res://models/%s%s.glb" % ["female" if look % 2 == 1 else "male", ["", "_ranger"][outfit(look)]]).instantiate()
 ## Skin, hair and clothes for one person. view: for the arms in front of your own camera
 static func dress(world, look: int, view := false) -> Dictionary:
-	var girl := look % 2 == 1; var skin: Array = SKINS[look % SKINS.size()]; var cl: Color = CLOTH[(look / 2) % CLOTH.size()]; var k := "female" if girl else "male"; var v := {"view": view}
-	var tx := func(a: String, d: Dictionary) -> Material: return world.sh("person", d.merged({"textured": true, "tex": load("res://tex/kit/%s.jpg" % a), "nrm": load("res://tex/kit/%s_n.jpg" % k) if a == k else null}).merged(v))
-	return {"Skin": tx.call(k, {"lit": skin[0], "shade": skin[1], "gloss": .35, "strokes": .2}), "Hair": tx.call("hair2" if girl else "hair1", {"lit": Color(1.1, 1.0, .95), "shade": Color(.55, .45, .6)}), "Eyes": tx.call("eye", {"lit": Color(1.1, 1.1, 1.1), "shade": Color(.8, .8, .9), "gloss": .8, "strokes": 0.0}),
-		"Tunic": world.sh("person", {"lit": cl, "shade": Color(cl.r * .40, cl.g * .36, cl.b * .62), "strokes": .6, "gloss": .12}.merged(v)), "Trousers": world.sh("person", {"lit": Color(.36, .30, .34), "shade": Color(.15, .12, .24), "strokes": .6, "gloss": .1}.merged(v)), "Leather": world.sh("person", {"lit": Color(.58, .34, .20), "shade": Color(.24, .11, .14), "strokes": .5, "gloss": .4}.merged(v))}
+	var girl := look % 2 == 1; var skin: Array = SKINS[look % SKINS.size()]; var k := "female" if girl else "male"; var wear: String = OUTFITS[outfit(look)]; var v := {"view": view}
+	var tx := func(a: String, d: Dictionary, n := "") -> Material: return world.sh("person", d.merged({"textured": true, "tex": load("res://tex/kit/%s.jpg" % a), "nrm": load("res://tex/kit/%s_n.jpg" % n) if n != "" else null}).merged(v))
+	return {"Skin": tx.call(k, {"lit": skin[0], "shade": skin[1], "gloss": .35, "strokes": .2}, k), "Hair": tx.call("hair2" if girl else "hair1", {"lit": Color(1.1, 1.0, .95), "shade": Color(.55, .45, .6)}), "Eyes": tx.call("eye", {"lit": Color(1.1, 1.1, 1.1), "shade": Color(.8, .8, .9), "gloss": .8, "strokes": 0.0}),
+		"Outfit": tx.call("%s%d" % [wear, 1 + (look / 4) % 3], {"lit": Color(1.25, 1.2, 1.15), "shade": Color(.62, .52, .76), "strokes": .3, "gloss": .3}, wear)}
 static var _parts := {}
 ## Only the arms of a body, or everything except the arms and head
 static func part(m: Mesh, sk: Skeleton3D, what: String) -> Mesh:
@@ -93,7 +95,7 @@ func _ready():
 	var sk: Skeleton3D = m.find_children("*", "Skeleton3D", true, false)[0]; sk.name = "Skeleton3D"; _sk = sk; _mesh = m.find_children("*", "MeshInstance3D", true, false)[0]; _mesh.extra_cull_margin = 1.0; var M := dress(world, look)
 	for i in _mesh.mesh.get_surface_count(): _mesh.set_surface_override_material(i, M[_mesh.mesh.surface_get_material(i).resource_name])
 	_build_tree(sk)
-	_sword = Gear.sword(world); _gun = Gear.gun(world); Gear.hold(sk, _sword, "hand_r"); Gear.hold(sk, _gun, "hand_r"); Gear.level(sk, _gun)
+	_sword = Gear.sword(world); _gun = Gear.gun(world); Gear.hold(sk, _sword, "hand_r"); _hold = Hold.new(); _hold.free = .06; _hold.setup(sk, _gun, look)
 	if own:
 		var legs: MeshInstance3D = _mesh.duplicate(); legs.mesh = part(_mesh.mesh, sk, "legs"); _mesh.get_parent().add_child(legs); legs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; for i in legs.mesh.get_surface_count(): legs.set_surface_override_material(i, M[legs.mesh.surface_get_material(i).resource_name])
 		_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; for n in [_sword, _gun]: for i in n.find_children("*", "MeshInstance3D", true, false): i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
@@ -124,7 +126,7 @@ func newest() -> Vector3: return track.q[-1][1] if not track.q.is_empty() else g
 func hurt(dmg: float, from: Vector3, push := 1.0): if not dead: world.net.hurt_player(id, dmg, from, push)
 func act(what: int, v: Vector3):
 	if what == Net.SHOT:
-		shots += 1; var a: Vector3 = _gun.global_transform * (_gun.get_child(0).transform * Gear.MUZZLE); world.fx.tracer(a, v, true); world.sfx.at("shot", a, .55)
+		shots += 1; var a: Vector3 = _gun.global_transform * (_gun.get_meta("muzzle") as Vector3); Bullet.show_from(world, a, v); world.sfx.at("shot", a, .55)
 	elif what == Net.SWING: swing(v.x > .5); world.sfx.at("heavy" if _heavy else "swing", global_position + Vector3.UP, .7)
 
 func swing(big: bool): _swing = 0; _heavy = big; _left = not _left and not _heavy
@@ -160,6 +162,7 @@ func pose(dt: float, yaw: float):
 	if arm != _arm or (_swing <= dt * 1.5 and not gun): _arm = arm; _tree.set("parameters/arms/transition_request", arm)
 	_tree.set("parameters/beat/scale", beat); var firing := 0.0 if _flags & 16 else 1.0
 	_tree.set("parameters/which/blend_amount", firing if gun else 0.0); _tree.set("parameters/aim/blend_amount", clampf(pitch / .9, -1, 1)); _tree.set("parameters/over/blend_amount", 0.0 if dead or state == Player.S.SLIDE and not gun and _swing > .55 else 1.0)
+	_hold.on = gun and not dead; _hold.left = move_toward(_hold.left, 0.0 if _flags & 16 else 1.0, dt * 7)
 	_sword.visible = not gun and not dead; _gun.visible = gun and not dead; _tag.visible = not dead
 	# hips turn towards the way they are going, so running sideways doesn't skate
 	var side := 0.0; if ground and sp > 1 and not dead and state == Player.S.NORMAL: var d := flat.normalized() * back; side = clampf(wrapf(atan2(-d.x, -d.z) - yaw, -PI, PI), -.9, .9)

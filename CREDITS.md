@@ -2,13 +2,14 @@
 
 Models, animations and music made by other people. Every pack used in the game is listed here with a link to its creator.
 
-**In the game now:** Universal Base Characters, Universal Animation Library 1 and 2, Medieval Village MegaKit, PSX Low Poly Skeleton (given a rig and new attack animations) Low Poly Weapon Pack, and Low Poly Guns (green parts recoloured to brass). The rest have been chosen and are still being added.
+**In the game now:** Universal Base Characters, Modular Character Outfits - Fantasy (colours brightened), Universal Animation Library 1 and 2, Medieval Village MegaKit, PSX Low Poly Skeleton (given a rig and new attack animations), Low Poly Weapon Pack, and Low Poly Guns (green parts recoloured to brass). The rest have been chosen and are still being added.
 
 ## Characters and animation
 
 | Pack | By | Licence |
 | --- | --- | --- |
 | [Universal Base Characters](https://quaternius.itch.io/universal-base-characters) (edited for each race) | Quaternius | CC0 |
+| [Modular Character Outfits - Fantasy](https://quaternius.itch.io/modular-character-outfits-fantasy) | Quaternius | CC0 |
 | [Universal Animation Library](https://quaternius.itch.io/universal-animation-library) | Quaternius | CC0 |
 | [Universal Animation Library 2](https://quaternius.itch.io/universal-animation-library-2) | Quaternius | CC0 |
 | Bestiary - Dungeon Monsters Kit | [Quaternius](https://quaternius.com) | Quaternius Asset License: fine in a finished game, but the model files must not be shared, so they can't go in this repository |

@@ -39,8 +39,10 @@ Open `project.godot` in Godot 4.8 and press F5.
 | `shot.gd`, `zone.gd` | Arrows, bolts, hatchets and hexes; shockwaves, arrow rain and bone spikes |
 | `factory.gd` | The factory: machines, belts, spark, recipes, costs and saving. Numbers are at the top |
 | `builder.gd`, `shapes.gd` | Build mode, and the placeholder building models |
-| `art/` | Blender files. `gear.py` readies the gun from its pack. `gun_parts.py` takes all 29 guns apart into `gun_parts.blend` and `models/gun_parts.glb`, with the joining points in `models/gun_parts.json`. `smg.py` makes the older gun, no longer used |
-| `arms.gd`, `gear.gd` | Your own arms in first person, moved by the library animations, and how hands hold the sword and gun |
+| `art/` | Blender files. `gear.py` recolours the guns. `people.py` dresses the characters. `gun_parts.py` takes all 29 guns apart into `gun_parts.blend` and `models/gun_parts.glb`, with the joining points in `models/gun_parts.json`. `smg.py` makes the older gun, no longer used |
+| `arms.gd`, `gear.gd` | Your own arms in first person, moved by the library animations, and the sword and gun, put together from parts |
+| `hold.gd` | Locks both hands to the hold points of the gun's parts, whatever the animation does. The points are in `models/gun_holds.json`, made by `art/holds.py` |
+| `bullet.gd` | Rounds that fly from the tip of the barrel the way it points |
 | `net.gd`, `avatar.gd` | Online play: the server, joining, and how other players look |
 | `town.gd`, `art/town.py` | The first town, and the script that builds its houses from the village pack |
 | `art/skeleton.py`, `art/fights.py` | Rigs the skeleton, readies the weapons, and animates the attacks |

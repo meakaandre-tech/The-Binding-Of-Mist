@@ -77,6 +77,34 @@ func shots(): # pictures: other players in every pose, and the menu
 		get_viewport().get_texture().get_image().save_png("/tmp/av%d.png" % turn); RenderingServer.render_loop_enabled = turn == 1
 	n.mode = Net.OFF; world.hud.pause(true); for z in 4: await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("/tmp/menu.png"); get_tree().quit()
+func cost(): # what a frame costs in triangles, piece by piece
+	world.net.mode = Net.OFF; var c := Vector3(Town.AT.x, world.hgt(Town.AT.x, Town.AT.y), Town.AT.y); p.set_physics_process(false)
+	for at in [["field", Vector3(4, 0, 30)], ["town", c + Vector3(2, 1.7, 9)]]:
+		var o: Vector3 = at[1]; o.y = maxf(o.y, world.hgt(o.x, o.z) + .1); p.global_position = o; p.rotation.y = 0
+		await say(at[0], "all"); world.own.visible = false; world.own.process_mode = Node.PROCESS_MODE_DISABLED; await say(at[0], "no own body"); world.weapons.visible = false; await say(at[0], "no arms")
+		for g in world.grass: g.visible = false
+		await say(at[0], "no grass"); var hid := []
+		for g in get_tree().get_nodes_in_group("enemy"): if g.visible: g.visible = false; hid.append(g)
+		await say(at[0], "no skeletons")
+		for n in world.get_children(): if n is Town: n.visible = false; hid.append(n)
+		await say(at[0], "no town")
+		for g in hid: g.visible = true
+		for g in world.grass: g.visible = true
+		world.own.visible = true; world.own.process_mode = Node.PROCESS_MODE_INHERIT; world.weapons.visible = true
+		get_viewport().disable_3d = true; p.set_physics_process(true); await cpu(at[0], "all"); var foes := get_tree().get_nodes_in_group("enemy")
+		for g in foes: g.process_mode = Node.PROCESS_MODE_DISABLED
+		await cpu(at[0], "no skeletons"); world.own.process_mode = Node.PROCESS_MODE_DISABLED; await cpu(at[0], "no own body"); world.weapons.process_mode = Node.PROCESS_MODE_DISABLED; await cpu(at[0], "no arms"); world.hud.process_mode = Node.PROCESS_MODE_DISABLED; await cpu(at[0], "no hud"); p.set_physics_process(false)
+		for g in foes + [world.own, world.weapons, world.hud]: g.process_mode = Node.PROCESS_MODE_INHERIT
+		get_viewport().disable_3d = false
+	get_tree().quit()
+func cpu(at: String, what: String): # the game's own work, without drawing the world
+	for z in 10: await get_tree().process_frame
+	var a := Time.get_ticks_usec()
+	for z in 120: await get_tree().process_frame
+	print("CPU ", at, " ", what, " ms a frame ", (Time.get_ticks_usec() - a) / 120000.0)
+func say(at: String, what: String):
+	for z in 3: await RenderingServer.frame_post_draw
+	print("COST ", at, " ", what, " k tris ", int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000), " draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), " view ", RenderingServer.viewport_get_render_info(get_viewport().get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME) / 1000, " shadow ", RenderingServer.viewport_get_render_info(get_viewport().get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME) / 1000)
 func town(): # pictures of the town
 	world.hud.visible = false; world.weapons.visible = false; world.net.mode = Net.OFF; p.set_physics_process(false); await sec(.5); var c := Vector3(Town.AT.x, world.hgt(Town.AT.x, Town.AT.y), Town.AT.y)
 	for q in [[Vector3(2, 1.7, 9), Vector3(-1, 3, -14)], [Vector3(24, 9, 24), Vector3(0, 2, -2)], [Vector3(-9, 1.7, 14), Vector3(9, 3, -3)], [Vector3(-2, 26, 30), Vector3(0, 0, -2)]]:

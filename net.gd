@@ -2,7 +2,7 @@ class_name Net extends Node
 ## Playing online. One game is the server and runs the enemies; everyone moves their own character.
 ## Start one with Host in the menu, or without a window: binding-of-mist --headless -- server
 
-const VERSION := 2              # goes up whenever old and new games can't play together
+const VERSION := 3              # goes up whenever old and new games can't play together
 const PORT := 24500
 const MAX := 16
 const SEND := 4                 # physics ticks between player updates: 30 a second

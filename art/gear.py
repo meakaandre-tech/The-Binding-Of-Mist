@@ -1,5 +1,5 @@
 # Readies the player's gun from Cosmo Art's Low Poly Guns (CC0): grip at the origin, muzzle forward, magazine on its own so it can be pulled out.
-# Usage: python3 art/gear.py path/to/packs   ->  models/gun.glb, tex/kit/gun.png
+# Usage: python3 art/gear.py path/to/packs   ->  tex/kit/gun.png
 import bpy,sys,os,colorsys,numpy as np
 from mathutils import Matrix
 from PIL import Image
@@ -13,7 +13,7 @@ c=np.array([0,(low[:,1].min()+low[:,1].max())/2,-.28]); T=Matrix.Scale(K,4)@Matr
 for o in ms: M=o.matrix_world.copy(); o.parent=None; o.data.transform(T@M); o.matrix_world=Matrix(); o.name=o.data.name=names[o.name]; o.data.materials.clear(); o.data.materials.append(m); o.data.uv_layers[0].name='UV'; [setattr(p,'use_smooth',False) for p in o.data.polygons]; Q=pts(o); print(o.name,Q.min(0).round(3),Q.max(0).round(3))
 for o in list(bpy.data.objects):
     if o.type!='MESH': bpy.data.objects.remove(o)
-bpy.ops.object.select_all(action='SELECT'); bpy.ops.export_scene.gltf(filepath=HERE+'/models/gun.glb',export_format='GLB',export_image_format='NONE',export_animations=False)
+bpy.ops.object.select_all(action='SELECT')
 a=np.array(Image.open(SRC+'uv_palette.png').convert('RGB')).astype(float)/255; print(sorted({tuple((x*255).astype(int)) for x in a.reshape(-1,3)})[:20])
 for i in range(a.shape[0]):
     for j in range(a.shape[1]):

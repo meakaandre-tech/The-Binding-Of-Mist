@@ -19,6 +19,7 @@ var _on := 0
 var _ab := 0.0
 var _full := 0.0
 var reach: Reach
+var hold: Hold
 
 func setup(w, look: int):
 	world = w; for c in get_children(): c.free()
@@ -26,8 +27,8 @@ func setup(w, look: int):
 	var M := Avatar.dress(world, look, true); mesh.mesh = Avatar.part(mesh.mesh, sk, "arms"); mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mesh.extra_cull_margin = 16
 	for i in mesh.mesh.get_surface_count(): mesh.set_surface_override_material(i, M[mesh.mesh.surface_get_material(i).resource_name])
 	var h := sk.get_bone_global_rest(sk.find_bone("Head")).origin; eye = Vector3(0, h.y + .09, h.z + .09) # the face looks towards +Z until it is turned round
-	sword = Gear.sword(world, true); gun = Gear.gun(world, true); Gear.hold(sk, sword, "hand_r"); Gear.hold(sk, gun, "hand_r"); Gear.level(sk, gun); reach = Reach.new(); reach.setup(sk, eye); sk.add_child(reach); _reload_grip();
-	mag = gun.find_child("Magazine", true, false); _tree()
+	sword = Gear.sword(world, true); gun = Gear.gun(world, true); Gear.hold(sk, sword, "hand_r"); reach = Reach.new(); reach.setup(sk, eye); sk.add_child(reach)
+	hold = Hold.new(); hold.free = .20; hold.setup(sk, gun, look); mag = gun.find_child("Magazine", true, false); var h0: Transform3D = Gear.fk(sk, "Pistol_Aim_Neutral", 0.0)[sk.find_bone("hand_r")]; reach.sight = Reach.view(h0.basis.orthonormalized() * (hold.lv * (gun.get_meta("eye") as Vector3))); _tree()
 
 func _tree():
 	var par := sk.get_parent(); var ap := AnimationPlayer.new(); par.add_child(ap); ap.add_animation_library("", Avatar.moves()); ap.root_node = ap.get_path_to(par); _bt = AnimationNodeBlendTree.new(); var bt := _bt
@@ -38,16 +39,21 @@ func _tree():
 	bt.add_node("full", AnimationNodeBlend2.new()); bt.connect_node("full", 0, "pace"); bt.connect_node("full", 1, "ab"); bt.connect_node("output", 0, "full")
 	tree = AnimationTree.new(); tree.tree_root = bt; par.add_child(tree); tree.anim_player = tree.get_path_to(ap); tree.root_node = tree.get_path_to(par); tree.active = DisplayServer.get_name() != "headless"; _base = ""
 
-var in_left := Transform3D()      # how the left hand holds a fresh magazine
-const SEATED := .86               # when the reload animation pushes it home
-func _reload_grip():
-	var h: Transform3D = Gear.fk(sk, "Pistol_Aim_Neutral", 0.0)[sk.find_bone("hand_r")]; reach.sight = Reach.view(h.basis.orthonormalized() * (gun.transform * Gear.SIGHT)); var P := Gear.fk(sk, "Pistol_Reload", SEATED); in_left = (P[sk.find_bone("hand_l")] as Transform3D).affine_inverse() * (P[sk.find_bone("hand_r")] as Transform3D) * gun.transform
-## The old magazine drops out, the left hand fetches a new one and pushes it home. t: the animation's own time, or less than 0 when not reloading
-func magazine(t: float):
-	mag.visible = not (t > .40 and t < .46); mag.transform = Transform3D()
-	if t < .07 or t >= SEATED: return
-	if t <= .40: var u := t - .07; mag.position = Vector3(0, -.35 * u - 6.0 * u * u, 0); mag.rotation.x = u * 1.5
-	else: mag.global_transform = sk.global_transform * sk.get_bone_global_pose(sk.find_bone("hand_l")) * in_left
+const SEATED := .86               # when the new magazine is home, in the reload animation's own seconds
+## The old magazine drops out, the left hand fetches a new one and pushes it home, then goes back to its hold. Less than 0: not reloading
+func reload(t: float):
+	hold.left_at = {}; if mag == null: return
+	var seat: Vector3 = gun.get_meta("at").Magazine; mag.visible = not (t > .40 and t < .44); mag.position = seat; mag.rotation = Vector3.ZERO
+	if t < 0 or hold.mag_hold.is_empty() or hold.left_hold.is_empty(): return
+	var up: Vector3 = hold.mag_hold.slide; var low := -up * .36 + Vector3(-.10, -.04, .06); var out := low
+	if t >= .44: out = low.lerp(-up * .17, smoothstep(.44, .68, t)) if t < .68 else -up * .17 * (1 - pow(clampf((t - .68) / (SEATED - .68), 0, 1), 1.6))
+	if t > .07 and t <= .40: var u := t - .07; mag.position = seat - up * (.35 * u + 6.0 * u * u); mag.rotation.x = u * 1.5
+	elif t >= .44: mag.position = seat + out
+	var there: Transform3D = hold.mag_hold.at; there.origin += out; var here: Transform3D = hold.left_hold.at; var bend: Dictionary = hold.mag_hold.bend; var flat := smoothstep(.70, .82, t) # the fingers open so the palm can push
+	var go := smoothstep(.04, .36, t) if t < SEATED else 1 - smoothstep(.96, 1.26, t); var mix := {}
+	for b in bend: mix[b] = (hold.left_hold.bend[b] as Quaternion).slerp((bend[b] as Quaternion).slerp(sk.get_bone_rest(b).basis.get_rotation_quaternion(), flat), go)
+	var x := here.orthonormalized().interpolate_with(there.orthonormalized(), go); x.origin += Vector3(-.05, -.05, 0) * sin(PI * go) * (1.0 if go < 1 else 0.0) # swing round the grip, not through it
+	hold.left_at = {"at": x, "bend": mix}
 
 func base(n: String, pace := 1.0):
 	if n != _base: _base = n; tree.set("parameters/base/transition_request", n)
@@ -68,7 +74,7 @@ func seen(p: Vector3) -> Vector3:
 ## each hand keeps its own path and grip from the animation, the path is moved into view, and the arm is bent to follow it.
 class Reach extends SkeletonModifier3D:
 	const SWORD := {"r": Vector3(.25, -.25, .46), "l": Vector3(-.30, -.36, .36), "k": Vector3(.62, .42, .55), "joined": 0.0}
-	const GUN := {"r": Vector3(.13, -.17, .43), "l": Vector3.ZERO, "k": Vector3.ONE, "joined": 1.0}
+	const GUN := {"r": Vector3(.135, -.205, .19), "l": Vector3.ZERO, "k": Vector3.ONE, "joined": 1.0}
 	const RUN := {"r": Vector3(.25, -.22, .44), "l": Vector3(-.25, -.24, .44), "k": Vector3(.7, .8, .9), "joined": 0.0}
 	var eye := Vector3.ZERO
 	var refs := {}                 # where each hand is at the calm point of a move, seen from the eyes
@@ -97,7 +103,7 @@ class Reach extends SkeletonModifier3D:
 		var C := sk.get_bone_global_pose(chest); var shift := chest0.origin - C.origin; var yaw := (C.basis * chest0.basis.inverse()).get_euler().y; var half := Basis(Vector3.UP, wrapf(yaw, -PI, PI) * .35); var set_ := []
 		for s in ["r", "l"]:
 			var side := 1.0 if s == "r" else -1.0; var U := sk.get_bone_global_pose(ids[s][0]); var F := sk.get_bone_global_pose(ids[s][1]); var H := sk.get_bone_global_pose(ids[s][2]); var v := view(H.origin + shift - eye)
-			var t: Vector3 = eye + view(now[s] + (Vector3(-sight.x, -sight.y, .36) - GUN.r) * aim + Vector3(-.10, .01, .05) * load_ + now.k * (v - now["rr" if s == "r" else "rl"])); var a := eye + half * view(Vector3(.19 * side, -.27, -.02)); var d := t - a; var far: float = (len_[0] + len_[1]) * .985
+			var t: Vector3 = eye + view(now[s] + (Vector3(-sight.x, -sight.y, .13) - GUN.r) * aim + Vector3(-.08, .0, .31) * load_ + now.k * (v - now["rr" if s == "r" else "rl"])); var a := eye + half * view(Vector3(.19 * side, -.27, -.02)); var d := t - a; var far: float = (len_[0] + len_[1]) * .985
 			if d.length() > far: a += d.normalized() * minf(d.length() - far, .22); d = t - a; if d.length() > far: d = d.normalized() * far # lean the shoulder in first, then let the hand fall short
 			var L := d.length(); var x := d / L; var pole := view(Vector3(.75 * side, -1.0, -.35)); pole = (pole - x * pole.dot(x)).normalized(); var c := clampf((len_[0] * len_[0] + L * L - len_[1] * len_[1]) / (2 * len_[0] * L), -1, 1); var el: Vector3 = a + (x * c + pole * sqrt(1 - c * c)) * len_[0]
 			set_.append([ids[s], Transform3D(Basis(Quaternion((F.origin - U.origin).normalized(), (el - a).normalized())) * U.basis, a), Transform3D(Basis(Quaternion((H.origin - F.origin).normalized(), (a + d - el).normalized())) * F.basis, el), Transform3D(H.basis, a + d)])

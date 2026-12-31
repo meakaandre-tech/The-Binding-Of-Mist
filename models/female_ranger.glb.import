@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://rwlqw8xgi4fn"
-path="res://.godot/imported/gun.glb-05f42a236277268338275ecffb48440f.scn"
+uid="uid://cctjnrpqu04co"
+path="res://.godot/imported/female_ranger.glb-f2ca49d0a6e667e6f53d2c7ba9774751.scn"
 
 [deps]
 
-source_file="res://models/gun.glb"
-dest_files=["res://.godot/imported/gun.glb-05f42a236277268338275ecffb48440f.scn"]
+source_file="res://models/female_ranger.glb"
+dest_files=["res://.godot/imported/female_ranger.glb-f2ca49d0a6e667e6f53d2c7ba9774751.scn"]
 
 [params]
 
