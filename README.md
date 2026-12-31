@@ -39,7 +39,7 @@ Open `project.godot` in Godot 4.8 and press F5.
 | `shot.gd`, `zone.gd` | Arrows, bolts, hatchets and hexes; shockwaves, arrow rain and bone spikes |
 | `factory.gd` | The factory: machines, belts, spark, recipes, costs and saving. Numbers are at the top |
 | `builder.gd`, `shapes.gd` | Build mode, and the placeholder building models |
-| `art/` | Blender files. `gear.py` readies the gun from its pack. `smg.py` makes the older gun, no longer used |
+| `art/` | Blender files. `gear.py` readies the gun from its pack. `gun_parts.py` takes all 29 guns apart into `gun_parts.blend` and `models/gun_parts.glb`, with the joining points in `models/gun_parts.json`. `smg.py` makes the older gun, no longer used |
 | `arms.gd`, `gear.gd` | Your own arms in first person, moved by the library animations, and how hands hold the sword and gun |
 | `net.gd`, `avatar.gd` | Online play: the server, joining, and how other players look |
 | `town.gd`, `art/town.py` | The first town, and the script that builds its houses from the village pack |

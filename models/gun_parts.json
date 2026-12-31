@@ -1,0 +1,1140 @@
+{
+ "rifle_1": {
+  "joins": {
+   "Barrel": [
+    0.0,
+    0.0,
+    -0.1326
+   ],
+   "Grip": [
+    0.0,
+    -0.051,
+    0.0941
+   ],
+   "Stock": [
+    0.0,
+    0.0157,
+    0.1326
+   ],
+   "Magazine": [
+    0.0,
+    -0.0585,
+    -0.0636
+   ],
+   "Sight": [
+    0.0,
+    0.0187,
+    0.0465
+   ]
+  },
+  "parts": [
+   "Chamber",
+   "Barrel",
+   "Grip",
+   "Stock",
+   "Magazine",
+   "Sight"
+  ],
+  "magazine_in_grip": false,
+  "one_piece": false,
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.2677
+  ]
+ },
+ "rifle_2": {
+  "joins": {
+   "Barrel": [
+    0.0,
+    0.0,
+    -0.156
+   ],
+   "Grip": [
+    0.0,
+    -0.0762,
+    0.1403
+   ],
+   "Stock": [
+    0.0,
+    -0.0061,
+    0.156
+   ],
+   "Magazine": [
+    0.0,
+    -0.0908,
+    -0.0395
+   ],
+   "Sight": [
+    0.0,
+    0.0248,
+    -0.0046
+   ],
+   "Foregrip": [
+    0.0,
+    -0.0726,
+    -0.2113
+   ]
+  },
+  "parts": [
+   "Chamber",
+   "Barrel",
+   "Grip",
+   "Stock",
+   "Magazine",
+   "Sight",
+   "Foregrip"
+  ],
+  "magazine_in_grip": false,
+  "one_piece": false,
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.1517
+  ]
+ },
+ "rifle_3": {
+  "joins": {
+   "Barrel": [
+    0.0,
+    0.0,
+    -0.1515
+   ],
+   "Grip": [
+    0.0,
+    -0.0051,
+    0.1717
+   ],
+   "Stock": [
+    0.0,
+    0.0056,
+    0.1515
+   ],
+   "Magazine": [
+    0.0,
+    -0.0996,
+    -0.0517
+   ]
+  },
+  "parts": [
+   "Chamber",
+   "Barrel",
+   "Grip",
+   "Stock",
+   "Magazine"
+  ],
+  "magazine_in_grip": false,
+  "one_piece": false,
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.2589
+  ]
+ },
+ "rifle_4": {
+  "joins": {
+   "Grip": [
+    0.0,
+    -0.0495,
+    0.0502
+   ],
+   "Stock": [
+    0.0,
+    -0.0322,
+    0.0735
+   ],
+   "Magazine": [
+    0.0,
+    -0.0484,
+    -0.2114
+   ],
+   "Sight": [
+    0.0,
+    0.012,
+    -0.1251
+   ]
+  },
+  "parts": [
+   "Chamber",
+   "Grip",
+   "Stock",
+   "Magazine",
+   "Sight"
+  ],
+  "magazine_in_grip": false,
+  "one_piece": true,
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.4487
+  ]
+ },
+ "rifle_5": {
+  "joins": {
+   "Grip": [
+    0.0,
+    -0.0523,
+    0.0202
+   ],
+   "Stock": [
+    0.0,
+    -0.0525,
+    0.1008
+   ],
+   "Magazine": [
+    0.0,
+    -0.0708,
+    -0.1836
+   ],
+   "Sight": [
+    0.0,
+    0.042,
+    0.051
+   ]
+  },
+  "parts": [
+   "Chamber",
+   "Grip",
+   "Stock",
+   "Magazine",
+   "Sight"
+  ],
+  "magazine_in_grip": false,
+  "one_piece": true,
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.4973
+  ]
+ },
+ "rifle_6": {
+  "joins": {
+   "Barrel": [
+    0.0,
+    0.0,
+    -0.2002
+   ],
+   "Grip": [
+    0.0,
+    0.0036,
+    0.064
+   ],
+   "Stock": [
+    0.0,
+    0.0118,
+    0.2002
+   ],
+   "Magazine": [
+    0.0,
+    -0.0455,
+    -0.0953
+   ],
+   "Sight": [
+    0.0,
+    0.0032,
+    -0.0177
+   ]
+  },
+  "parts": [
+   "Chamber",
+   "Barrel",
+   "Grip",
+   "Stock",
+   "Magazine",
+   "Sight"
+  ],
+  "magazine_in_grip": false,
+  "one_piece": false,
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.3249
+  ]
+ },
+ "rifle_7": {
+  "joins": {
+   "Grip": [
+    0.0,
+    -0.0251,
+    -0.0302
+   ],
+   "Stock": [
+    0.0,
+    0.0001,
+    0.1508
+   ],
+   "Magazine": [
+    0.0,
+    -0.0115,
+    0.0972
+   ],
+   "Sight": [
+    0.0,
+    0.0346,
+    -0.063
+   ]
+  },
+  "parts": [
+   "Chamber",
+   "Grip",
+   "Stock",
+   "Magazine",
+   "Sight"
+  ],
+  "magazine_in_grip": false,
+  "one_piece": true,
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.5506
+  ]
+ },
+ "pistol_1": {
+  "joins": {
+   "Grip": [
+    0.0,
+    -0.0492,
+    -0.0124
+   ],
+   "Magazine": [
+    0.0,
+    -0.0682,
+    0.0081
+   ]
+  },
+  "parts": [
+   "Chamber",
+   "Grip",
+   "Magazine"
+  ],
+  "magazine_in_grip": true,
+  "one_piece": true,
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.2763
+  ]
+ },
+ "pistol_2": {
+  "joins": {
+   "Grip": [
+    0.0,
+    -0.0476,
+    -0.0096
+   ],
+   "Magazine": [
+    0.0,
+    -0.0696,
+    0.0144
+   ]
+  },
+  "parts": [
+   "Chamber",
+   "Grip",
+   "Magazine"
+  ],
+  "magazine_in_grip": true,
+  "one_piece": true,
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.2654
+  ]
+ },
+ "pistol_3": {
+  "joins": {
+   "Grip": [
+    0.0,
+    -0.0425,
+    -0.0106
+   ],
+   "Magazine": [
+    0.0,
+    -0.0596,
+    0.0087
+   ]
+  },
+  "parts": [
+   "Chamber",
+   "Grip",
+   "Magazine"
+  ],
+  "magazine_in_grip": true,
+  "one_piece": true,
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.2391
+  ]
+ },
+ "pistol_4": {
+  "joins": {
+   "Grip": [
+    0.0,
+    -0.0421,
+    -0.0013
+   ],
+   "Magazine": [
+    0.0,
+    -0.0721,
+    0.0145
+   ]
+  },
+  "parts": [
+   "Chamber",
+   "Grip",
+   "Magazine"
+  ],
+  "magazine_in_grip": true,
+  "one_piece": true,
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.2336
+  ]
+ },
+ "pistol_5": {
+  "joins": {
+   "Barrel": [
+    0.0,
+    0.0,
+    -0.0865
+   ],
+   "Grip": [
+    0.0,
+    0.0031,
+    0.0274
+   ],
+   "Stock": [
+    0.0,
+    -0.0101,
+    0.0865
+   ],
+   "Magazine": [
+    0.0,
+    -0.047,
+    0.0696
+   ],
+   "Sight": [
+    0.0,
+    0.0252,
+    0.0211
+   ]
+  },
+  "parts": [
+   "Chamber",
+   "Barrel",
+   "Grip",
+   "Stock",
+   "Magazine",
+   "Sight"
+  ],
+  "magazine_in_grip": true,
+  "one_piece": false,
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.1959
+  ]
+ },
+ "pistol_6": {
+  "joins": {
+   "Grip": [
+    0.0,
+    -0.0468,
+    -0.0379
+   ],
+   "Stock": [
+    0.0,
+    0.0048,
+    0.0203
+   ],
+   "Magazine": [
+    0.0,
+    -0.0548,
+    -0.0279
+   ]
+  },
+  "parts": [
+   "Chamber",
+   "Grip",
+   "Stock",
+   "Magazine"
+  ],
+  "magazine_in_grip": true,
+  "one_piece": true,
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.191
+  ]
+ },
+ "shotgun_1": {
+  "joins": {
+   "Barrel": [
+    0.0,
+    0.0,
+    -0.0683
+   ],
+   "Stock": [
+    0.0,
+    -0.0274,
+    0.0682
+   ],
+   "Magazine": [
+    0.0,
+    0.0138,
+    0.0069
+   ]
+  },
+  "parts": [
+   "Chamber",
+   "Barrel",
+   "Stock",
+   "Magazine"
+  ],
+  "magazine_in_grip": false,
+  "one_piece": false,
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.2963
+  ]
+ },
+ "shotgun_2": {
+  "joins": {
+   "Barrel": [
+    0.0,
+    0.0,
+    -0.2363
+   ],
+   "Grip": [
+    0.0,
+    -0.0408,
+    0.1922
+   ]
+  },
+  "parts": [
+   "Chamber",
+   "Barrel",
+   "Grip"
+  ],
+  "magazine_in_grip": false,
+  "one_piece": false,
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.2965
+  ]
+ },
+ "sniper_1": {
+  "joins": {
+   "Grip": [
+    0.0,
+    -0.0703,
+    0.0091
+   ],
+   "Stock": [
+    0.0,
+    -0.0643,
+    0.1339
+   ],
+   "Sight": [
+    0.0,
+    -0.0078,
+    0.0167
+   ]
+  },
+  "parts": [
+   "Chamber",
+   "Grip",
+   "Stock",
+   "Sight"
+  ],
+  "magazine_in_grip": false,
+  "one_piece": true,
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.678
+  ]
+ },
+ "sniper_2": {
+  "joins": {
+   "Barrel": [
+    0.0,
+    0.0,
+    -0.1924
+   ],
+   "Grip": [
+    0.0,
+    -0.0528,
+    0.0511
+   ],
+   "Stock": [
+    0.0,
+    -0.0072,
+    0.1924
+   ],
+   "Magazine": [
+    0.0,
+    -0.07,
+    -0.0988
+   ],
+   "Sight": [
+    0.0,
+    -0.0074,
+    0.0008
+   ]
+  },
+  "parts": [
+   "Chamber",
+   "Barrel",
+   "Grip",
+   "Stock",
+   "Magazine",
+   "Sight"
+  ],
+  "magazine_in_grip": false,
+  "one_piece": false,
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.34
+  ]
+ },
+ "sniper_3": {
+  "joins": {
+   "Barrel": [
+    0.0,
+    0.0,
+    -0.207
+   ],
+   "Grip": [
+    0.0,
+    -0.0367,
+    0.1643
+   ],
+   "Stock": [
+    0.0,
+    -0.0051,
+    0.207
+   ],
+   "Magazine": [
+    0.0,
+    -0.0212,
+    0.0191
+   ],
+   "Sight": [
+    0.0,
+    0.0129,
+    0.1126
+   ]
+  },
+  "parts": [
+   "Chamber",
+   "Barrel",
+   "Grip",
+   "Stock",
+   "Magazine",
+   "Sight"
+  ],
+  "magazine_in_grip": false,
+  "one_piece": false,
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.3185
+  ]
+ },
+ "flamethrower": {
+  "joins": {
+   "Barrel": [
+    0.0,
+    0.0,
+    -0.1645
+   ],
+   "Grip": [
+    0.0,
+    -0.0271,
+    0.0631
+   ],
+   "Stock": [
+    0.0,
+    -0.0126,
+    0.1645
+   ],
+   "Magazine": [
+    0.0,
+    -0.0476,
+    -0.0459
+   ],
+   "Sight": [
+    0.0,
+    0.0059,
+    0.1054
+   ]
+  },
+  "parts": [
+   "Chamber",
+   "Barrel",
+   "Grip",
+   "Stock",
+   "Magazine",
+   "Sight"
+  ],
+  "magazine_in_grip": false,
+  "one_piece": false,
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.1963
+  ]
+ },
+ "smg_1": {
+  "joins": {
+   "Barrel": [
+    0.0,
+    0.0,
+    -0.1014
+   ],
+   "Grip": [
+    0.0,
+    -0.01,
+    0.0624
+   ],
+   "Stock": [
+    0.0,
+    -0.0009,
+    0.1014
+   ],
+   "Magazine": [
+    0.0,
+    -0.004,
+    -0.0614
+   ],
+   "Sight": [
+    0.0,
+    0.0315,
+    -0.0132
+   ]
+  },
+  "parts": [
+   "Chamber",
+   "Barrel",
+   "Grip",
+   "Stock",
+   "Magazine",
+   "Sight"
+  ],
+  "magazine_in_grip": false,
+  "one_piece": false,
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.3096
+  ]
+ },
+ "smg_10": {
+  "joins": {
+   "Barrel": [
+    0.0,
+    0.0,
+    -0.1209
+   ],
+   "Grip": [
+    0.0,
+    -0.0142,
+    0.0441
+   ],
+   "Stock": [
+    0.0,
+    -0.0236,
+    0.1209
+   ],
+   "Magazine": [
+    0.0,
+    -0.0479,
+    -0.0793
+   ],
+   "Sight": [
+    0.0,
+    0.0244,
+    -0.046
+   ]
+  },
+  "parts": [
+   "Chamber",
+   "Barrel",
+   "Grip",
+   "Stock",
+   "Magazine",
+   "Sight"
+  ],
+  "magazine_in_grip": false,
+  "one_piece": false,
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.2666
+  ]
+ },
+ "smg_2": {
+  "joins": {
+   "Barrel": [
+    0.0,
+    0.0,
+    -0.1489
+   ],
+   "Grip": [
+    0.0,
+    -0.025,
+    0.0755
+   ],
+   "Stock": [
+    0.0,
+    -0.0036,
+    0.1489
+   ],
+   "Magazine": [
+    0.0,
+    -0.0448,
+    -0.0867
+   ],
+   "Sight": [
+    0.0,
+    0.0168,
+    0.0242
+   ],
+   "Foregrip": [
+    0.0,
+    -0.0401,
+    -0.2236
+   ]
+  },
+  "parts": [
+   "Chamber",
+   "Barrel",
+   "Grip",
+   "Stock",
+   "Magazine",
+   "Sight",
+   "Foregrip"
+  ],
+  "magazine_in_grip": false,
+  "one_piece": false,
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.2941
+  ]
+ },
+ "smg_3": {
+  "joins": {
+   "Barrel": [
+    0.0,
+    0.0,
+    -0.1199
+   ],
+   "Grip": [
+    0.0,
+    -0.0108,
+    0.0663
+   ],
+   "Stock": [
+    0.0,
+    -0.0073,
+    0.1199
+   ],
+   "Magazine": [
+    0.0,
+    -0.0362,
+    -0.0929
+   ],
+   "Foregrip": [
+    0.0,
+    -0.0366,
+    -0.2073
+   ]
+  },
+  "parts": [
+   "Chamber",
+   "Barrel",
+   "Grip",
+   "Stock",
+   "Magazine",
+   "Foregrip"
+  ],
+  "magazine_in_grip": false,
+  "one_piece": false,
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.2531
+  ]
+ },
+ "smg_4": {
+  "joins": {
+   "Barrel": [
+    0.0,
+    0.0,
+    -0.1083
+   ],
+   "Grip": [
+    0.0,
+    -0.0405,
+    0.034
+   ],
+   "Stock": [
+    0.0,
+    -0.0005,
+    0.1083
+   ],
+   "Magazine": [
+    0.0,
+    -0.0494,
+    -0.0557
+   ]
+  },
+  "parts": [
+   "Chamber",
+   "Barrel",
+   "Grip",
+   "Stock",
+   "Magazine"
+  ],
+  "magazine_in_grip": false,
+  "one_piece": false,
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.342
+  ]
+ },
+ "smg_5": {
+  "joins": {
+   "Barrel": [
+    0.0,
+    0.0,
+    -0.1853
+   ],
+   "Grip": [
+    0.0,
+    -0.0232,
+    0.1275
+   ],
+   "Stock": [
+    0.0,
+    0.0009,
+    0.1853
+   ],
+   "Magazine": [
+    0.0,
+    -0.0622,
+    0.0364
+   ],
+   "Sight": [
+    0.0,
+    0.016,
+    -0.0105
+   ]
+  },
+  "parts": [
+   "Chamber",
+   "Barrel",
+   "Grip",
+   "Stock",
+   "Magazine",
+   "Sight"
+  ],
+  "magazine_in_grip": false,
+  "one_piece": false,
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.1709
+  ]
+ },
+ "smg_6": {
+  "joins": {
+   "Barrel": [
+    0.0,
+    0.0,
+    -0.1007
+   ],
+   "Grip": [
+    0.0,
+    -0.0532,
+    -0.01
+   ],
+   "Stock": [
+    0.0,
+    -0.0141,
+    0.1008
+   ],
+   "Magazine": [
+    0.0,
+    -0.0626,
+    -0.0013
+   ],
+   "Sight": [
+    0.0,
+    0.0244,
+    -0.0379
+   ],
+   "Foregrip": [
+    0.0,
+    -0.0311,
+    -0.1873
+   ]
+  },
+  "parts": [
+   "Chamber",
+   "Barrel",
+   "Grip",
+   "Stock",
+   "Magazine",
+   "Sight",
+   "Foregrip"
+  ],
+  "magazine_in_grip": true,
+  "one_piece": false,
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.3238
+  ]
+ },
+ "smg_7": {
+  "joins": {
+   "Barrel": [
+    0.0,
+    0.0,
+    -0.08
+   ],
+   "Grip": [
+    0.0,
+    -0.03,
+    0.0243
+   ],
+   "Stock": [
+    0.0,
+    0.0003,
+    0.08
+   ],
+   "Magazine": [
+    0.0,
+    -0.0522,
+    0.0417
+   ],
+   "Sight": [
+    0.0,
+    0.0305,
+    -0.0221
+   ]
+  },
+  "parts": [
+   "Chamber",
+   "Barrel",
+   "Grip",
+   "Stock",
+   "Magazine",
+   "Sight"
+  ],
+  "magazine_in_grip": true,
+  "one_piece": false,
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.3444
+  ]
+ },
+ "smg_8": {
+  "joins": {
+   "Barrel": [
+    0.0,
+    0.0,
+    -0.1157
+   ],
+   "Grip": [
+    0.0,
+    -0.0137,
+    0.0744
+   ],
+   "Stock": [
+    0.0,
+    0.0096,
+    0.1157
+   ],
+   "Magazine": [
+    0.0,
+    0.0022,
+    -0.0639
+   ],
+   "Sight": [
+    0.0,
+    0.0547,
+    -0.0308
+   ]
+  },
+  "parts": [
+   "Chamber",
+   "Barrel",
+   "Grip",
+   "Stock",
+   "Magazine",
+   "Sight"
+  ],
+  "magazine_in_grip": false,
+  "one_piece": false,
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.2419
+  ]
+ },
+ "smg_9": {
+  "joins": {
+   "Barrel": [
+    0.0,
+    0.0,
+    -0.128
+   ],
+   "Grip": [
+    0.0,
+    -0.007,
+    0.0671
+   ],
+   "Stock": [
+    0.0,
+    -0.006,
+    0.128
+   ],
+   "Magazine": [
+    0.0,
+    -0.0437,
+    -0.0503
+   ],
+   "Sight": [
+    0.0,
+    0.0661,
+    -0.0349
+   ]
+  },
+  "parts": [
+   "Chamber",
+   "Barrel",
+   "Grip",
+   "Stock",
+   "Magazine",
+   "Sight"
+  ],
+  "magazine_in_grip": false,
+  "one_piece": false,
+  "muzzle": [
+   0.0,
+   0.0,
+   -0.2398
+  ]
+ }
+}

@@ -90,6 +90,11 @@ func run() -> bool:
 	W.current = 1; W.reload_t = 0; W.ammo = 20; await t.sec(.2); var h: Transform3D = Gear.fk(W.arms.sk, "Pistol_Aim_Neutral", 0.0)[W.arms.sk.find_bone("hand_r")]; var ahead := (h.basis * W.arms.gun.transform.basis * Vector3(0, 0, -1)).normalized(); t.ok("The gun points where you look", ahead.dot(Vector3(0, 0, 1)) > .999, ahead); W.current = 0
 	var names := Avatar.moves().get_animation_list(); var missing := Arms.BASES.filter(func(x): return not x in names) + ["Pistol_Reload", "Pistol_Shoot"].filter(func(x): return not x in names); for k0 in Weapons.SWINGS.values(): if not k0.clip in names or k0.has("after") and not k0.after in names: missing.append(k0.clip)
 	for k0 in Arsenal.KINDS: for a0 in k0.attacks: if not a0.clip in names: missing.append(a0.clip)
+	var gp: Node = load("res://models/gun_parts.glb").instantiate(); var list: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://models/gun_parts.json")); var lost := []; var fused := 0
+	for g0 in list:
+		if list[g0].one_piece: fused += 1
+		for part in list[g0].parts: if gp.find_child("%s_%s" % [g0, part], true, false) == null or part != "Chamber" and not list[g0].joins.has(part): lost.append(g0 + " " + part)
+	gp.free(); t.ok("Every gun part is there with its joining point", list.size() == 29 and lost.is_empty(), "%d guns, %d with barrel and chamber in one, missing %s" % [list.size(), fused, lost])
 	t.ok("Every move has its animation", missing.is_empty(), missing)
 	t.ok("Trees are wood, ground is ground", kinds.get("wood", 0) > 10 and kinds.get("ground", 0) == 1 and kinds.get("metal", 0) >= 3 and not kinds.has("none"), kinds)
 	for mk in ["wood", "metal", "cloth", "ground", "stone"]: var sb := StaticBody3D.new(); sb.set_meta("made_of", mk); world.impact({"collider": sb, "position": p.global_position, "normal": Vector3.UP}); sb.free()
