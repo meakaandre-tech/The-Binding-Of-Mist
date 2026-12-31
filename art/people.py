@@ -52,7 +52,7 @@ U=SRC+'/Universal_Base_Characters/Exports/Godot - UE/'
 person('male',U+'Male.glb',dict(neck=1.52,ny=.03,elbow=.466,wrist=.735,waist=1.02)); person('female',U+'Female.glb',dict(neck=1.47,ny=.065,elbow=.375,wrist=.584,waist=1.05))
 # ---- moves
 A1=['Idle_Loop','Walk_Loop','Jog_Fwd_Loop','Sprint_Loop','Crouch_Idle_Loop','Crouch_Fwd_Loop','Jump_Start','Jump_Loop','Jump_Land','Roll','Death01','Hit_Chest','Sword_Idle','Pistol_Aim_Up','Pistol_Aim_Neutral','Pistol_Aim_Down','Pistol_Reload','Pistol_Shoot','Idle_Talking_Loop','Dance_Loop']
-A2=['Slide_Start','Slide_Loop','Slide_Exit','ClimbUp_1m','Sword_Regular_A','Sword_Regular_B','Sword_Regular_C','Sword_Dash','NinjaJump_Start','NinjaJump_Idle_Loop','Idle_FoldArms_Loop','Yes']
+A2=['Slide_Start','Slide_Loop','Slide_Exit','ClimbUp_1m','Sword_Regular_A','Sword_Regular_B','Sword_Regular_C','Sword_Dash','NinjaJump_Start','NinjaJump_Idle_Loop','Idle_FoldArms_Loop','Yes','Hit_Knockback','LayToIdle']
 bpy.ops.wm.read_factory_settings(use_empty=True); keep=None
 for f,L in (('Universal_Animation_Library/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb',A1),('Universal_Animation_Library_2/Universal Animation Library 2[Standard]/Unreal-Godot/UAL2_Standard.glb',A2)):
     b=set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=SRC+'/'+f); new=[o for o in bpy.data.objects if o not in b]; a=[o for o in new if o.type=='ARMATURE'][0]

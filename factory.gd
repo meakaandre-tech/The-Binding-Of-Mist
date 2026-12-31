@@ -21,7 +21,7 @@ const BELT_MAX := 40.0
 const PIPE_MAX := 45.0
 const START := {"plate": 46, "rod": 34, "wood": 10}
 const SWORD := [{}, {"plate": 20, "rod": 10}, {"plate": 50, "rod": 30}, {"plate": 100, "rod": 60}]
-const SWORD_TEXT := ["", "Heavy hits send out a shockwave", "Hits jump to a second goblin", "Charges twice as fast"]
+const SWORD_TEXT := ["", "Heavy hits send out a shockwave", "Hits jump to a second skeleton", "Charges twice as fast"]
 const SAVE := "user://factory.json"
 
 class Machine:

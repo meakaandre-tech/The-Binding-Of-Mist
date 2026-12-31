@@ -37,16 +37,19 @@ var _turn := 0.0
 
 static func moves() -> AnimationLibrary: # only the parts that move, and loops that loop
 	if _lib: return _lib
-	_lib = AnimationLibrary.new(); var s: Node = load("res://models/moves.glb").instantiate(); var ap: AnimationPlayer = s.find_children("*", "AnimationPlayer", true, false)[0]
-	for raw in ap.get_animation_list():
-		var n: String = raw; for w in LOCO: if w.trim_suffix("_Loop") == raw: n = w # Godot takes "Loop" off the names when it imports them
-		var a: Animation = ap.get_animation(raw).duplicate(); if n.ends_with("Loop") or n.ends_with("Idle") or n.begins_with("Pistol_Aim"): a.loop_mode = Animation.LOOP_LINEAR
-		for i in range(a.get_track_count() - 1, -1, -1):
-			var p := a.track_get_path(i); var bone := String(p.get_concatenated_subnames())
-			if a.track_get_type(i) == Animation.TYPE_SCALE_3D or a.track_get_type(i) == Animation.TYPE_POSITION_3D and bone != "pelvis": a.remove_track(i); continue
-			a.track_set_path(i, NodePath("Skeleton3D:" + bone))
-		_lib.add_animation(n, a)
-	s.free(); return _lib
+	_lib = AnimationLibrary.new()
+	for file in ["moves", "fights"]:
+		var s: Node = load("res://models/%s.glb" % file).instantiate(); var ap: AnimationPlayer = s.find_children("*", "AnimationPlayer", true, false)[0]
+		for raw in ap.get_animation_list():
+			var n: String = raw; for w in LOCO: if w.trim_suffix("_Loop") == raw: n = w # Godot takes "Loop" off the names when it imports them
+			var a: Animation = ap.get_animation(raw).duplicate(); if n.ends_with("Loop") or n.ends_with("Idle") and n != "LayToIdle" or n.begins_with("Pistol_Aim") or n in Arsenal.LOOPS: a.loop_mode = Animation.LOOP_LINEAR
+			for i in range(a.get_track_count() - 1, -1, -1):
+				var p := a.track_get_path(i); var bone := String(p.get_concatenated_subnames())
+				if a.track_get_type(i) == Animation.TYPE_SCALE_3D or a.track_get_type(i) == Animation.TYPE_POSITION_3D and bone != "pelvis": a.remove_track(i); continue
+				a.track_set_path(i, NodePath("Skeleton3D:" + bone))
+			_lib.add_animation(n, a)
+		s.free()
+	return _lib
 
 func _ready():
 	_rig = Node3D.new(); add_child(_rig); var girl := id % 2 == 1; var m: Node3D = load("res://models/%s.glb" % ("female" if girl else "male")).instantiate(); _rig.add_child(m); m.rotation.y = PI # the pack's people face the other way
@@ -95,7 +98,7 @@ func _plain(m: Material) -> Material:
 
 func heard(e: Array): clock.heard(e[0]); track.add(e)
 func newest() -> Vector3: return track.q[-1][1] if not track.q.is_empty() else global_position
-func hurt(dmg: float, from: Vector3): if not dead: world.net.hurt_player(id, dmg, from)
+func hurt(dmg: float, from: Vector3, push := 1.0): if not dead: world.net.hurt_player(id, dmg, from, push)
 func act(what: int, v: Vector3):
 	if what == Net.SHOT:
 		shots += 1; var a := _gun.global_transform * Vector3(0, .06, -.34); world.fx.tracer(a, v, true); world.sfx.at("shot", a, .55)

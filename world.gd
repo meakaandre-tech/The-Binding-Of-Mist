@@ -146,10 +146,11 @@ func _ready():
 		"loose": pm.call(Color(.97, .88, .90), Color(.56, .46, .66), {"gloss": .22, "strokes": .55, "local": false, "scale": .2, "rim_k": .15}),
 		"rope": pm.call(Color(.95, .78, .48), Color(.55, .34, .22), {"gloss": .1}), "spark": sh("spark"), "stone": sh("stone")}
 	loose_mat = M.loose
-	M.goblin = pm.call(Color(.62, .86, .30), Color(.10, .38, .36), {"gloss": .42}) # chips when one is hit
-	M.goblin_skin = sh("creature", {"skin_lit": Color(.66, .92, .34), "skin_shade": Color(.16, .47, .40)}); M.goblin_skin2 = sh("creature", {"skin_lit": Color(1.0, .70, .36), "skin_shade": Color(.60, .24, .36)})
+	var bt := func(lit: Color, shade: Color) -> Material: return sh("person", {"textured": true, "tex": load("res://tex/kit/bones.jpg"), "lit": lit, "shade": shade, "gloss": .28, "strokes": .35})
+	M.bone_skin = bt.call(Color(1.62, 1.50, 1.30), Color(.92, .72, .84)); M.bone_cool = bt.call(Color(1.42, 1.52, 1.56), Color(.66, .72, 1.0)); M.bone_dark = bt.call(Color(1.40, 1.08, .92), Color(.76, .46, .62)); M.bone_eye = sh("eye")
+	M.weapon = sh("person", {"textured": true, "tex": load("res://tex/kit/weapons.png"), "lit": Color(1.28, 1.36, 1.14), "shade": Color(.70, .80, .74), "gloss": .5, "strokes": .2}); M.zone = sh("zone"); M.zone_fill = sh("zone", {"fill": true}); M.swoosh = sh("swoosh")
+	for q in [["hex", Color(1, .16, .45), 3.0], ["beam", Color(1, .12, .10), 3.0]]: var e := StandardMaterial3D.new(); e.albedo_color = q[1]; e.emission_enabled = true; e.emission = q[1]; e.emission_energy_multiplier = q[2]; e.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL; e.rim_enabled = true; M[q[0]] = e
 	M.bone = pm.call(Color(1, .93, .76), Color(.66, .46, .44), {"gloss": .5}); M.cloth = pm.call(Color(.98, .80, .46), Color(.62, .32, .30), {"gloss": .1, "strokes": .8, "scale": .5}); M.cloth2 = pm.call(Color(.96, .34, .32), Color(.44, .10, .30), {"gloss": .1, "strokes": .8, "scale": .5}); M.grass_bit = pm.call(Color(.45, .84, .42), Color(.10, .42, .30), {"gloss": .1, "strokes": .2}); M.fire = sh("fire")
-	for q in [["eye", Color(1, .96, .72), .55], ["eye_hot", Color(1, .24, .10), 3.2]]: var e := StandardMaterial3D.new(); e.albedo_color = q[1]; e.emission_enabled = true; e.emission = q[1]; e.emission_energy_multiplier = q[2]; M[q[0]] = e
 	mats = M; var vm := {"view": true, "strokes": .30, "rim_k": .3}
 	for k in ["wood", "brass", "teal", "steel", "navy", "copper"]: view_mats[k] = (M[k] as ShaderMaterial).duplicate(); view_mats[k].set_shader_parameter("view", true); view_mats[k].set_shader_parameter("scale", 2.2); view_mats[k].set_shader_parameter("edge", .30); view_mats[k].set_shader_parameter("mist_k", 0.0)
 	view_mats.spark = (M.spark as ShaderMaterial).duplicate(); view_mats.spark.set_shader_parameter("view", true); view_mats.spark.set_shader_parameter("along", 6.0); view_mats.spark.set_shader_parameter("power", 1.3)
@@ -188,7 +189,7 @@ func impact(h: Dictionary, n := 6, sp := 4.0): # chips and sound that match what
 		"ground": fx.chips(h.position, h.normal, mats.grass_bit, n + 2, sp, Vector3(.5, 1.7, .22)); sfx.at("thud", h.position, .5)
 		_: fx.chips(h.position, h.normal, mats.loose, n, sp); sfx.at("clang", h.position, .45, .8)
 const YARD := Vector2(1, 36) # level ground for your first factory
-const CAMPS := [[Vector2(-50, -2), 4, 0, 11], [Vector2(32, 52), 4, 2, 23], [Vector2(-38, -44), 5, 3, 37]]
+const CAMPS := [[Vector2(-50, -2), [0, 1, 2, 0], 11], [Vector2(32, 52), [0, 3, 2, 1, 5, 6], 23], [Vector2(-38, -44), [4, 0, 2, 3, 1, 7, 8, 6], 37]] # who holds each camp, see arsenal.gd
 func shared(k: String, make: Callable) -> Mesh:
 	if not _cache.has(k): _cache[k] = make.call()
 	return _cache[k]
@@ -199,8 +200,8 @@ func _make_camps():
 	for i in CAMPS.size(): camps.append(null); make_camp(i)
 func make_camp(i: int):
 	if camps[i]: camps[i].queue_free()
-	var c: Array = CAMPS[i]; var n := Camp.new(); n.world = self; n.ci = i; camps[i] = n; add_child(n); n.build(c[0], c[1], c[2], c[3])
-## The closest player a goblin could go for, on any computer.
+	var c: Array = CAMPS[i]; var n := Camp.new(); n.world = self; n.ci = i; camps[i] = n; add_child(n); n.build(c[0], c[1], c[2])
+## The closest player an enemy could go for, on any computer.
 func nearest_player(at: Vector3):
 	var best = player; var bd := INF if player.dead else player.global_position.distance_squared_to(at)
 	for a in net.avatars.values(): var d: float = INF if a.dead else a.global_position.distance_squared_to(at); if d < bd: bd = d; best = a

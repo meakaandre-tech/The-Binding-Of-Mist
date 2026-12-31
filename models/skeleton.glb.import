@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dypjr0g7lx4s7"
-path="res://.godot/imported/goblin.glb-05ae6add5b112b5c6b816f6e0056e146.scn"
+uid="uid://ds6o270g5s8e1"
+path="res://.godot/imported/skeleton.glb-24509de4f9a45cbf4b2fd784dd020ba4.scn"
 
 [deps]
 
-source_file="res://models/goblin.glb"
-dest_files=["res://.godot/imported/goblin.glb-05ae6add5b112b5c6b816f6e0056e146.scn"]
+source_file="res://models/skeleton.glb"
+dest_files=["res://.godot/imported/skeleton.glb-24509de4f9a45cbf4b2fd784dd020ba4.scn"]
 
 [params]
 

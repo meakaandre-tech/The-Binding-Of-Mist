@@ -12,8 +12,8 @@ func bot():
 			p.was_hurt.connect(f); var time := 0.0; var low := 100.0; var seen := {}
 			for i in 120 * 60:
 				await t.f(); time += 1 / 120.0; low = minf(low, p.hp); if k.cleared or p.dead: break
-				var g: Goblin = null; var bd := 999.0
-				for x in k.members: if is_instance_valid(x) and not x.dead: var d: float = x.global_position.distance_to(p.global_position) + (6.0 if x.thrower else 0.0); if d < bd: bd = d; g = x
+				var g: Skeleton = null; var bd := 999.0
+				for x in k.members: if is_instance_valid(x) and not x.dead: var d: float = x.global_position.distance_to(p.global_position) + (6.0 if x.K.has("keep") else 0.0); if d < bd: bd = d; g = x
 				if g == null: continue
 				aim_at(g.centre(), .15); var dist := g.global_position.distance_to(p.global_position)
 				if W.current == 0:
@@ -28,8 +28,8 @@ func bot():
 					if dist < 24 and W.reload_t <= 0: t.dn("attack")
 					else: t.up("attack")
 				if skill == "dodges half":
-					for x in k.members: if is_instance_valid(x) and x.state == Goblin.G.WINDUP and x._t > x._dur * .8 and not seen.has([x, x._clock - x._t]) and x.global_position.distance_to(p.global_position) < 6: seen[[x, x._clock - x._t]] = 1; if randf() < .5: t.dn("left"); await t.tap("dash"); t.up("left")
-			print("BOT %-14s camp %d (%d goblins): %s in %4.1f s, hit %d times, lowest health %d" % [skill, ci, k.total, "cleared" if k.cleared else ("DIED" if p.dead else "timeout, %d left" % k.left()), time, took[0], low]); t.clear(); t.up("attack"); t.up("back"); p.was_hurt.disconnect(f); await t.sec(2.6)
+					for x in k.members: if is_instance_valid(x) and x.state == Skeleton.G.WINDUP and x._t > x._dur * .8 and not seen.has([x, x._clock - x._t]) and x.global_position.distance_to(p.global_position) < 6: seen[[x, x._clock - x._t]] = 1; if randf() < .5: t.dn("left"); await t.tap("dash"); t.up("left")
+			print("BOT %-14s camp %d (%d skeletons): %s in %4.1f s, hit %d times, lowest health %d" % [skill, ci, k.total, "cleared" if k.cleared else ("DIED" if p.dead else "timeout, %d left" % k.left()), time, took[0], low]); t.clear(); t.up("attack"); t.up("back"); p.was_hurt.disconnect(f); await t.sec(2.6)
 	get_tree().quit()
 func fuzz():
 	world.factory.bag = {"plate": 9999, "rod": 9999, "wood": 999, "coal": 99}; p = world.player; var acts := ["fwd", "back", "left", "right", "jump", "dash", "crouch", "grab", "attack", "aim", "reload", "swap", "build", "use", "recipe", "remove", "slot_next", "slot_prev", "attack"]; var worst := 0.0; var falls := 0; var last := p.global_position; var deaths := [0]; p.died.connect(func(): deaths[0] += 1); var jumps := 0

@@ -128,7 +128,7 @@ func _process(dt):
 	tip.text = ""
 	if help.visible and _clock_help(dt): help.visible = false
 	for c in world.camps:
-		if c.awake and not c.cleared and world.player.global_position.distance_to(c.global_position) < 45: tip.text = "Goblins left: %d" % c.left()
+		if c.awake and not c.cleared and world.player.global_position.distance_to(c.global_position) < 45: tip.text = "Skeletons left: %d" % c.left()
 	for z in world.zones:
 		if world.player.global_position.distance_to(z.p) < z.r: tip.text = z.t
 	if world.builder.on: tip.text = ""
@@ -148,11 +148,11 @@ func _draw_hud():
 	if _mark > 0:
 		var r0 := 15.0 + 5 * _mark; var r1 := r0 + (15 if _mark_big else 10)
 		for k in 4: var d := Vector2.RIGHT.rotated(PI / 4 + PI / 2 * k); draw_c.draw_line(c + d * r0, c + d * r1, Color(1, .80, .25, _mark) if _mark_big else Color(1, 1, 1, _mark), 5 if _mark_big else 4, true)
-	# health above hurt goblins
+	# health above hurt skeletons
 	for g in get_tree().get_nodes_in_group("enemy"):
 		if g.dead or g._clock - g.hurt_at > 4: continue
-		var hp3: Vector3 = g.global_position + Vector3.UP * 1.62 * g.size; if p.cam.is_position_behind(hp3): continue
-		var u: Vector2 = p.cam.unproject_position(hp3) - Vector2(32, 0); _pill(Rect2(u - Vector2(3, 3), Vector2(70, 15)), Color(.96, .90, .80)); _pill(Rect2(u, Vector2(64, 9)), Color(.24, .27, .44)); _pill(Rect2(u, Vector2(maxf(9, 64 * g.hp / Goblin.HP), 9)), Color(.95, .28, .38))
+		var hp3: Vector3 = g.global_position + Vector3.UP * 2.02 * g.size; if p.cam.is_position_behind(hp3): continue
+		var u: Vector2 = p.cam.unproject_position(hp3) - Vector2(32, 0); _pill(Rect2(u - Vector2(3, 3), Vector2(70, 15)), Color(.96, .90, .80)); _pill(Rect2(u, Vector2(64, 9)), Color(.24, .27, .44)); _pill(Rect2(u, Vector2(maxf(9, 64 * g.hp / g.hp_max), 9)), Color(.95, .28, .38))
 	for a in world.net.avatars.values(): # and above hurt players
 		var hp3: Vector3 = a.global_position + Vector3.UP * 2.1; if a.dead or a.hp > 99 or p.global_position.distance_to(hp3) > 45 or p.cam.is_position_behind(hp3): continue
 		var u: Vector2 = p.cam.unproject_position(hp3) - Vector2(32, 0); _pill(Rect2(u - Vector2(3, 3), Vector2(70, 15)), Color(.96, .90, .80)); _pill(Rect2(u, Vector2(64, 9)), Color(.24, .27, .44)); _pill(Rect2(u, Vector2(maxf(9, 64 * a.hp / Player.HP_MAX), 9)), Color(.30, .86, .52))

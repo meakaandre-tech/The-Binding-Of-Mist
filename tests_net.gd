@@ -30,11 +30,11 @@ func a():
 	while Net.now() < e: await get_tree().process_frame; var t := Net.now(); var d := b.global_position.distance_to(last); path += d; worst = maxf(worst, d - 6.5 * (t - lt)); last = b.global_position; lt = t
 	ok("Sees someone else walk", path > 18 and path < 30, "%.1f m in 4 s" % path); ok("Without jumping about", worst < .45, "worst jump %.2f m" % worst)
 	world.weapons.current = 1; for i in 10: world.weapons._fire(); await sec(.13)
-	# camp 0: both see the same goblins die
-	var c: Camp = world.camps[0]; var o := c.global_position; spot(o.x + 9, o.z); await sec(1.0); ok("Goblins wake up", await until(func(): return c.members.any(func(g): return is_instance_valid(g) and g.state != Goblin.G.IDLE), 6))
-	var g: Goblin = c.members[0]; var h0 := g.hp; g.hit(30, Vector3.ZERO, false); ok("A hit shows at once", g.hp < h0); await sec(1.0); ok("And the server agrees", is_instance_valid(g) and absf(g.hp - 50) < 21, g.hp if is_instance_valid(g) else "gone")
+	# camp 0: both see the same skeletons die
+	var c: Camp = world.camps[0]; var o := c.global_position; spot(o.x + 9, o.z); await sec(1.0); ok("Skeletons wake up", await until(func(): return c.members.any(func(g): return is_instance_valid(g) and g.state != Skeleton.G.IDLE), 6))
+	var g: Skeleton = c.members[0]; var h0 := g.hp; g.hit(30, Vector3.ZERO, false); ok("A hit shows at once", g.hp < h0); await sec(1.0); ok("And the server agrees", is_instance_valid(g) and absf(g.hp - 50) < 21, g.hp if is_instance_valid(g) else "gone")
 	# cheating: far away, and silly numbers
-	var far: Goblin = world.camps[1].members[0]; n._hit.rpc_id(1, far.gid, 80.0, Vector3.ZERO, true); n._hit.rpc_id(1, 9999, 80.0, Vector3.ZERO, true); n._hit.rpc_id(1, -5, NAN, Vector3(INF, 0, 0), true); n._me.rpc_id(1, PackedByteArray([1, 2, 3])); await sec(1.0); ok("Can't hit a goblin from across the map", is_instance_valid(far) and not far.dead and far.hp > 79)
+	var far: Skeleton = world.camps[1].members[0]; n._hit.rpc_id(1, far.gid, 80.0, Vector3.ZERO, true); n._hit.rpc_id(1, 9999, 80.0, Vector3.ZERO, true); n._hit.rpc_id(1, -5, NAN, Vector3(INF, 0, 0), true); n._me.rpc_id(1, PackedByteArray([1, 2, 3])); await sec(1.0); ok("Can't hit a skeleton from across the map", is_instance_valid(far) and not far.dead and far.hp > 79)
 	for i in 40:
 		p.hp = 100
 		for q in c.members: if is_instance_valid(q) and not q.dead: q.hit(45, Vector3.ZERO, false)
@@ -49,8 +49,8 @@ func b():
 	Input.action_press("fwd"); while Net.now() - gone < 9: p.rotation.y += .9 * get_process_delta_time(); await get_tree().process_frame
 	Input.action_release("fwd"); ok("Sees and hears shots", await until(func(): return m.shots >= 7, 6), "%d of 10" % m.shots)
 	var c: Camp = world.camps[1]; var o := c.global_position; spot(o.x + 7, o.z); p.hp = 100; var rock := [false]
-	ok("Goblins hurt you", await until(func(): rock[0] = rock[0] or get_tree().get_nodes_in_group("rock").size() > 0; return p.hp < 99, 15), p.hp)
-	await until(func(): rock[0] = rock[0] or get_tree().get_nodes_in_group("rock").size() > 0; p.hp = maxf(p.hp, 60); return rock[0], 20); ok("Thrown rocks show up", rock[0]); spot(4, 24); p.hp = 100
+	ok("Skeletons hurt you", await until(func(): rock[0] = rock[0] or get_tree().get_nodes_in_group("shot").size() > 0; return p.hp < 99, 15), p.hp)
+	await until(func(): rock[0] = rock[0] or get_tree().get_nodes_in_group("shot").size() > 0; p.hp = maxf(p.hp, 60); return rock[0], 20); ok("Arrows and axes show up", rock[0]); spot(4, 24); p.hp = 100
 	ok("Sees the camp someone else cleared", await until(func(): return world.camps[0].cleared or world.camps[0].left() == 0, 60)); ok("The camp comes back", await until(func(): return world.camps[0].left() == 4, 90))
 	await sec(60); ok("Notices the server closing", false); get_tree().quit()
 func h(): # hosting from inside the game, while playing

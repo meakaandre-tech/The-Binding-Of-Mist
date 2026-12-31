@@ -118,12 +118,12 @@ func end_sprint():
 	## a sprint attack spends the sprint: double-tap again for the next one
 	sprinting = false; _last_fwd = -9.0; var v := Vector3(velocity.x, 0, velocity.z).limit_length(WALK); velocity.x = v.x; velocity.z = v.z
 
-func hurt(dmg: float, from: Vector3):
+func hurt(dmg: float, from: Vector3, push := 1.0):
 	if dead or _safe > 0 or state == S.DASH: return # a dash goes straight through attacks
 	hp -= dmg; _hurt_at = _clock; _safe = .35; was_hurt.emit(from); _snd.land.volume_db = -3; _snd.land.play()
 	var d := global_position - from; d.y = 0; d = d.normalized()
 	if state in [S.RIDE, S.CLIMB]: _let_go(Vector3.ZERO)
-	if state != S.MANTLE: velocity += d * 5.5 + Vector3.UP * (2.5 if is_on_floor() else 1.0)
+	if state != S.MANTLE: velocity += d * 5.5 * push + Vector3.UP * (2.5 * minf(push, 2.0) if is_on_floor() else 1.0)
 	if hp <= 0: hp = 0; dead = true; sprinting = false; died.emit()
 
 func _physics_process(dt):

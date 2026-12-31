@@ -4,7 +4,7 @@ render_mode diffuse_lambert_wrap;
 // Characters: textured skin, or plain painted cloth. Strokes follow the body because they use its own texture layout.
 uniform bool textured=false; uniform sampler2D tex:source_color,filter_linear_mipmap; uniform sampler2D nrm:hint_normal,filter_linear_mipmap;
 uniform vec3 lit:source_color=vec3(1.); uniform vec3 shade:source_color=vec3(.6,.5,.7); uniform float gloss=.25; uniform float strokes=.35; uniform float glow=0.;
-instance uniform float flash=0.;
+instance uniform float flash=0.; instance uniform float rage=0.;
 varying vec3 w; varying vec3 n;
 void vertex(){w=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;n=normalize((MODEL_MATRIX*vec4(NORMAL,0.)).xyz);}
 void fragment(){float b=texture(brush,UV*2.3).r-.5;float t=smoothstep(-.75,.85,n.y+b*strokes);

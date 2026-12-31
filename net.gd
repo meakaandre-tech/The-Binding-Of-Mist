@@ -1,12 +1,12 @@
 class_name Net extends Node
-## Playing online. One game is the server and runs the goblins; everyone moves their own character.
+## Playing online. One game is the server and runs the enemies; everyone moves their own character.
 ## Start one with Host in the menu, or without a window: binding-of-mist --headless -- server
 
-const VERSION := 1              # goes up whenever old and new games can't play together
+const VERSION := 2              # goes up whenever old and new games can't play together
 const PORT := 24500
 const MAX := 16
 const SEND := 4                 # physics ticks between player updates: 30 a second
-const SNAP := 6                 # and between goblin updates: 20 a second
+const SNAP := 6                 # and between enemy updates: 20 a second
 const BEHIND := .10             # others are shown this far in the past, so movement stays smooth
 const MOST_HIT := 90.0          # the hardest single hit anyone can claim
 const MOST_RATE := 700.0        # and the most damage a second
@@ -26,11 +26,11 @@ var avatars := {}               # id: Avatar, everyone but you
 var ping := 0.0
 var back := BACK
 var _tick := 0
-var _tracks := {}               # goblin id: Track
+var _tracks := {}               # enemy id: Track
 var _clock := Clock.new()
 var _claim := {}                # id: damage each player may still claim
-var _rocks := {}
-var _rock_n := 0
+var _shots := {}
+var _shot_n := 0
 var _camp_t := {}
 var _greeted := {}
 var _fake := [0.0, 0.0, 0.0]    # for testing: delay, jitter, loss
@@ -143,7 +143,7 @@ func _gone(id: int):
 func _out(f: Callable, can_lose := false):
 	if can_lose and randf() < _fake[2]: return
 	if _fake[0] <= 0: f.call()
-	else: get_tree().create_timer(maxf(.001, _fake[0] + (randf_range(0, _fake[1]) if can_lose else _fake[1])), true, false, true).timeout.connect(func(): if mode != OFF: f.call())
+	else: get_tree().create_timer(maxf(.001, _fake[0] + (randf_range(0, _fake[1]) if can_lose else _fake[1])), true, false, true).timeout.connect(func(): if mode != OFF and (f.get_bound_arguments_count() == 0 or f.get_bound_arguments()[0] in multiplayer.get_peers()): f.call())
 
 func _ready_to_talk() -> bool: return mode == SERVER or mode == CLIENT and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
 
@@ -156,7 +156,7 @@ func _physics_process(dt):
 		else: for k in avatars: _out(_them.rpc_id.bind(k, 1, b), true)
 	if mode == SERVER:
 		for k in _claim: _claim[k] = minf(MOST_RATE, _claim[k] + MOST_RATE * dt)
-		if _tick % SNAP == 0 and avatars.size() > 0: var s := _pack_goblins(); if s.size() > 8: for k in avatars: _out(_goblins.rpc_id.bind(k, s), true)
+		if _tick % SNAP == 0 and avatars.size() > 0: var s := _pack_foes(); if s.size() > 8: for k in avatars: _out(_foes.rpc_id.bind(k, s), true)
 		if _tick % 60 == 0: _bring_back(.5)
 	elif _tick % 120 == 0: var p = (multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(1); if p: ping = p.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME)
 
@@ -176,21 +176,21 @@ static func unpack(b: PackedByteArray) -> Array: # [time, position, velocity, ya
 @rpc("authority", "unreliable") func _them(id: int, b: PackedByteArray):
 	if avatars.has(id): var e := unpack(b); if not e.is_empty(): avatars[id].heard(e)
 
-# ---- goblins
-func goblin(id: int) -> Goblin:
+# ---- enemies
+func foe(id: int) -> Skeleton:
 	if id < 0 or id / 16 >= world.camps.size() or id % 16 >= world.camps[id / 16].members.size(): return null
 	var g = world.camps[id / 16].members[id % 16]; return g if is_instance_valid(g) else null
-func _pack_goblins() -> PackedByteArray:
+func _pack_foes() -> PackedByteArray:
 	var s := StreamPeerBuffer.new(); s.put_double(now())
 	for c in world.camps:
 		for g in c.members:
 			if not is_instance_valid(g) or g.dead: continue
-			if g.state == Goblin.G.IDLE and (_tick / SNAP + g.gid) % 10 != 0 and g.velocity.length_squared() < .01: continue # standing still: a reminder now and then is enough
+			if g.state == Skeleton.G.IDLE and (_tick / SNAP + g.gid) % 10 != 0 and g.velocity.length_squared() < .01: continue # standing still: a reminder now and then is enough
 			s.put_u8(g.gid); for i in 3: s.put_16(clampi(int(g.global_position[i] * 100), -32000, 32000))
 			for i in 3: s.put_8(clampi(int(g.velocity[i] * 4), -127, 127))
-			s.put_u8(int(wrapf(g._yaw, 0, TAU) / TAU * 255)); s.put_u8(g.state | (128 if g._pounce else 0)); s.put_u8(clampi(int(g._t * 50), 0, 255)); s.put_u8(clampi(int(g._dur * 50), 0, 255))
+			s.put_u8(int(wrapf(g._yaw, 0, TAU) / TAU * 255)); s.put_u8(g.state | g.attack << 4); s.put_u8(clampi(int(g._t * 50), 0, 255)); s.put_u8(clampi(int(g._dur * 50), 0, 255))
 	return s.data_array
-@rpc("authority", "unreliable") func _goblins(b: PackedByteArray):
+@rpc("authority", "unreliable") func _foes(b: PackedByteArray):
 	if (b.size() - 8) % 14 != 0: return
 	var s := StreamPeerBuffer.new(); s.data_array = b; var t := s.get_double(); _clock.heard(t)
 	for i in (b.size() - 8) / 14:
@@ -200,24 +200,24 @@ func _pack_goblins() -> PackedByteArray:
 func _process(_dt):
 	if mode != CLIENT: return
 	var t := _clock.there() - BEHIND
-	for id in _tracks: var g := goblin(id); if g: var e: Array = _tracks[id].at(t); if not e.is_empty(): g.show_state(e[1], e[2], e[3], e[5][0] & 127, e[5][1], e[5][2], e[5][0] > 127)
+	for id in _tracks: var g := foe(id); if g: var e: Array = _tracks[id].at(t); if not e.is_empty(): g.show_state(e[1], e[2], e[3], e[5][0] & 15, e[5][1], e[5][2], e[5][0] >> 4)
 
 func send_hit(id: int, dmg: float, push: Vector3, big: bool): _out(func(): _hit.rpc_id(1, id, dmg, push, big))
 @rpc("any_peer", "reliable") func _hit(gid: int, dmg: float, push: Vector3, big: bool):
 	var id := multiplayer.get_remote_sender_id(); if mode != SERVER or not avatars.has(id): return
-	var g := goblin(gid); if g == null or g.dead: return
+	var g := foe(gid); if g == null or g.dead: return
 	var a: Avatar = avatars[id]; dmg = clampf(dmg, 0, MOST_HIT) if is_finite(dmg) else 0.0
 	if a.dead or not push.is_finite() or a.newest().distance_to(g.global_position) > Weapons.RANGE + 6 or _claim[id] < dmg: return
 	_claim[id] -= dmg; g.hit(dmg, push.limit_length(22), big, id)
-func tell_hit(g: Goblin, push: Vector3, big: bool, by: int): if g.gid >= 0: for k in avatars: _out(_was_hit.rpc_id.bind(k, g.gid, g.hp, push, big, by if by > 0 else 1))
+func tell_hit(g: Skeleton, push: Vector3, big: bool, by: int): if g.gid >= 0: for k in avatars: _out(_was_hit.rpc_id.bind(k, g.gid, g.hp, push, big, by if by > 0 else 1))
 @rpc("authority", "reliable") func _was_hit(gid: int, hp: float, push: Vector3, big: bool, by: int):
-	var g := goblin(gid); if g == null or g.dead: return
+	var g := foe(gid); if g == null or g.dead: return
 	g.hp = hp; if by != multiplayer.get_unique_id(): g.feel(big)
 	if hp <= 0: _tracks.erase(gid); g.die(push)
 
-func hurt_player(id: int, dmg: float, from: Vector3): _out(_hurt.rpc_id.bind(id, dmg, from))
-@rpc("authority", "reliable") func _hurt(dmg: float, from: Vector3): # you may have dodged it on your own screen, and that is what counts
-	if world.player.global_position.distance_to(from) < 4.5: world.player.hurt(dmg, from)
+func hurt_player(id: int, dmg: float, from: Vector3, push := 1.0): _out(_hurt.rpc_id.bind(id, dmg, from, push))
+@rpc("authority", "reliable") func _hurt(dmg: float, from: Vector3, push: float): # you may have dodged it on your own screen, and that is what counts
+	if world.player.global_position.distance_to(from) < 5.5: world.player.hurt(dmg, from, push)
 
 func _bring_back(dt: float):
 	for i in world.camps.size():
@@ -229,7 +229,7 @@ func _bring_back(dt: float):
 	for id in _tracks.keys(): if id / 16 == i: _tracks.erase(id)
 	world.make_camp(i)
 
-# ---- shots, swings and rocks
+# ---- shots, swings and things in the air
 func act(what: int, v: Vector3):
 	if mode == CLIENT and _ready_to_talk(): _out(func(): _act.rpc_id(1, what, v), what == SHOT)
 	elif mode == SERVER: for k in avatars: _out(_acted.rpc_id.bind(k, 1, what, v), what == SHOT)
@@ -238,17 +238,19 @@ func act(what: int, v: Vector3):
 	avatars[id].act(what, v); for k in avatars: if k != id: _out(_acted.rpc_id.bind(k, id, what, v), what == SHOT)
 @rpc("authority", "unreliable") func _acted(id: int, what: int, v: Vector3): if avatars.has(id): avatars[id].act(what, v)
 
-func tell_rock(r: ThrownRock):
+func tell_shot(r: Shot):
 	if mode != SERVER: return
-	_rock_n += 1; r.rid = _rock_n; _rocks[r.rid] = r; for k in _rocks.keys(): if not is_instance_valid(_rocks[k]): _rocks.erase(k)
-	for k in avatars: _out(_rock.rpc_id.bind(k, r.rid, r.owner_goblin.gid, r.global_position, r.vel))
-@rpc("authority", "reliable") func _rock(rid: int, gid: int, at: Vector3, vel: Vector3):
-	var r := ThrownRock.new(); r.world = world; r.rid = rid; r.owner_goblin = goblin(gid); r.vel = vel; world.add_child(r); r.global_position = at; _rocks[rid] = r; world.sfx.at("throw", at, .8)
-func tell_bat(r: ThrownRock):
+	_shot_n += 1; r.rid = _shot_n; _shots[r.rid] = r; for k in _shots.keys(): if not is_instance_valid(_shots[k]): _shots.erase(k)
+	for k in avatars: _out(_shot.rpc_id.bind(k, r.rid, r.what, r.from.gid, r.global_position, r.vel))
+@rpc("authority", "reliable") func _shot(rid: int, what: int, gid: int, at: Vector3, vel: Vector3):
+	var r := Shot.new(); r.world = world; r.rid = rid; r.what = clampi(what, 0, Arsenal.SHOTS.size() - 1); r.from = foe(gid); r.vel = vel; world.add_child(r); r.global_position = at; _shots[rid] = r
+func tell_zone(what: int, at: Vector3, r: float, wait: float, dmg: float): if mode == SERVER: for k in avatars: _out(_zone.rpc_id.bind(k, what, at, r, wait, dmg))
+@rpc("authority", "reliable") func _zone(what: int, at: Vector3, r: float, wait: float, dmg: float): Zone.make(world, what, at, r, wait, dmg)
+func tell_bat(r: Shot):
 	if mode == CLIENT: _out(_bat.rpc_id.bind(1, r.rid, r.global_position, r.vel))
 	elif mode == SERVER: for k in avatars: _out(_batted.rpc_id.bind(k, r.rid, r.global_position, r.vel))
 @rpc("any_peer", "reliable") func _bat(rid: int, at: Vector3, vel: Vector3):
 	var id := multiplayer.get_remote_sender_id(); if mode != SERVER or not avatars.has(id) or not at.is_finite() or not vel.is_finite(): return
 	_batted(rid, at, vel.limit_length(40)); for k in avatars: if k != id: _out(_batted.rpc_id.bind(k, rid, at, vel.limit_length(40)))
 @rpc("authority", "reliable") func _batted(rid: int, at: Vector3, vel: Vector3):
-	var r = _rocks.get(rid); if is_instance_valid(r): r.friendly = true; r.mine = false; r._t = 0; r.global_position = at; r.vel = vel; world.sfx.at("clang", at, .9, .8)
+	var r = _shots.get(rid); if is_instance_valid(r): r.friendly = true; r.mine = false; r._t = 0; r.global_position = at; r.vel = vel; world.sfx.at("clang", at, .9, .8)

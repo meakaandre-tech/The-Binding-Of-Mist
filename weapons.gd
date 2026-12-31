@@ -159,7 +159,7 @@ func _melee(dt):
 	var was := _st; _st += dt
 	var go: float = _swing.hit - .045
 	if was < go and _st >= go: _burst_done = true; world.sfx.play("swing" if light else "heavy", .75); _view += Vector3(0, .010 * (1 if _swing.name != "light_l" else -1), 0) if not _swing.has("over") else Vector3(.012, 0, 0); if light: _step_in()
-	if _st > .10 and _st < _swing.hit + .12: _bat_rocks()
+	if _st > .10 and _st < _swing.hit + .12: _bat_shots()
 	if was < _swing.hit and _st >= _swing.hit: _strike()
 	if _st >= _swing.k[-1][0]: _swing = {}
 
@@ -209,9 +209,9 @@ func _jump_spark(dmg: float, done: Array):
 		var d: float = g.global_position.distance_to(from.global_position); if d < bd: bd = d; best = g
 	if best == null: return
 	world.fx.tracer(from.centre(), best.centre()); world.fx.burst(best.centre(), .9); best.hit(dmg, Vector3.UP * 2 + (best.global_position - from.global_position).normalized() * 3, false); done.append(best)
-func _bat_rocks(): # send thrown rocks back where they came from; any part of the swing will do
+func _bat_shots(): # send arrows, axes and hexes back where they came from; any part of the swing will do
 	var o: Vector3 = player.cam.global_position; var f: Vector3 = -player.cam.global_basis.z
-	for r in get_tree().get_nodes_in_group("rock"):
+	for r in get_tree().get_nodes_in_group("shot"):
 		if r.friendly: continue
 		var d: Vector3 = r.global_position - o; if d.length() < REACH + .4 and d.normalized().dot(f) > .2: r.bat(f); world.fx.burst(r.global_position, .9); world.hud.mark(true); _view += Vector3(-.014, 0, 0); player.say("Sent it back!")
 
@@ -258,10 +258,10 @@ func _fire():
 	var h := _ray(o, o + f * RANGE); var L: float = o.distance_to(h.position) if not h.is_empty() else RANGE; var tg: Node3D = null; var head := false
 	for g in get_tree().get_nodes_in_group("enemy"):
 		if g.dead: continue
-		for part in [[g.global_position + Vector3.UP * 1.0 * g.size, .34 * g.size, true], [g.global_position + Vector3.UP * .48 * g.size, .36 * g.size, false]]:
+		for part in g.zones():
 			var t := (part[0] - o as Vector3).dot(f); if t > 0 and t < L and (o + f * t).distance_to(part[0]) < part[1]: L = t; tg = g; head = part[2]
 	var e := o + f * L; world.fx.tracer(_rifle.global_transform * Vector3(0, .062, -.38), e, true); world.sfx.play("shot", .42); world.net.act(Net.SHOT, e)
-	if tg: tg.hit(SHOT * (HEAD if head else 1.0), f * 4 + Vector3.UP, false); world.fx.chips(e, -f, world.mats.goblin, 5, 4); world.hud.mark(head)
+	if tg: tg.hit(SHOT * (HEAD if head else 1.0), f * 4 + Vector3.UP, false); world.fx.chips(e, -f, world.mats.bone, 5, 4); world.hud.mark(head)
 	elif not h.is_empty(): world.impact(h, 3, 3.0)
 	_muzzle.visible = true; _muzzle.rotation.z = randf() * TAU; _muzzle.scale = Vector3.ONE * randf_range(.45, .75); _kick = 1.0; _flash.light_color = Color(1, .72, .36); _flash.light_energy = 3.0; player.look(randf_range(-.002, .002), .006 * (1 - .4 * aim))
 	if ammo <= 0: reload_t = RELOAD
