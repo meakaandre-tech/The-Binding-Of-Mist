@@ -1,6 +1,6 @@
 # The Binding of Mist
 
-A first-person online RPG in the making. Playable so far: every move, a timed course, rideable pipes, and three skeleton camps to fight with a sword or a submachine gun, alone or online with up to 16 friends. The small factory from an earlier version is still there when you play alone.
+A first-person online RPG in the making. Playable so far: every move, a world of meadow, pine forest, autumn wood and desert with a town, a climbing rope and two ziplines, and three skeleton camps to fight with a sword or a submachine gun, alone or online with up to 16 friends.
 
 ## Install on Arch or CachyOS
 
@@ -20,7 +20,7 @@ Press Esc, type a name, then **Host a game**, or put in a friend's address and p
 - On the same wifi, that address is all you need. If joining fails, the host's firewall is probably blocking it: `sudo ufw allow 24500/udp`.
 - Over the internet, the host also has to forward UDP port 24500 on their router, or both players can use a private network such as Tailscale.
 
-To keep a world running without playing in it, run a server: `binding-of-mist --headless -- server`. Online, skeleton camps come back about 90 seconds after they are cleared, building is off, and players can't hurt each other yet. There are no accounts and nothing is saved online yet.
+To keep a world running without playing in it, run a server: `binding-of-mist --headless -- server`. Online, skeleton camps come back about 90 seconds after they are cleared, and players can't hurt each other yet. There are no accounts and nothing is saved online yet.
 
 ## Work on it
 
@@ -29,16 +29,15 @@ Open `project.godot` in Godot 4.8 and press F5.
 | File | What it does |
 | --- | --- |
 | `player.gd` | Movement. The numbers worth tuning are at the top |
-| `world.gd` | Builds the map, course, buildings, plants, mist and times of day |
+| `world.gd` | Builds the land, desert, trails, grass, mist and times of day |
+| `nature.gd`, `art/nature.py` | Plants every tree, rock, cactus and flower, and hangs the rope and ziplines. What grows where is in `build()` |
 | `kit.gd` | Small modelling kit: rounded boxes, lathed shapes, tubes, rivets |
-| `hud.gd` | Stamina, timer, help and settings |
+| `hud.gd` | Health, stamina, crosshair, help and settings |
 | `shaders/` | The painted look |
 | `weapons.gd` | Sword and gun. Damage, reach and speeds are at the top |
 | `arsenal.gd` | Every enemy weapon and attack: timing, reach, damage. The place to add or tune them |
 | `skeleton.gd`, `camp.gd` | The skeletons and their camps |
 | `shot.gd`, `zone.gd` | Arrows, bolts, hatchets and hexes; shockwaves, arrow rain and bone spikes |
-| `factory.gd` | The factory: machines, belts, spark, recipes, costs and saving. Numbers are at the top |
-| `builder.gd`, `shapes.gd` | Build mode, and the placeholder building models |
 | `art/` | Blender files. `gear.py` recolours the guns. `people.py` dresses the characters. `gun_parts.py` takes all 29 guns apart into `gun_parts.blend` and `models/gun_parts.glb`, with the joining points in `models/gun_parts.json`. `smg.py` makes the older gun, no longer used |
 | `arms.gd`, `gear.gd` | Your own arms in first person, moved by the library animations, and the sword and gun, put together from parts |
 | `hold.gd` | Locks both hands to the hold points of the gun's parts, whatever the animation does. The points are in `models/gun_holds.json`, made by `art/holds.py` |
@@ -48,7 +47,7 @@ Open `project.godot` in Godot 4.8 and press F5.
 | `art/skeleton.py`, `art/fights.py` | Rigs the skeleton, readies the weapons, and animates the attacks |
 | `art/people.py` | Dresses the character models and gathers the animations they use |
 | `sfx.gd`, `fx.gd` | Sounds made in code, and chips, puffs and tracers |
-| `tests.gd`, `tests_combat.gd`, `tests_factory.gd` | 28 movement, 56 combat and 33 factory checks: `godot --headless --fixed-fps 120 --path . -- test` |
+| `tests.gd`, `tests_combat.gd`, `gym.gd` | Movement, world and combat checks: `godot --headless --fixed-fps 120 --path . -- test`. The gym is a test course that only exists while they run |
 | `tests_net.sh`, `tests_net.gd` | 24 online checks with a real server and three players: `./tests_net.sh path/to/godot` |
 | `tour.gd` | Measures frame rates and saves pictures: run a build with `-- tour` |
 

@@ -298,7 +298,7 @@ func _try_grab():
 	_ride_dir = 1.0 if (-cam.global_basis.z).dot(t) >= 0 else -1.0
 	if _s < 1.0: _ride_dir = 1.0
 	elif _s > _line.len - 1.0: _ride_dir = -1.0
-	_ride_v = maxf(8.0, velocity.dot(t * _ride_dir)); state = S.RIDE; say("Pipe ride", "grab", 1.3)
+	_ride_v = maxf(8.0, velocity.dot(t * _ride_dir)); state = S.RIDE; say("Zipline", "grab", 1.3)
 
 func _ride(dt):
 	_ride_v = move_toward(_ride_v, RIDE_WITH if _ride_dir > 0 else RIDE_AGAINST, 14 * dt)
@@ -306,15 +306,15 @@ func _ride(dt):
 	var t := _tangent(_line, clampf(_s, 0, _line.len)) * _ride_dir
 	velocity = t * _ride_v
 	if _s <= 0 or _s >= _line.len: _let_go(Vector3.UP * 4.0); return
-	var p: Vector3 = _line.curve.sample_baked(_s, true) + Vector3.UP * .42
+	var p: Vector3 = _line.curve.sample_baked(_s, true) + Vector3.DOWN * 2.05 # you hang below it
 	global_position = global_position.lerp(p, 1 - exp(-22 * dt)) if _clock - _grab_at < .25 else p
-	if _jump_buf > 0: _jump_buf = 0; _let_go(Vector3.UP * JUMP); say("Pipe jump", "jump")
+	if _jump_buf > 0: _jump_buf = 0; _let_go(Vector3.UP * JUMP); say("Zipline jump", "jump")
 	elif _dash_buf > 0: _let_go(Vector3.UP * 2); _start_dash(Vector3.ZERO, false)
 
 func _climb(dt):
 	var up := Inp.axis("back", "fwd")
 	velocity = Vector3.ZERO; _s = clampf(_s + up * CLIMB * dt, 0, _line.len)
-	var p: Vector3 = _line.curve.sample_baked(_s) - Vector3.UP * .9 + global_basis.z * .4
+	var p: Vector3 = _line.curve.sample_baked(_s) + (Vector3.UP * _line.lift if _line.has("lift") else global_basis.z * .4 - Vector3.UP * .9)
 	global_position = global_position.lerp(p, 1 - exp(-18 * dt))
 	var f := -global_basis.z
 	if _jump_buf > 0: _jump_buf = 0; _let_go(f * 6 + Vector3.UP * 7); say("Rope jump", "jump")

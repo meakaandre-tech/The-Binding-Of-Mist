@@ -2,7 +2,7 @@
 
 Models, animations and music made by other people. Every pack used in the game is listed here with a link to its creator.
 
-**In the game now:** Universal Base Characters, Modular Character Outfits - Fantasy (colours brightened), Universal Animation Library 1 and 2, Medieval Village MegaKit, PSX Low Poly Skeleton (given a rig and new attack animations), Low Poly Weapon Pack, and Low Poly Guns (green parts recoloured to brass). The rest have been chosen and are still being added.
+**In the game now:** Universal Base Characters, Modular Character Outfits - Fantasy (colours brightened), Universal Animation Library 1 and 2, Medieval Village MegaKit, Stylized Nature MegaKit and Poly Desert (both recoloured to match the grass), PSX Low Poly Skeleton (given a rig and new attack animations), Low Poly Weapon Pack, and Low Poly Guns (green parts recoloured to brass). The rest have been chosen and are still being added.
 
 ## Characters and animation
 

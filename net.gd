@@ -2,7 +2,7 @@ class_name Net extends Node
 ## Playing online. One game is the server and runs the enemies; everyone moves their own character.
 ## Start one with Host in the menu, or without a window: binding-of-mist --headless -- server
 
-const VERSION := 3              # goes up whenever old and new games can't play together
+const VERSION := 4              # goes up whenever old and new games can't play together
 const PORT := 24500
 const MAX := 16
 const SEND := 4                 # physics ticks between player updates: 30 a second
@@ -99,8 +99,7 @@ func join(where: String) -> bool:
 	multiplayer.multiplayer_peer = e; mode = CLIENT; world.hud.toast("Joining..."); return true
 
 func _enter(): # your own world is put away, and everyone starts from the same one
-	if world.factory.saving: world.factory.save(); world.factory.saving = false
-	world.builder.set_on(false); world.factory.wipe(); world._make_camps(); world.respawn(); if not alone: world.weapons.dress()
+	world._make_camps(); world.respawn(); if not alone: world.weapons.dress()
 
 func leave(why := ""):
 	if mode == OFF: return

@@ -29,21 +29,16 @@ func _make(s) -> AudioStreamWAV:
 		b.encode_s16(i * 2, int(clampf(v * minf(1, t * 40) * pow(1 - t, s[7]), -1, 1) * 28000))
 	var w := AudioStreamWAV.new(); w.format = AudioStreamWAV.FORMAT_16_BITS; w.mix_rate = R; w.data = b; return w
 func _loop(kind: String) -> AudioStreamWAV:
-	var len_: float = {"engine": TAU / 2.4, "fire": 3.0, "spark": 2.0}[kind]; var n := int(len_ * R); var b := PackedByteArray(); b.resize(n * 2); var y := 0.0; var z := 0.0; var pop := 0.0
+	var len_: float = 3.0; var n := int(len_ * R); var b := PackedByteArray(); b.resize(n * 2); var y := 0.0; var z := 0.0; var pop := 0.0
 	for i in n:
 		var t := float(i) / R; var v := 0.0; var w := randf_range(-1, 1)
-		if kind == "engine": # two steam chuffs and one soft clank for each turn of the flywheel
-			var u := fmod(t, len_ * .5) / (len_ * .5); y += (w - y) * .16; v = y * 1.5 * pow(maxf(0, 1 - u * 1.9), 2.2) * minf(1, u * 40) + sin(TAU * 52 * t) * .22 * exp(-u * 7) + sin(TAU * 610 * t) * .10 * exp(-fmod(t + .4, len_) * 26)
-		elif kind == "fire": y += (w - y) * .05; z += (w - z) * .5; pop = maxf(0, pop - .0035); if randf() < .0004: pop = randf_range(.4, 1)
-		else: v = (sin(TAU * 110 * t) + .5 * sin(TAU * 220 * t) + .3 * sin(TAU * 331 * t)) * .12 * (1 + .3 * sin(TAU * 3 * t))
-		if kind == "fire": v = y * 1.1 + z * pop * .9
+		y += (w - y) * .05; z += (w - z) * .5; pop = maxf(0, pop - .0035); if randf() < .0004: pop = randf_range(.4, 1)
+		v = y * 1.1 + z * pop * .9
 		var e := minf(1, minf(t, len_ - t) * 60); b.encode_s16(i * 2, int(clampf(v * e, -1, 1) * 26000))
 	var s := AudioStreamWAV.new(); s.format = AudioStreamWAV.FORMAT_16_BITS; s.mix_rate = R; s.data = b; s.loop_mode = AudioStreamWAV.LOOP_FORWARD; s.loop_end = n; return s
 func shared_loop(kind: String) -> AudioStreamWAV:
 	if not bank.has("~" + kind): bank["~" + kind] = _loop(kind)
 	return bank["~" + kind]
-func place(kind: String, pos: Vector3, vol := .6, near := 6.0, far := 45.0):
-	var p := AudioStreamPlayer3D.new(); p.stream = shared_loop(kind); p.volume_db = linear_to_db(vol); p.unit_size = near; p.max_distance = far; add_child(p); p.global_position = pos; p.play()
 # birds by day, crickets at night, somewhere around you
 var world
 var _next := 3.0

@@ -116,7 +116,7 @@ func run() -> bool:
 	W.ammo = 20; W._fire(); var rs := get_tree().get_nodes_in_group("bullet"); var br := W.barrel(); t.ok("Rounds leave from the tip of the barrel, the way it points", rs.size() == 1 and rs[0].global_position.distance_to(br[0]) < .02 and rad_to_deg((rs[0].vel as Vector3).angle_to(br[1])) < W.spread() + .3, "%.1f degrees off" % rad_to_deg((rs[0].vel as Vector3).angle_to(br[1])))
 	W.ammo = Weapons.MAG
 	t.ok("Every move has its animation", missing.is_empty(), missing)
-	t.ok("Trees are wood, ground is ground", kinds.get("wood", 0) > 10 and kinds.get("ground", 0) == 1 and kinds.get("metal", 0) >= 3 and not kinds.has("none"), kinds)
+	t.ok("Trees are wood, ground is ground", kinds.get("wood", 0) > 10 and kinds.get("ground", 0) == 1 and not kinds.has("none"), kinds)
 	for mk in ["wood", "metal", "cloth", "ground", "stone"]: var sb := StaticBody3D.new(); sb.set_meta("made_of", mk); world.impact({"collider": sb, "position": p.global_position, "normal": Vector3.UP}); sb.free()
 	fresh(); return true
 func lambda_(v: Vector3) -> String: return "(%.2f %.2f %.2f)" % [-v.x, v.y, v.z] # right, up, forward

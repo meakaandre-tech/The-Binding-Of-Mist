@@ -60,7 +60,6 @@ func left() -> int:
 	return n
 func lost(_g):
 	var online: bool = world.net.mode != Net.OFF
-	if not online: world.factory.give("plate", 2, false); world.factory.give("rod", 1, false); world.hud.feed("+2 iron plates, +1 iron rod")
 	if left() == 0 and not cleared:
 		cleared = true; if online and world.player.global_position.distance_to(global_position) > 60: return
 		world.hud.toast("Camp cleared!" if online else "Camp cleared! This land is safe now."); world.sfx.play("clear", .5)

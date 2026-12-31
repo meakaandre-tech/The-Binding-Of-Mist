@@ -87,8 +87,8 @@ func select(i: int):
 
 func _physics_process(dt):
 	_clock += dt; _shot_t -= dt; _queued -= dt
-	if player.dead or world.builder.on: _held = false; _hold = 0; _queued = 0; if _wait: _wait = false; _swing = {}
-	if player.dead or world.builder.on: return
+	if player.dead: _held = false; _hold = 0; _queued = 0; if _wait: _wait = false; _swing = {}
+	if player.dead: return
 	if Inp.tap("weapon1"): select(0)
 	if Inp.tap("weapon2"): select(1)
 	if Inp.tap("swap"): select(1 - current)
@@ -136,25 +136,13 @@ func _best(reach: float, c: float) -> Node3D:
 		var d: Vector3 = g.centre() - o; if d.length() < reach and d.normalized().dot(f) > bs: bs = d.normalized().dot(f); b = g
 	return b
 
-func _shockwave(done: Array):
-	var c: Vector3 = player.global_position - player.global_basis.z * 1.6; world.fx.burst(c + Vector3.UP * .4, 3.2); world.fx.ring(c, 18)
-	for g in get_tree().get_nodes_in_group("enemy"):
-		if g.dead or g in done or g.global_position.distance_to(c) > 5.5: continue
-		var d: Vector3 = g.global_position - c; d.y = 0; g.hit(35, d.normalized() * 10 + Vector3.UP * 3.5, true); world.fx.burst(g.centre(), .9)
-func _jump_spark(dmg: float, done: Array):
-	var from: Node3D = done[0]; var best: Node3D = null; var bd := 6.0
-	for g in get_tree().get_nodes_in_group("enemy"):
-		if g.dead or g in done: continue
-		var d: float = g.global_position.distance_to(from.global_position); if d < bd: bd = d; best = g
-	if best == null: return
-	world.fx.tracer(from.centre(), best.centre()); world.fx.burst(best.centre(), .9); best.hit(dmg, Vector3.UP * 2 + (best.global_position - from.global_position).normalized() * 3, false); done.append(best)
 func _bat_shots(): # send arrows, axes and hexes back where they came from; any part of the swing will do
 	var o: Vector3 = player.cam.global_position; var f: Vector3 = -player.cam.global_basis.z
 	for r in get_tree().get_nodes_in_group("shot"):
 		if r.friendly: continue
 		var d: Vector3 = r.global_position - o; if d.length() < REACH + .4 and d.normalized().dot(f) > .2: r.bat(f); world.fx.burst(r.global_position, .9); world.hud.mark(true); _view += Vector3(-.014, 0, 0); player.say("Sent it back!")
 
-func charge() -> float: return CHARGE * (.55 if world.factory.sword >= 4 else 1.0)
+func charge() -> float: return CHARGE
 func _strike():
 	var o: Vector3 = player.cam.global_position; var f: Vector3 = -player.cam.global_basis.z; var flat := Vector3(f.x, 0, f.z).normalized(); var n: String = _swing.name; var got := 0; var hit_now := []
 	var dmg: float = {"heavy": HEAVY, "sprint": SPRINT_HIT}.get(n, LIGHT); var push: float = {"heavy": 13.0, "sprint": 15.0}.get(n, 7.0)
@@ -164,14 +152,11 @@ func _strike():
 		if fl.length() > REACH or absf(d.y) > 2.3 or (fl.length() > .8 and fl.normalized().dot(flat) < (ARC if n != "heavy" else .72)): continue
 		if not _see(o, g.centre()): continue
 		g.hit(dmg, (fl.normalized() * .8 + flat * .4).normalized() * push + Vector3.UP * (3.5 if push > 10 else 1.5), push > 10); got += 1; hit_now.append(g); var at: Vector3 = g.centre() - fl.normalized() * .30 * g.size + Vector3.UP * .1; world.fx.burst(at, 1.0 if push < 10 else 1.6); world.sfx.at("zap", at, .9, 1.0 if push < 10 else .8); _flash.light_color = Color(.4, 1, .9); _flash.light_energy = 5.0
-	# sword upgrades from the forge
-	if world.factory.sword >= 3 and got > 0: _jump_spark(dmg * .5, hit_now)
-	if world.factory.sword >= 2 and n == "heavy": _shockwave(hit_now)
 	if got > 0:
 		_stop = _swing.stop; _shake = maxf(_shake, .010 if push < 10 else .026); _view += Vector3(-.012, 0, 0) * (1.0 if push < 10 else 2.0); world.hud.mark(push > 10)
 	else:
 		var h := _ray(o, o + f * REACH)
-		if not h.is_empty(): world.impact(h); if h.collider.has_meta("tree"): world.factory.give("wood", 3)
+		if not h.is_empty(): world.impact(h)
 		if not h.is_empty(): _stop = .05; _shake = maxf(_shake, .010)
 	if n == "heavy" and got == 0 or n == "heavy" and player.is_on_floor(): # slam the ground
 		var a := o + flat * 2.0; var gr := _ray(a, a + Vector3.DOWN * 3.2)
@@ -228,7 +213,7 @@ func _process(dt):
 	else:
 		var b := barrel(); var h := Bullet.meets(world, b[0], b[0] + b[1] * RANGE); on_target = h.has("enemy"); var p: Vector3 = h.get("at", b[0] + b[1] * RANGE); var mid := player.cam.get_viewport().get_visible_rect().size * .5
 		var px := player.cam.unproject_position(p) - mid if not player.cam.is_position_behind(p) else Vector2.ZERO; cross = cross.lerp(px.limit_length(mid.y * .8), 1 - exp(-40 * dt))
-	var up_: bool = not world.builder.on and not player.dead; arms.visible = up_; arms.sword.visible = current == 0; arms.gun.visible = current == 1; if not up_ or DisplayServer.get_name() == "headless": return
+	var up_: bool = not player.dead; arms.visible = up_; arms.sword.visible = current == 0; arms.gun.visible = current == 1; if not up_ or DisplayServer.get_name() == "headless": return
 	_pose(dt); _draw_trail(dt)
 
 ## What your arms are doing right now.
