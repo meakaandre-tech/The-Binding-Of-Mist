@@ -76,7 +76,8 @@ jobs:
         run: |
           cd /tmp/pkg/out
           gh release view latest >/dev/null 2>&1 || gh release create latest --title "Latest build" --notes "Newest build of the game. The README explains how to install it with pacman."
+          again() { for i in 1 2 3 4 5; do "$@" && return 0; echo "try $i failed"; sleep $((i * 10)); done; return 1; } # GitHub sometimes answers with an error halfway
           new=$(basename ./*.pkg.tar.zst)
-          gh release upload latest "$new" --clobber
-          gh release upload latest binding-of-mist.db binding-of-mist.files --clobber
-          for old in $(gh release view latest --json assets --jq '.assets[].name' | grep '\.pkg\.tar\.zst$' | grep -vxF "$new"); do gh release delete-asset latest "$old" -y; done
+          again gh release upload latest "$new" --clobber
+          again gh release upload latest binding-of-mist.db binding-of-mist.files --clobber
+          for old in $(gh release view latest --json assets --jq '.assets[].name' | grep '\.pkg\.tar\.zst$' | grep -vxF "$new"); do again gh release delete-asset latest "$old" -y; done
