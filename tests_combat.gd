@@ -79,7 +79,11 @@ func run() -> bool:
 		p.rotation.y = atan2(-(s.global_position - p.global_position).x, -(s.global_position - p.global_position).z); p.head.rotation.x = 0; await t.tap("attack"); await t.sec(.9); if g.hp < g.hp_max: back.append(g.K.name)
 	t.ok("Every kind of shot can be knocked back", back.size() == 4, back)
 	# a real camp
-	fresh(); var k: Camp = world.camps[0]; var cp := k.global_position; p.hp = 100; await t.at(Vector3(cp.x + 14, world.hgt(cp.x + 14, cp.z) + .3, cp.z), deg_to_rad(90)); await t.sec(3); var near := k.members.filter(func(x): return x.global_position.distance_to(p.global_position) < 5).size(); t.ok("Camp wakes up and swarms", k.awake and near >= 2, "%d close after 3 s" % near)
+	fresh(); var k: Camp = world.camps[0]; var cp := k.global_position; p.hp = 100; await t.at(Vector3(cp.x + 14, world.hgt(cp.x + 14, cp.z) + .3, cp.z), deg_to_rad(90)); var near := 0; var when := 0.0
+	for i in 600: # one of them is asleep and takes longer to get up
+		await t.f(); p.hp = 100; var n0 := k.members.filter(func(x): return x.global_position.distance_to(p.global_position) < 5).size()
+		if n0 > near: near = n0; when = i / 120.0
+	t.ok("Camp wakes up and swarms", k.awake and near >= 3, "%d close, after %.1f s" % [near, when])
 	var low := 9.9; for x in k.members: low = minf(low, x.global_position.y - world.hgt(x.global_position.x, x.global_position.z))
 	t.ok("Skeletons stay on the ground", low > -.3, "%.2f" % low)
 	for x in k.members: if is_instance_valid(x): x.hit(999, Vector3.UP, true)
@@ -141,6 +145,16 @@ func shots(m: String):
 				var im: Image = get_viewport().get_texture().get_image(); im.resize(400, 225, Image.INTERPOLATE_BILINEAR); im.convert(Image.FORMAT_RGB8); RenderingServer.render_loop_enabled = false; img.blit_rect(im, Rect2i(0, 0, 400, 225), Vector2i(400 * i, 225 * r))
 			r += 1
 		img.save_png("/tmp/fp.png"); get_tree().quit(); return
+	if m == "fightswarm": # how long a camp takes to reach you, many times over
+		var all := []
+		for go in 40:
+			world._make_camps(); await t.f(4); var k9: Camp = world.camps[0]; var c9 := k9.global_position; await t.at(Vector3(c9.x + 14, world.hgt(c9.x + 14, c9.z) + .3, c9.z), deg_to_rad(90)); var row := [99.0, 99.0, 99.0, 99.0]
+			for i in 960:
+				await t.f(); p.hp = 100; var n9 := k9.members.filter(func(x): return x.global_position.distance_to(p.global_position) < 5).size()
+				for q in n9: row[q] = minf(row[q], i / 120.0)
+			all.append(row)
+		for q in 4: var col := all.map(func(r): return r[q]); col.sort(); print("BOW skeleton %d arrives: usual %.1f s, slowest %.1f s, later than 5 s %d of 40" % [q + 1, col[20], col[39], col.filter(func(v): return v > 5).size()])
+		get_tree().quit(); return
 	if m == "fightms": # what a camp's worth of skeletons costs to think and move
 		p.set_physics_process(false); var o1 := cp + Vector3(9, 0, 9); p.global_position = Vector3(o1.x, world.hgt(o1.x, o1.z), o1.z); var gs := []; for j in 8: var g := gob(p.global_position + Vector3(j - 4, .1, -5), j, false); g._tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL; g.state = Skeleton.G.WINDUP; g._dur = 1.0; gs.append(g)
 		var t0 := Time.get_ticks_usec(); for z in 200: for g in gs: g._t = fmod(z * .008, 1.0); g._animate(.008)
