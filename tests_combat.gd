@@ -30,7 +30,7 @@ func run() -> bool:
 	await at(); g = gob(O + F * 8.5); await t.sprint(); await t.sec(.35); while p.global_position.distance_to(g.global_position) > 3.6: await t.f()
 	var was := p.sprinting; await t.tap("attack"); await t.f(32); t.ok("Sprint attack hits hard, then ends the sprint", was and absf(g.hp - 20) < .1 and not p.sprinting, "%.0f left" % g.hp); await t.sec(.4); t.ok("Back to walking speed after it", p.hspeed() < 6.2, "%.1f" % p.hspeed()); t.clear()
 	# rifle
-	W.current = 1; W._swap = 0; await at(); p.head.rotation.x = -.15; g = gob(O + F * 8); p.head.rotation.x = -atan2(p.cam.global_position.y - (O.y + .48), 8.0); t.dn("aim"); await t.sec(.3); t.dn("attack"); await t.f(3); t.up("attack"); await t.f(3); t.ok("Rifle body shot", absf(g.hp - 56) < .1 and W.ammo == 19, "%.0f left" % g.hp)
+	W.current = 1; W._swap = 0; await at(); p.head.rotation.x = -.15; g = gob(O + F * 8); p.head.rotation.x = -atan2(p.cam.global_position.y - (O.y + .48), 8.0); t.dn("aim"); await t.sec(.3); t.dn("attack"); await t.f(3); t.up("attack"); await t.f(3); t.ok("Gun body shot", absf(g.hp - 46) < .1 and W.ammo == 19, "%.0f left" % g.hp)
 	p.head.rotation.x = -atan2(p.cam.global_position.y - (O.y + 1.0), 8.0); await t.sec(.3); var h0 := g.hp; await t.tap("attack"); await t.f(3); t.ok("Headshot does more", h0 - g.hp > 35, "%.0f" % (h0 - g.hp)); t.up("aim")
 	W.ammo = 5; await t.tap("reload"); await t.sec(1.0); var mid := W.ammo; await t.sec(.7); t.ok("Reload takes 1.5 s", mid == 5 and W.ammo == 20)
 	await at(); await t.sprint(); await t.sec(.5); t.dn("crouch"); await t.f(6); t.dn("attack"); await t.f(40); t.up("attack"); t.ok("Sliding shots use no ammo", p.state == Player.S.SLIDE and W.ammo == 20, W.ammo); t.clear()
@@ -117,6 +117,14 @@ func shots(m: String):
 		var tb: StaticBody3D = null; for x0 in world.find_children("*", "StaticBody3D", true, false): if x0.get_meta("made_of", "") == "wood" and x0.get_parent() == world and x0.position.distance_to(Vector3(0, 0, 40)) < 60: tb = x0; break
 		var tp := tb.global_position + Vector3(0, 0, 2.3); tp.y = world.hgt(tp.x, tp.z) + .2; p.teleport(tp, 0); W.current = 0; await t.f(10); p.set_physics_process(false); W.set_physics_process(false); p.head.rotation.x = -.05
 		W._begin("light_r"); W._st = .30; W._tl = .30; W._strike(); W._stop = 0; await t.f(9); await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("/home/claude/tree.png"); get_tree().quit(); return
+	if m == "fightaim": # held, aimed, and mid shot
+		p.teleport(cp + Vector3(9, 1, 9), deg_to_rad(45)); W.current = 1; p.head.rotation.x = -.10; await t.f(5); p.set_physics_process(false); W.set_physics_process(false)
+		for i in 3:
+			W.aim = [0.0, 1.0, 0.0][i]
+			for n in 5: await get_tree().process_frame
+			if i == 2: W._fire()
+			await RenderingServer.frame_post_draw; await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("/home/claude/g%d.png" % i)
+		get_tree().quit(); return
 	if m == "fightreload":
 		var q4 := cp + Vector3(9, 0, 9); q4.y = world.hgt(q4.x, q4.z) + .2; for x in k.members: x._go(Goblin.G.IDLE); x.set_physics_process(false)
 		p.teleport(q4, deg_to_rad(45)); W.current = 1; W.ammo = 0; p.head.rotation.x = -.10; await t.f(6); p.set_physics_process(false); W.set_physics_process(false); W._run = 0

@@ -8,9 +8,10 @@ const REACH := 3.5
 const ARC := .35                # cosine of half the swing's width
 const CHARGE := .45             # hold this long for a heavy
 const LUNGE := 13.5
-const SHOT := 24.0
+const SHOT := 34.0
 const HEAD := 1.6
-const RATE := 6.0               # shots a second
+const RANGE := 34.0             # rivets drop out of the air past this
+const RATE := 8.0               # shots a second
 const MAG := 20
 const RELOAD := 1.5
 
@@ -44,9 +45,11 @@ var _hands: Array = []          # each hand holds a grip; its forearm always poi
 const WRIST := Vector3(.047, -.015, .145)
 var _pose := [Vector3.ZERO, Vector3.ZERO]
 var aim := 0.0
+var _model: Node3D
+var _trigger: Node3D
+const HOLD := Transform3D(Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0)), Vector3(0, .018, -.150))
 var _mag: Node3D                # the magazine and bolt move on their own while reloading
 var _bolt: Node3D
-var _glass: ShaderMaterial      # spark in the chamber: goes dark when empty
 var _left := {}                 # the hand on the front of the rifle
 var _rl := 0.0                  # how far through the reload, 0 to 1
 var _muzzle: MeshInstance3D
@@ -70,8 +73,8 @@ const SWINGS := {
 	"heavy": {"over": true, "k": [[.05, 80, 172, -.42, 0], [.085, 42, 95, -.40, 0], [.12, -4, 2, -.36, 0], [.16, -26, -34, -.36, 0], [.36, -30, -40, -.40, 0], [.50, -62, -70, -.85, 0], [.74]], "hit": .12, "end": .52, "stop": .08}}
 const CHARGED := [Vector3(.36, .02, -.42), Vector3(62, 6, -14)]
 const TRAIL := .115             # how long the smear behind the sword lasts
-const R_IDLE := [Vector3(.25, -.25, -.46), Vector3(0, 2, 0)]
-const R_AIM := [Vector3(0, -.172, -.42), Vector3(0, 0, 0)]
+const R_IDLE := [Vector3(.205, -.185, -.36), Vector3(1, 3, 0)]
+const R_AIM := [Vector3(0, -.121, -.39), Vector3(0, 0, 0)]
 
 func _ready():
 	var M: Dictionary = world.view_mats
@@ -92,27 +95,20 @@ func _ready():
 		[Kit.ring(.030, .012, .012, .003), Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(.050, .115, .06))], [Kit.rbox(Vector3(.058, .034, .10), .010), Kit.X(Vector3(0, .205, .030))], [Kit.rbox(Vector3(.058, .034, .10), .010), Kit.X(Vector3(0, 1.03, .030))]])
 	put.call(_sword, "teal", [[Kit.rbox(Vector3(.062, .085, .115), .020), Kit.X(Vector3(0, .165, .018))]])
 	hand.call(_sword, Transform3D(Basis(), Vector3(-.012, -.03, .008)), Vector3(.46, -.66, -.02))
-	# rifle: grip behind the origin, barrel down -Z
-	var B := Kit.X(Vector3.ZERO, z).basis
-	put.call(_rifle, "teal", [[Kit.rbox(Vector3(.085, .115, .34), .03), Kit.X(Vector3(0, .055, -.06))], [Kit.rbox(Vector3(.06, .035, .20), .015), Kit.X(Vector3(0, .125, -.02))]])
-	put.call(_rifle, "steel", [[Kit.lathe([[.026, 0], [.026, .40], [.034, .41], [.034, .50], [.022, .505], [.022, .40]], 20), Transform3D(B, Vector3(0, .075, -.36))]])
-	put.call(_rifle, "brass", [[Kit.ring(.050, .024, .022, .005), Transform3D(B, Vector3(0, .075, -.24))], [Kit.ring(.050, .024, .022, .005), Transform3D(B, Vector3(0, .075, -.37))], [Kit.ring(.036, .012, .02, .005), Transform3D(B, Vector3(0, .075, -.62))], [Kit.rbox(Vector3(.012, .03, .012), .004), Kit.X(Vector3(0, .125, -.83))], [Kit.rbox(Vector3(.012, .024, .02), .004), Kit.X(Vector3(-.018, .152, .03))], [Kit.rbox(Vector3(.012, .024, .02), .004), Kit.X(Vector3(.018, .152, .03))], [Kit.ring(.034, .010, .008, .003), Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(0, -.02, .03))]])
-	put.call(_rifle, "spark", [[Kit.lathe([[.038, 0], [.038, .11]], 20), Transform3D(B, Vector3(0, .075, -.25))]]); _glass = M.spark.duplicate(); _rifle.get_child(-1).material_override = _glass
-	put.call(_rifle, "wood", [[Kit.rbox(Vector3(.062, .11, .30), .028), Transform3D(Basis(Vector3.RIGHT, .16), Vector3(0, .015, .26))], [Kit.rbox(Vector3(.05, .15, .06), .022), Transform3D(Basis(Vector3.RIGHT, -.30), Vector3(0, -.055, .075))], [Kit.rbox(Vector3(.06, .055, .24), .024), Kit.X(Vector3(0, .015, -.36))]])
-	_mag = Node3D.new(); _rifle.add_child(_mag); var mb := Basis(Vector3.RIGHT, .12)
-	put.call(_mag, "navy", [[Kit.rbox(Vector3(.05, .19, .09), .016), Transform3D(mb, Vector3(0, -.070, -.10))]])
-	put.call(_mag, "brass", [[Kit.rbox(Vector3(.058, .022, .098), .008), Transform3D(mb, Vector3(0, -.160, -.111))], [Kit.rbox(Vector3(.056, .014, .096), .005), Transform3D(mb, Vector3(0, -.075, -.101))]])
-	put.call(_mag, "spark", [[Kit.rbox(Vector3(.054, .060, .020), .006), Transform3D(mb, Vector3(0, -.118, -.106))]])
-	_bolt = Node3D.new(); _rifle.add_child(_bolt); var bx := Basis(Vector3.BACK, PI / 2)
-	put.call(_bolt, "steel", [[Kit.lathe([[0, 0], [.011, 0], [.011, .055]], 12), Transform3D(bx, Vector3(-.035, .085, .02))]])
-	put.call(_bolt, "brass", [[Kit.lathe([[0, 0], [.018, .003], [.022, .014], [.018, .028], [0, .032]], 14), Transform3D(bx, Vector3(-.085, .085, .02))]])
-	hand.call(_rifle, Transform3D(Basis(Vector3.RIGHT, -.30), Vector3(-.012, -.055, .085)), Vector3(.44, -.52, .10)); hand.call(_rifle, Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3(0, -.004, -.36)), Vector3(-.42, -.62, -.10)); _left = _hands[-1]
+	# submachine gun: modelled in Blender, see art/smg.blend. Each part is its own node, and materials are matched by name
+	_model = load("res://models/smg.glb").instantiate(); _rifle.add_child(_model)
+	for i: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
+		i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; i.extra_cull_margin = 4
+		for q in i.mesh.get_surface_count(): var mn: String = i.mesh.surface_get_material(q).resource_name; i.set_surface_override_material(q, M[mn])
+	_mag = _model.find_child("Magazine"); _bolt = _model.find_child("Bolt"); _trigger = _model.find_child("Trigger")
+	hand.call(_rifle, Transform3D(Basis(Vector3.RIGHT, -.17), Vector3(-.012, -.050, .072)), Vector3(.44, -.52, .10)); hand.call(_rifle, HOLD, Vector3(-.42, -.62, -.10)); _left = _hands[-1]
 	_flash = OmniLight3D.new(); _flash.light_color = Color(.4, 1, .9); _flash.omni_range = 6; _flash.light_energy = 0; _flash.position = Vector3(.2, -.1, -1.2); add_child(_flash)
 	# muzzle flash: a little star that lives for a few hundredths of a second
 	var sm := SurfaceTool.new(); sm.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for k in 7: var a := TAU * k / 7; var d := Vector3(cos(a), sin(a), 0); var e := Vector3(-sin(a), cos(a), 0) * .035; var L := .20 if k % 2 == 0 else .12; for v in [Vector3(0, 0, -.26 if k == 0 else 0.0), d * L, e, d * L, Vector3.ZERO, -e]: sm.add_vertex(v)
-	_muzzle = MeshInstance3D.new(); _muzzle.mesh = sm.commit(); var mm := StandardMaterial3D.new(); mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mm.albedo_color = Color(.9, 2.2, 2.0); mm.cull_mode = BaseMaterial3D.CULL_DISABLED; _muzzle.material_override = mm; _muzzle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _rifle.add_child(_muzzle); _muzzle.position = Vector3(0, .075, -.90); _muzzle.visible = false
+	_muzzle = MeshInstance3D.new(); _muzzle.mesh = sm.commit(); var mm := StandardMaterial3D.new(); mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mm.albedo_color = Color(2.6, 1.75, .70); mm.cull_mode = BaseMaterial3D.CULL_DISABLED; _muzzle.material_override = mm; _muzzle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _rifle.add_child(_muzzle); _muzzle.position = Vector3(0, .062, -.37); _muzzle.visible = false
 	var tr := MeshInstance3D.new(); tr.mesh = _trail; tr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tr.extra_cull_margin = 8; add_child(tr); var tm := StandardMaterial3D.new(); tm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; tm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; tm.vertex_color_use_as_albedo = true; tm.albedo_color = Color(1.5, 1.5, 1.5); tm.cull_mode = BaseMaterial3D.CULL_DISABLED; tm.no_depth_test = true; tm.disable_fog = true; tm.render_priority = -1; tr.material_override = tm
+	player.cam.near = .02 # so a gun stock right under your chin is not sliced off
 	_rifle.visible = false; _pose = IDLE.duplicate()
 
 ## Broad single-edged blade with a clipped point. The worn-edge colour puts a bright line on the cutting edge.
@@ -228,7 +224,7 @@ func _strike():
 		var d: Vector3 = g.centre() - o; var fl := Vector3(d.x, 0, d.z)
 		if fl.length() > REACH or absf(d.y) > 2.3 or (fl.length() > .8 and fl.normalized().dot(flat) < (ARC if n != "heavy" else .72)): continue
 		if not _see(o, g.centre()): continue
-		g.hit(dmg, (fl.normalized() * .8 + flat * .4).normalized() * push + Vector3.UP * (3.5 if push > 10 else 1.5), push > 10); got += 1; hit_now.append(g); var at: Vector3 = g.centre() - fl.normalized() * .30 * g.size + Vector3.UP * .1; world.fx.burst(at, 1.0 if push < 10 else 1.6); world.sfx.at("zap", at, .9, 1.0 if push < 10 else .8); _flash.light_energy = 5.0
+		g.hit(dmg, (fl.normalized() * .8 + flat * .4).normalized() * push + Vector3.UP * (3.5 if push > 10 else 1.5), push > 10); got += 1; hit_now.append(g); var at: Vector3 = g.centre() - fl.normalized() * .30 * g.size + Vector3.UP * .1; world.fx.burst(at, 1.0 if push < 10 else 1.6); world.sfx.at("zap", at, .9, 1.0 if push < 10 else .8); _flash.light_color = Color(.4, 1, .9); _flash.light_energy = 5.0
 	# sword upgrades from the forge
 	if world.factory.sword >= 3 and got > 0: _jump_spark(dmg * .5, hit_now)
 	if world.factory.sword >= 2 and n == "heavy": _shockwave(hit_now)
@@ -258,23 +254,23 @@ func _gun(dt):
 
 func _fire():
 	_shot_t = 1.0 / RATE; if player.state != Player.S.SLIDE: ammo -= 1 # sliding shots are free
-	var o: Vector3 = player.cam.global_position; var sp := lerpf(.012, .002, aim); var f: Vector3 = (-player.cam.global_basis.z + player.cam.global_basis.x * randfn(0, sp) + player.cam.global_basis.y * randfn(0, sp)).normalized()
-	var h := _ray(o, o + f * 120); var L: float = o.distance_to(h.position) if not h.is_empty() else 120.0; var tg: Node3D = null; var head := false
+	var o: Vector3 = player.cam.global_position; var sp := lerpf(.016, .003, aim); var f: Vector3 = (-player.cam.global_basis.z + player.cam.global_basis.x * randfn(0, sp) + player.cam.global_basis.y * randfn(0, sp)).normalized()
+	var h := _ray(o, o + f * RANGE); var L: float = o.distance_to(h.position) if not h.is_empty() else RANGE; var tg: Node3D = null; var head := false
 	for g in get_tree().get_nodes_in_group("enemy"):
 		if g.dead: continue
 		for part in [[g.global_position + Vector3.UP * 1.0 * g.size, .34 * g.size, true], [g.global_position + Vector3.UP * .48 * g.size, .36 * g.size, false]]:
 			var t := (part[0] - o as Vector3).dot(f); if t > 0 and t < L and (o + f * t).distance_to(part[0]) < part[1]: L = t; tg = g; head = part[2]
-	var e := o + f * L; world.fx.tracer(_rifle.global_transform * Vector3(0, .075, -.9), e); world.sfx.play("shot", .42)
+	var e := o + f * L; world.fx.tracer(_rifle.global_transform * Vector3(0, .062, -.38), e, true); world.sfx.play("shot", .42)
 	if tg: tg.hit(SHOT * (HEAD if head else 1.0), f * 4 + Vector3.UP, false); world.fx.chips(e, -f, world.mats.goblin, 5, 4); world.hud.mark(head)
 	elif not h.is_empty(): world.impact(h, 3, 3.0)
-	_muzzle.visible = true; _muzzle.rotation.z = randf() * TAU; _muzzle.scale = Vector3.ONE * randf_range(.8, 1.25); _kick = 1.0; _flash.light_energy = 3.0; player.look(randf_range(-.002, .002), .006 * (1 - .4 * aim))
+	_muzzle.visible = true; _muzzle.rotation.z = randf() * TAU; _muzzle.scale = Vector3.ONE * randf_range(.45, .75); _kick = 1.0; _flash.light_color = Color(1, .72, .36); _flash.light_energy = 3.0; player.look(randf_range(-.002, .002), .006 * (1 - .4 * aim))
 	if ammo <= 0: reload_t = RELOAD
 
 func _process(dt):
 	_kick = lerpf(_kick, 0, 1 - exp(-16 * dt)); _flash.light_energy = lerpf(_flash.light_energy, 0, 1 - exp(-30 * dt)); _swap = move_toward(_swap, 0, dt * 5); _shake = lerpf(_shake, 0, 1 - exp(-11 * dt)); _view = _view.lerp(Vector3.ZERO, 1 - exp(-13 * dt)); player.cam.rotation = _view
 	player.cam.h_offset = randfn(0, 1) * _shake; player.cam.v_offset = randfn(0, 1) * _shake; player.zoom = lerpf(1.0, .72, aim * aim * (3 - 2 * aim))
 	_muzzle.visible = _muzzle.visible and _shot_t > 1.0 / RATE - .045; _run = lerpf(_run, 1.0 if player.sprinting and player.state == Player.S.NORMAL and player.hspeed() > 7 and _swing.is_empty() and not _held and aim < .1 and reload_t <= 0 and _shot_t < -.25 else 0.0, 1 - exp(-9 * dt))
-	on_target = _best(REACH if current == 0 else 60.0, .90 if current == 0 else .9985) != null
+	on_target = _best(REACH if current == 0 else RANGE, .90 if current == 0 else .9985) != null
 	var up_: bool = not world.builder.on; _sword.visible = current == 0 and up_; _rifle.visible = current == 1 and up_
 	# sway, bob and landing dip make the weapon feel held
 	var rot := Vector2(player.rotation.y, player.head.rotation.x); var dr := Vector2(wrapf(rot.x - _last_rot.x, -PI, PI), rot.y - _last_rot.y); _last_rot = rot; _sway = _sway.lerp((dr / maxf(dt, .001) * .010).limit_length(.07), 1 - exp(-12 * dt))
@@ -291,7 +287,7 @@ func _process(dt):
 		var up := smoothstep(0, .13, _rl) * (1 - smoothstep(.90, 1.0, _rl)) if _rl > 0 else 0.0
 		# small knocks as each part moves: magazine out, magazine in, bolt back, bolt forward
 		var jolt := Vector3(0, -.020 * _bump(.23, .05) + .034 * _bump(.675, .045), .030 * _bump(.84, .06) - .026 * _bump(.90, .035)); var turn := Vector3(-3.0 * _bump(.23, .06) + 6.0 * _bump(.68, .06) - 4.0 * _bump(.90, .05), 0, 4.0 * _bump(.84, .06))
-		_rifle.position = R_IDLE[0].lerp(R_AIM[0], a) + off * (1 - .75 * a) + Vector3(0, 0, .055 * _kick) + Vector3(-.085, .055, -.03) * up + jolt; _rifle.rotation_degrees = R_IDLE[1].lerp(R_AIM[1], a) + tw * (1 - .7 * a) + Vector3(3.5 * _kick * (1 - .6 * a), 0, 0) + Vector3(17, 16, -30) * up + turn
+		_rifle.position = R_IDLE[0].lerp(R_AIM[0], a) + off * (1 - .75 * a) + Vector3(0, 0, .055 * _kick) + Vector3(-.075, .135, -.11) * up + jolt; _rifle.rotation_degrees = R_IDLE[1].lerp(R_AIM[1], a) + tw * (1 - .7 * a) + Vector3(3.5 * _kick * (1 - .6 * a), 0, 0) + Vector3(20, 24, -44) * up + turn
 		_reload_parts()
 	_draw_trail(dt)
 	for h in _hands:
@@ -304,11 +300,11 @@ func _bump(at: float, w: float) -> float: return maxf(0, 1 - absf(_rl - at) / w)
 
 ## Where the magazine, the bolt and the left hand are at this point of the reload.
 func _reload_parts():
-	var u := _rl; var hold := Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3(0, -.004, -.36))
-	var drop := smoothstep(.20, .34, u) if u < .45 else 1 - smoothstep(.47, .67, u); drop = pow(drop, 1.5) if u < .45 else drop
-	var m := Transform3D(Basis(Vector3.RIGHT, .55 * drop) * Basis(Vector3.BACK, .35 * drop), Vector3(-.10, -.62, .10) * drop); _mag.transform = m if u > 0 else Transform3D()
-	var back := smoothstep(.79, .86, u) * (1 - smoothstep(.885, .905, u)); _bolt.position.z = .085 * back + (.05 * maxf(0, _kick - .4) if u <= 0 else 0.0)
-	var on_mag := _mag.transform * Transform3D(Basis(Vector3.RIGHT, .12), Vector3(-.004, -.125, -.100)); var on_bolt := Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(-.088, .085, .02 + .085 * smoothstep(.79, .86, u)))
+	var u := _rl; var hold := HOLD; var down := Vector3(0, -.986, .169) # the magazine slides along the angle of the grip
+	var slide := smoothstep(.20, .27, u) if u < .45 else 1 - smoothstep(.60, .665, u); var away := smoothstep(.25, .37, u) if u < .45 else 1 - smoothstep(.46, .61, u)
+	_mag.transform = Transform3D(Basis(Vector3.RIGHT, .35 * away) * Basis(Vector3.BACK, .45 * away), down * .20 * slide + Vector3(-.12, -.36, .10) * away) if u > 0 else Transform3D()
+	var back := smoothstep(.79, .86, u) * (1 - smoothstep(.885, .905, u)); _bolt.position.z = .085 * back + (.075 * maxf(0, _kick - .4) if u <= 0 else 0.0)
+	var on_mag := _mag.transform * Transform3D(Basis(Vector3.RIGHT, -.17), Vector3(-.004, -.176, .093)); var on_bolt := Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(-.088, .074, -.066 + .085 * smoothstep(.79, .86, u)))
 	var g := hold
 	if u > 0:
 		if u < .17: g = hold.interpolate_with(on_mag, smoothstep(.03, .16, u))
@@ -316,7 +312,7 @@ func _reload_parts():
 		elif u < .88: g = on_mag.interpolate_with(on_bolt, smoothstep(.70, .78, u))
 		else: g = on_bolt.interpolate_with(hold, smoothstep(.89, .99, u))
 	_left.grip = g; _left.elbow = Vector3(-.42, -.62, -.10).lerp(Vector3(-.40, -.60, .02), clampf(u * 6, 0, 1) * (1 - smoothstep(.9, 1, u)))
-	var full := 1.0 if ammo > 0 and u < .22 else (smoothstep(.70, .82, u) if u > 0 else .0); _glass.set_shader_parameter("power", .10 + 1.2 * full + .9 * _bump(.80, .10))
+	_trigger.rotation.x = -.35 if _shot_t > 0 else 0.0
 
 func _draw_trail(dt):
 	for q in _tp: q[2] += dt
