@@ -34,10 +34,11 @@ var _stuck := 0.0
 var _rig: Node3D
 var _skel: Skeleton3D
 var _mesh: MeshInstance3D
-var _bone := {}
-var _rest := {}
-var _loc := {}
-var _p := {}                    # the pose being shown, eased towards the one each state asks for
+var _b: Bones
+var gid := -1                   # which goblin this is, the same on every computer
+var remote := false             # run by the server; this computer only shows it
+var _foe                        # who it is after
+var _foe_t := 0.0
 var _held: MeshInstance3D
 
 func _ready():
@@ -48,7 +49,7 @@ func _ready():
 	# modelled in Blender, see art/goblin.blend. One skinned mesh, moved by the bones below
 	var model: Node3D = load("res://models/goblin.glb").instantiate(); _rig.add_child(model); _skel = model.find_children("*", "Skeleton3D", true, false)[0]
 	_mesh = model.find_child("Goblin", true, false); _mesh.material_override = world.mats.goblin_skin2 if thrower else world.mats.goblin_skin; _mesh.visibility_range_end = 130
-	for b in _skel.get_bone_count(): var nm := _skel.get_bone_name(b).replace("_", "."); _bone[nm] = b; _rest[nm] = _skel.get_bone_global_rest(b).basis.orthonormalized(); _loc[nm] = _skel.get_bone_rest(b).basis.orthonormalized()
+	_b = Bones.new(_skel)
 	_held = model.find_child("Club", true, false); _held.reparent(_skel, false); _held.material_override = _mesh.material_override; _held.visibility_range_end = 90
 	if thrower: _held.mesh = world.shared("rock", func(): return world._rock(77, 10, 40.0, .85, 8)); _held.material_override = world.mats.rock; _held.scale = Vector3.ONE * .17
 	_rig.rotation.y = _yaw
@@ -60,19 +61,26 @@ func _go(s: G, d := 0.0):
 func _drop_token(): if _token: _token = false; camp.tokens += 1
 func alert(): if state == G.IDLE: _go(G.NOTICE, randf_range(.35, .75)); _cool = randf_range(.1, .8)
 
-func hit(dmg: float, push: Vector3, big: bool):
+func hit(dmg: float, push: Vector3, big: bool, by := 0):
 	if dead: return
-	hp -= dmg; hurt_at = _clock; _flash = 1; _freeze = .11 if big else .055; velocity = push; camp.alert(); world.sfx.at("crunch" if big else "thud", centre(), .9)
-	if hp <= 0:
-		dead = true; _drop_token(); state = G.DEAD; _t = 0; velocity = push * 1.15 + Vector3.UP * 3.5; _spin = Vector3(randf_range(-9, -4), randf_range(-5, 5), randf_range(-4, 4)); world.sfx.at("die", centre(), .8); camp.lost(self)
+	if remote: feel(big); hp -= dmg; world.net.send_hit(gid, dmg, push, big); return # shown at once, but the server decides
+	hp -= dmg; velocity = push; camp.alert(); feel(big)
+	if world.net.mode == Net.SERVER: world.net.tell_hit(self, push, big, by)
+	if hp <= 0: die(push)
 	else: world.sfx.at("yelp", centre(), .6); _go(G.STAGGER, .75 if big else .34)
+func feel(big: bool): hurt_at = _clock; _flash = 1; _freeze = .11 if big else .055; world.sfx.at("crunch" if big else "thud", centre(), .9)
+func die(push: Vector3):
+	if dead: return
+	hp = 0; dead = true; _drop_token(); state = G.DEAD; _t = 0; velocity = push * 1.15 + Vector3.UP * 3.5; _spin = Vector3(randf_range(-9, -4), randf_range(-5, 5), randf_range(-4, 4)); world.sfx.at("die", centre(), .8); camp.lost(self)
 
 func _physics_process(dt):
 	_clock += dt; _flash = maxf(0, _flash - dt * 7)
 	if _freeze > 0: _freeze -= dt; _rig.position = Vector3(randfn(0, .02), 0, randfn(0, .02)); return
 	_rig.position = Vector3.ZERO; _t += dt; _cool -= dt
-	var p: Player = world.player; if state == G.IDLE and is_on_floor() and p.global_position.distance_squared_to(global_position) > 4900: return # far camps cost nothing
-	var to := p.global_position - global_position; var up := to.y; to.y = 0; var dist := to.length(); var dir := to / maxf(dist, .01); var want := Vector3.ZERO; var face := Vector3.ZERO; var ground := is_on_floor()
+	if remote and not dead: _animate(dt); return
+	_foe_t -= dt; if _foe_t <= 0 and state in [G.IDLE, G.CHASE] or not is_instance_valid(_foe): _foe_t = .4; _foe = world.nearest_player(global_position)
+	var p = _foe; if state == G.IDLE and is_on_floor() and p.global_position.distance_squared_to(global_position) > 4900: return # far camps cost nothing
+	var to: Vector3 = p.global_position - global_position; var up := to.y; to.y = 0; var dist := to.length(); var dir := to / maxf(dist, .01); var want := Vector3.ZERO; var face := Vector3.ZERO; var ground := is_on_floor()
 	match state:
 		G.IDLE:
 			if not p.dead and dist < SEE and absf(up) < 9: camp.alert()
@@ -91,7 +99,7 @@ func _physics_process(dt):
 				want = dir * RUN * .8 if dist > 14 else (-dir * RUN * .75 if dist < 7 else dir.cross(Vector3.UP) * 2.2 * (1 if _slot > PI else -1))
 				if _cool <= 0 and dist < 22 and camp.take(self): _token = true; _go(G.WINDUP, .75); world.sfx.at("growl", centre(), .6, 1.4)
 			else:
-				var ring := p.global_position + Vector3(cos(_slot), 0, sin(_slot)) * (2.8 if _cool > 0 else 1.5) - global_position; ring.y = 0; want = ring.normalized() * RUN * clampf(ring.length() * .9, 0, 1)
+				var ring: Vector3 = p.global_position + Vector3(cos(_slot), 0, sin(_slot)) * (2.8 if _cool > 0 else 1.5) - global_position; ring.y = 0; want = ring.normalized() * RUN * clampf(ring.length() * .9, 0, 1)
 				if _cool <= 0 and ground and absf(up) < 2.0 and (dist < 2.1 or (dist > 3.6 and dist < 6.8 and randf() < dt * 1.6)) and camp.take(self): _token = true; _pounce = dist > 3.0; _go(G.WINDUP, .62 if _pounce else .50); world.sfx.at("growl", centre(), .7)
 		G.WINDUP:
 			face = dir if _t < _dur * .75 else Vector3.ZERO
@@ -126,19 +134,28 @@ func _physics_process(dt):
 	if face.length() > .1: _yaw = lerp_angle(_yaw, atan2(-face.x, -face.z), 1 - exp(-10 * dt))
 	_animate(dt)
 
-func _throw(p: Player):
+func _throw(p):
 	var r := ThrownRock.new(); r.world = world; r.owner_goblin = self; world.add_child(r); r.global_position = global_position + Vector3.UP * 1.3 * size
-	var tgt := p.global_position + Vector3.UP * .9 + Vector3(p.velocity.x, 0, p.velocity.z) * .45; var d := tgt - r.global_position; var T := clampf(Vector2(d.x, d.z).length() / 15.0, .45, 1.4); r.vel = Vector3(d.x / T, d.y / T + .5 * ThrownRock.GRAV * T, d.z / T); world.sfx.at("throw", centre(), .8)
+	var tgt: Vector3 = p.global_position + Vector3.UP * .9 + Vector3(p.velocity.x, 0, p.velocity.z) * .45; var d := tgt - r.global_position; var T := clampf(Vector2(d.x, d.z).length() / 15.0, .45, 1.4); r.vel = Vector3(d.x / T, d.y / T + .5 * ThrownRock.GRAV * T, d.z / T); world.sfx.at("throw", centre(), .8); world.net.tell_rock(r)
 
-## Turns a bone by R, written in the goblin's own space: X right, Y up, -Z forward.
-func _turn(b: String, R: Basis): _skel.set_bone_pose_rotation(_bone[b], (_loc[b] * _rest[b].inverse() * R * _rest[b]).get_rotation_quaternion())
-func _rx(a: float) -> Basis: return Basis(Vector3.RIGHT, a)
-const REST := {"y": 0.0, "lean": -.14, "twist": 0.0, "head": .10, "nod": 0.0, "ls": .20, "lo": .62, "le": .55, "rs": .30, "ro": .62, "re": .80, "tl": .28, "tr": .28, "kl": .50, "kr": .50, "club": 62.0, "ear": 0.0, "sq": 1.0}
+## What the server says this goblin is doing.
+func show_state(pos: Vector3, vel: Vector3, yaw: float, s: int, t: float, dur: float, pounce: bool):
+	if dead: return
+	global_position = pos; velocity = vel; _yaw = yaw; _pounce = pounce; _dur = dur
+	if s == state: return
+	state = s as G; _t = t
+	if s != G.IDLE: camp.awake = true
+	match s:
+		G.NOTICE: world.sfx.at("yelp", centre(), .5, 1.25)
+		G.WINDUP: world.sfx.at("growl", centre(), .7, 1.4 if thrower else 1.0)
+		G.STRIKE: world.sfx.at("yelp" if pounce else "swing", centre(), .6, 1.3 if pounce else 1.0)
+		G.STAGGER: world.sfx.at("yelp", centre(), .6)
+
 func _animate(dt):
 	_mesh.set_instance_shader_parameter("flash", _flash)
 	var sp := Vector2(velocity.x, velocity.z).length(); var wb := _walk; _walk += sp * dt * 2.7
-	if floorf(wb / PI) != floorf(_walk / PI) and sp > 3 and is_on_floor() and state != G.DEAD: world.sfx.at("step", global_position, .28)
-	var run := clampf(sp / 5.0, 0, 1) if state in [G.IDLE, G.CHASE] else 0.0; var s := sin(_walk) * run; var k := 1 - exp(-16 * dt); var hot := 0.0; var w := REST.duplicate()
+	if floorf(wb / PI) != floorf(_walk / PI) and sp > 3 and (remote or is_on_floor()) and state != G.DEAD: world.sfx.at("step", global_position, .28)
+	var run := clampf(sp / 5.0, 0, 1) if state in [G.IDLE, G.CHASE] else 0.0; var s := sin(_walk) * run; var k := 1 - exp(-16 * dt); var hot := 0.0; var w := Bones.REST.duplicate()
 	# idle breathing and the run
 	w.lean -= .26 * run - sin(_clock * 2.4 + _slot) * .02; w.head += .20 * run + sin(_clock * 1.1 + _slot) * .05; w.twist = s * .30; w.y = absf(cos(_walk)) * .055 * run + sin(_clock * 2.4 + _slot) * .005
 	w.tl = lerpf(w.tl, .30 + s * .95, run); w.tr = lerpf(w.tr, .30 - s * .95, run); w.kl = lerpf(w.kl, .35 + maxf(0, cos(_walk)) * 1.35, run); w.kr = lerpf(w.kr, .35 + maxf(0, -cos(_walk)) * 1.35, run)
@@ -156,13 +173,7 @@ func _animate(dt):
 		G.NOTICE: w.merge({"lean": .10, "head": .15, "rs": 2.3, "ls": 2.3, "re": .5, "le": .6, "club": 80.0, "ear": .45, "tl": .5, "tr": .2, "kl": .8, "kr": .5}, true)
 		G.STAGGER: k = 1 - exp(-26 * dt); w.merge({"lean": .50, "head": .55, "twist": .35, "rs": -.7, "ls": -.9, "re": .7, "le": .7, "club": 120.0, "ear": .6, "tl": .7, "tr": -.2, "kl": .6, "kr": .5}, true)
 		G.DEAD: w.merge({"lean": .3, "head": .7, "rs": 2.6, "ls": 2.4, "re": .3, "le": .3, "tl": .8, "tr": -.6, "kl": .9, "kr": 1.1, "ear": .7, "club": 100.0}, true)
-	for q in w: _p[q] = lerpf(_p.get(q, w[q]), w[q], k)
-	var P := _p; _mesh.set_instance_shader_parameter("rage", hot); _skel.position.y = P.y
-	_turn("hips", _rx(P.lean * .35) * Basis(Vector3.UP, P.twist * .3)); _turn("chest", _rx(P.lean * .65) * Basis(Vector3.UP, P.twist * .7)); _turn("head", Basis(Vector3.UP, -P.twist * .8) * _rx(P.head - P.lean * .45))
-	for e in [["L", 1.0], ["R", -1.0]]: _turn("ear." + e[0], Basis(Vector3.BACK, -e[1] * P.ear * .7) * Basis(Vector3.UP, e[1] * minf(P.ear, 0) * .9))
-	for e in [["L", 1.0, P.ls, P.lo, P.le], ["R", -1.0, P.rs, P.ro, P.re]]: var out := Basis(Vector3.BACK, e[1] * e[3]); _turn("uarm." + e[0], _rx(e[2]) * out); _turn("farm." + e[0], out.inverse() * _rx(e[4]) * out)
-	for e in [["L", P.tl, P.kl], ["R", P.tr, P.kr]]: _turn("thigh." + e[0], _rx(e[1] - P.lean * .35)); _turn("shin." + e[0], _rx(-e[2])); _turn("foot." + e[0], _rx(e[2] - e[1]))
+	_b.ease_to(w, k); _b.apply(); var P := _b.p; _mesh.set_instance_shader_parameter("rage", hot)
 	# the club follows the hand but points where the move needs it
-	var at := _skel.get_bone_global_pose(_bone["grip.R"]).origin; var a := deg_to_rad(P.club); var y := Vector3(.12, sin(a), -cos(a)).normalized(); var x := y.cross(Vector3(0, -cos(a), -sin(a))).normalized()
-	_held.transform = Transform3D(Basis(x, y, x.cross(y)), at) if not thrower else Transform3D(Basis().scaled(Vector3.ONE * .17), at); if thrower: _held.visible = state != G.RECOVER
+	_held.transform = _b.hold(P.club) if not thrower else Transform3D(Basis().scaled(Vector3.ONE * .17), _b.grip()); if thrower: _held.visible = state != G.RECOVER
 	if state != G.DEAD: _rig.rotation.y = _yaw; _rig.scale = Vector3(size / sqrt(P.sq), size * P.sq, size / sqrt(P.sq))

@@ -37,6 +37,7 @@ func _ray(r := RANGE) -> Dictionary:
 	return h
 func kind() -> String: return SLOTS[slot]
 func set_on(v: bool):
+	if v and world.net.mode != Net.OFF: world.hud.toast("No building online"); return
 	on = v; start = null; _clear(); world.sfx.play("magout" if v else "cloth", .35)
 func pick(i: int): slot = posmod(i, SLOTS.size()); start = null; _clear(); world.sfx.play("hit", .12, .6)
 func _clear():

@@ -51,6 +51,8 @@ jobs:
           cp /opt/godot/version.txt /opt/godot/linux_release.x86_64 $HOME/.local/share/godot/export_templates/$TEMPLATES/
           /opt/godot/godot --headless --import --path .
           timeout 300 /opt/godot/godot --headless --fixed-fps 120 --path . -- test
+          timeout 400 ./tests_net.sh /opt/godot/godot
+          timeout 400 ./tests_net.sh /opt/godot/godot 0.12,0.04,0.05
           /opt/godot/godot --headless --path . --export-release Linux "$PWD/build/binding-of-mist.x86_64"
           test -s build/binding-of-mist.x86_64
 

@@ -51,15 +51,27 @@ func _menu():
 func _fill_menu():
 	for c in menu.get_children(): c.free()
 	var v := VBoxContainer.new(); v.custom_minimum_size.x = 460; v.add_theme_constant_override("separation", 12); menu.add_child(v)
-	var h := Label.new(); h.text = "Settings"; h.add_theme_font_size_override("font_size", 30); v.add_child(h)
+	var title := func(s: String): var h := Label.new(); h.text = s; h.add_theme_font_size_override("font_size", 30); v.add_child(h)
+	title.call("Play online"); var N: Net = world.net; var row := func() -> HBoxContainer: var q := HBoxContainer.new(); q.add_theme_constant_override("separation", 10); v.add_child(q); return q
+	if N.mode == Net.OFF:
+		var r1: HBoxContainer = row.call(); var edits := []
+		for s in [["name", "Your name", "Player", 1.0], ["address", "Friend's address", "", 1.6]]: var e := LineEdit.new(); e.placeholder_text = s[1]; e.text = opt(s[0], "") as String; e.max_length = 16 if s[0] == "name" else 60; e.size_flags_horizontal = Control.SIZE_EXPAND_FILL; e.size_flags_stretch_ratio = s[3]; e.custom_minimum_size.y = 40; r1.add_child(e); edits.append(e); e.text_changed.connect(func(x): cfg.set_value("opt", s[0], x))
+		var r2: HBoxContainer = row.call(); var go := func(f: Callable): N.me = Net.clean(edits[0].text); pause(false); f.call()
+		for s in [["Host a game", func(): go.call(func(): N.host())], ["Join", func(): go.call(func(): N.join(edits[1].text))]]: var b := Button.new(); b.text = s[0]; b.custom_minimum_size.y = 40; b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.pressed.connect(s[1]); r2.add_child(b)
+	else:
+		var l := Label.new(); l.text = "Playing: " + ", ".join([N.me] + N.avatars.values().map(func(a): return a.title)); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(l)
+		if N.mode == Net.SERVER: var a := Label.new(); a.text = "Friends on your wifi can join: " + addresses(); a.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(a)
+		var b := Button.new(); b.text = "Stop hosting" if N.mode == Net.SERVER else "Leave"; b.custom_minimum_size.y = 40; b.pressed.connect(func(): pause(false); N.leave("Back in your own world")); v.add_child(b)
+	title.call("Settings")
 	for s in [["Volume", "volume", 0.0, 1.0, .8], ["Mouse speed", "sens", .4, 4.0, 1.0], ["Field of view", "fov", 70, 115, 90], ["Grass", "grass", 0.0, 1.0, 1.0], ["Render scale", "scale", .5, 1.0, 1.0]]:
 		var r := HBoxContainer.new(); v.add_child(r); var l := Label.new(); l.text = s[0]; l.custom_minimum_size.x = 170; r.add_child(l)
 		var sl := HSlider.new(); sl.min_value = s[2]; sl.max_value = s[3]; sl.step = 1.0 if s[3] > 10 else .05; sl.value = opt(s[1], s[4]); sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; sl.custom_minimum_size.y = 28; r.add_child(sl)
 		var n := Label.new(); n.text = str(sl.value); n.custom_minimum_size.x = 48; r.add_child(n); sl.value_changed.connect(func(x): n.text = str(x); cfg.set_value("opt", s[1], x); _apply())
 	for s in [["Camera tilt, bob and speed effects", "fx", true], ["Thick mist and sun rays", "mist", true], ["Contact shadows (slow)", "ao", false], ["Bounce light (slow)", "ssil", false], ["Shadows", "shadow", true], ["Vsync", "vsync", true]]:
 		var c := CheckButton.new(); c.text = s[0]; c.button_pressed = opt(s[1], s[2]); v.add_child(c); c.toggled.connect(func(x): cfg.set_value("opt", s[1], x); _apply())
+	var last_row: HBoxContainer = row.call()
 	for s in [["Play", func(): pause(false)], ["Reset best time", func(): best = INF; cfg.set_value("run", "best", INF); cfg.save(CFG)], ["Quit", _quit]]:
-		var b := Button.new(); b.text = s[0]; b.custom_minimum_size.y = 44; b.pressed.connect(s[1]); v.add_child(b)
+		var b := Button.new(); b.text = s[0]; b.custom_minimum_size.y = 46; b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.pressed.connect(s[1]); last_row.add_child(b)
 
 func _apply():
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(.0001, opt("volume", .8))))
@@ -68,8 +80,10 @@ func _apply():
 	for g in world.grass: g.multimesh.visible_instance_count = int(g.multimesh.instance_count * opt("grass", 1.0)); g.visible = opt("grass", 1.0) > .01
 	if DisplayServer.get_name() != "headless": DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if opt("vsync", true) else DisplayServer.VSYNC_DISABLED)
 
+## This computer's addresses on the local network.
+func addresses() -> String: return " or ".join(Array(IP.get_local_addresses()).filter(func(a): return a.count(".") == 3 and not a.begins_with("127.") and not a.begins_with("169.254")).slice(0, 2))
 func pause(on: bool):
-	get_tree().paused = on; menu.visible = on; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED
+	var online: bool = world.net and world.net.mode != Net.OFF; Inp.on = not on; get_tree().paused = on and not online; menu.visible = on; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED
 	if on: _fill_menu()
 	else: cfg.save(CFG)
 
@@ -97,16 +111,18 @@ func _physics_process(dt):
 		_place()
 
 func _process(dt):
-	if Input.is_action_just_pressed("pause"): pause(not get_tree().paused)
-	if Input.is_action_just_pressed("help"): help.visible = not help.visible
-	if Input.is_action_just_pressed("restart") and not get_tree().paused: world.respawn(); reset_run(); world._make_camps()
+	if Input.is_action_just_pressed("pause"): pause(not menu.visible)
+	if not menu.visible and Input.is_action_just_pressed("help"): help.visible = not help.visible
+	if Input.is_action_just_pressed("restart") and not menu.visible:
+		world.respawn(); reset_run(); if world.net.mode == Net.OFF: world._make_camps()
 	toast_l.modulate.a = maxf(0, toast_l.modulate.a - dt); _mark = maxf(0, _mark - dt * 5); _red = maxf(0, _red - dt * 1.6)
 	for x in _hits: x[1] -= dt
 	_hits = _hits.filter(func(x): return x[1] > 0)
 	for x in _feed: x[1] -= dt
 	_feed = _feed.filter(func(x): return x[1] > 0)
 	move_l.modulate.a = maxf(0, move_l.modulate.a - dt * 1.4)
-	info.text = "%d FPS" % Engine.get_frames_per_second()
+	info.text = "%d FPS" % Engine.get_frames_per_second(); var N: Net = world.net
+	if N.mode != Net.OFF: info.text += "     %d playing" % N.count() + ("     %d ms" % N.ping if N.mode == Net.CLIENT else "     Hosting")
 	var b := "Best %.2f" % best if best < INF else ""
 	time_l.text = ("Ring %d of %d    %.2f\n%s" % [ring, world.course.size(), t, b]) if ring > 0 else ("Finished in %.2f\n%s" % [last, b] if last > 0 and world.player.global_position.distance_to(world.course[-1]) < 40 else ("Go through the glowing ring to start the course" if world.player.global_position.distance_to(world.course[0]) < 26 else ""))
 	tip.text = ""
@@ -137,6 +153,9 @@ func _draw_hud():
 		if g.dead or g._clock - g.hurt_at > 4: continue
 		var hp3: Vector3 = g.global_position + Vector3.UP * 1.62 * g.size; if p.cam.is_position_behind(hp3): continue
 		var u: Vector2 = p.cam.unproject_position(hp3) - Vector2(32, 0); _pill(Rect2(u - Vector2(3, 3), Vector2(70, 15)), Color(.96, .90, .80)); _pill(Rect2(u, Vector2(64, 9)), Color(.24, .27, .44)); _pill(Rect2(u, Vector2(maxf(9, 64 * g.hp / Goblin.HP), 9)), Color(.95, .28, .38))
+	for a in world.net.avatars.values(): # and above hurt players
+		var hp3: Vector3 = a.global_position + Vector3.UP * 2.1; if a.dead or a.hp > 99 or p.global_position.distance_to(hp3) > 45 or p.cam.is_position_behind(hp3): continue
+		var u: Vector2 = p.cam.unproject_position(hp3) - Vector2(32, 0); _pill(Rect2(u - Vector2(3, 3), Vector2(70, 15)), Color(.96, .90, .80)); _pill(Rect2(u, Vector2(64, 9)), Color(.24, .27, .44)); _pill(Rect2(u, Vector2(maxf(9, 64 * a.hp / Player.HP_MAX), 9)), Color(.30, .86, .52))
 	if W.current == 0 and W._wait: draw_c.draw_arc(c, 24, -PI / 2, -PI / 2 + TAU * clampf(W._hold / W.charge(), 0, 1), 32, Color(1, .82, .35) if W._hold >= W.charge() else Color(1, 1, 1, .8), 5, true)
 	draw_c.draw_arc(c, 11, 0, TAU, 32, Color(.12, .14, .30, .45), 6, true); draw_c.draw_arc(c, 11, 0, TAU, 32, Color(1, .42, .40) if W.on_target else Color(.98, .94, .86, .95), 3, true)
 	var cream := Color(.96, .90, .80); var navy := Color(.24, .27, .44); var font: Font = move_l.get_theme_font("font")
@@ -173,14 +192,15 @@ func _quit():
 	get_tree().quit()
 
 func _draw_factory(s: Vector2, cream: Color, navy: Color):
-	var font: Font = move_l.get_theme_font("font")
+	var online: bool = world.net.mode != Net.OFF; var font: Font = move_l.get_theme_font("font")
 	var F: Factory = world.factory; var B: Builder = world.builder; var y := 24.0
 	# what you are carrying, top right
 	for k in Factory.ITEMS:
-		var n: int = F.bag.get(k, 0); if n <= 0: continue
+		var n: int = F.bag.get(k, 0); if n <= 0 or online: continue
 		var a := str(n); var nm: String = Factory.ITEMS[k]; var w := font.get_string_size(nm, 0, -1, 22).x + font.get_string_size(a, 0, -1, 24).x + 62; var r := Rect2(s.x - w - 24, y, w, 38); _pill(r, cream); draw_c.draw_circle(r.position + Vector2(20, 19), 11, navy); draw_c.draw_circle(r.position + Vector2(20, 19), 8.5, Factory.TINT[k]); draw_c.draw_string(font, r.position + Vector2(36, 27), nm, 0, -1, 22, Color(.45, .42, .50)); draw_c.draw_string(font, r.position + Vector2(w - 14 - font.get_string_size(a, 0, -1, 24).x, 28), a, 0, -1, 24, navy); y += 44
 	var fy := s.y * .5 + 60
 	for q in _feed: draw_c.draw_string_outline(font, Vector2(s.x * .5 + 60, fy), q[0], 0, -1, 24, 8, Color(.06, .03, .07, .8 * minf(1, q[1]))); draw_c.draw_string(font, Vector2(s.x * .5 + 60, fy), q[0], 0, -1, 24, Color(1, .97, .90, minf(1, q[1]))); fy += 30
+	if online: return
 	# card for the machine you are looking at
 	if B.looking and F.machines.has(B.looking) and (not B.on or not B.start):
 		var t: Array = F.about(B.looking); var W := font.get_string_size(t[0], 0, -1, 30).x

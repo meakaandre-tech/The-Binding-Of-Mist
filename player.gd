@@ -132,20 +132,20 @@ func _physics_process(dt):
 	if _clock - _hurt_at > HEAL_WAIT: hp = minf(HP_MAX, hp + HEAL * dt)
 	_jump_buf -= dt; _dash_buf -= dt; _coyote -= dt
 	if state != S.DASH: stamina = minf(STAMINA_MAX, stamina + STAMINA_REGEN * dt)
-	var iv := Input.get_vector("left", "right", "fwd", "back")
+	var iv := Inp.vec()
 	var wish := (global_basis * Vector3(iv.x, 0, iv.y)); wish.y = 0; wish = wish.normalized() * minf(1.0, iv.length())
 	# double-tap forward, then keep holding: slides, jumps and tricks never cancel it
-	if Input.is_action_just_pressed("fwd"):
+	if Inp.tap("fwd"):
 		if _clock - _last_fwd < DOUBLE_TAP and not sprinting: sprinting = true; say("Sprint")
 		_last_fwd = _clock
-	if not Input.is_action_pressed("fwd"): sprinting = false
-	if Input.is_action_just_pressed("jump"): _jump_buf = BUFFER
-	if Input.is_action_just_pressed("dash"): _dash_buf = BUFFER
-	if Input.is_action_just_pressed("crouch"):
+	if not Inp.held("fwd"): sprinting = false
+	if Inp.tap("jump"): _jump_buf = BUFFER
+	if Inp.tap("dash"): _dash_buf = BUFFER
+	if Inp.tap("crouch"):
 		if state == S.NORMAL and not is_on_floor() and _clock - _last_crouch < DOUBLE_TAP and spend(.5):
 			velocity = Vector3(velocity.x * .6, -DOWN_DASH, velocity.z * .6); say("Down dash", "dash", .7)
 		_last_crouch = _clock
-	if Input.is_action_just_pressed("grab"):
+	if Inp.tap("grab"):
 		if state in [S.RIDE, S.CLIMB]: _let_go(Vector3.ZERO)
 		else: _try_grab()
 	match state:
@@ -162,7 +162,7 @@ func _refresh_air():
 
 func _normal(dt, wish: Vector3):
 	var floor_now := is_on_floor()
-	var crouch := Input.is_action_pressed("crouch")
+	var crouch := Inp.held("crouch")
 	if floor_now:
 		_coyote = COYOTE; _refresh_air()
 	var hv := Vector3(velocity.x, 0, velocity.z)
@@ -184,7 +184,7 @@ func _normal(dt, wish: Vector3):
 	var wall := Vector3.ZERO if floor_now else _wall()
 	if wall != Vector3.ZERO and velocity.y < -WALL_SLIDE and velocity.y > -DOWN_DASH * .8 and wish.dot(-wall) > .2:
 		velocity.y = -WALL_SLIDE; moved.emit("Wall slide")
-	if not floor_now and Input.is_action_pressed("fwd") and velocity.y < 5.5 and _try_mantle(): return
+	if not floor_now and Inp.held("fwd") and velocity.y < 5.5 and _try_mantle(): return
 	if _jump_buf > 0: _jump(wall, wish, hv)
 	if _dash_buf > 0: _start_dash(wish, floor_now)
 	if state == S.NORMAL: move_and_slide()
@@ -222,12 +222,12 @@ func _dash(dt):
 		_jump_buf = 0
 		if spend(1):
 			velocity = _dash_dir * DASH_JUMP.x; velocity.y = DASH_JUMP.y; _coyote = 0; state = S.NORMAL; say("Dash jump", "jump", .8); move_and_slide(); return
-	if Input.is_action_pressed("crouch") and is_on_floor() and _dash_t > .06:
+	if Inp.held("crouch") and is_on_floor() and _dash_t > .06:
 		_start_slide(_dash_dir * 14.5); moved.emit("Dash slide"); return
 	move_and_slide()
 	if _dash_t >= DASH_TIME:
 		var out := _dash_dir * (13.0 if _dash_air else 10.5); velocity = Vector3(out.x, minf(velocity.y, 0), out.z); state = S.NORMAL
-	elif _dash_air and Input.is_action_pressed("fwd"): _try_mantle()
+	elif _dash_air and Inp.held("fwd"): _try_mantle()
 
 func _start_slide(hv: Vector3):
 	state = S.SLIDE; _set_h(1.0)
@@ -251,7 +251,7 @@ func _slide(dt, wish: Vector3):
 		_jump_buf = 0; _coyote = 0; velocity.y = JUMP; state = S.NORMAL; say("Slide hop", "jump", .9); move_and_slide(); return
 	if _dash_buf > 0 and not _blocked_above(): _start_dash(wish, true); if state == S.DASH: return
 	move_and_slide()
-	if hv.length() < 3.6 or (not Input.is_action_pressed("crouch") and not _blocked_above()): state = S.NORMAL
+	if hv.length() < 3.6 or (not Inp.held("crouch") and not _blocked_above()): state = S.NORMAL
 
 func _try_mantle() -> bool:
 	var f := -global_basis.z; f.y = 0; f = f.normalized()
@@ -274,7 +274,7 @@ func _mantle(dt):
 	global_position = Vector3(lerpf(_m_from.x, _m_to.x, b), lerpf(_m_from.y, _m_to.y, 1 - (1 - a) * (1 - a)), lerpf(_m_from.z, _m_to.z, b))
 	if _m_t >= 1.0:
 		var f := _m_to - _m_from; f.y = 0; f = f.normalized(); state = S.NORMAL; velocity = f * minf(_m_speed, SPRINT) + Vector3.DOWN
-		if Input.is_action_pressed("crouch"):
+		if Inp.held("crouch"):
 			velocity = f * MANTLE_GLIDE + Vector3.DOWN; _slide_boost_at = _clock; state = S.SLIDE; _set_h(1.0); say("Mantle glide", "dash", .8)
 		move_and_slide()
 
@@ -312,7 +312,7 @@ func _ride(dt):
 	elif _dash_buf > 0: _let_go(Vector3.UP * 2); _start_dash(Vector3.ZERO, false)
 
 func _climb(dt):
-	var up := Input.get_axis("back", "fwd")
+	var up := Inp.axis("back", "fwd")
 	velocity = Vector3.ZERO; _s = clampf(_s + up * CLIMB * dt, 0, _line.len)
 	var p: Vector3 = _line.curve.sample_baked(_s) - Vector3.UP * .9 + global_basis.z * .4
 	global_position = global_position.lerp(p, 1 - exp(-18 * dt))

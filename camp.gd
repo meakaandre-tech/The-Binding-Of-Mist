@@ -1,6 +1,7 @@
 class_name Camp extends Node3D
 ## A goblin camp on normal land. Clear it once and it stays clear.
 var world
+var ci := -1                    # its place in the world's list
 var title := "Goblin camp"
 var members: Array = []
 var tokens := 2                 # how many may attack at the same moment
@@ -47,7 +48,7 @@ func build(at: Vector2, clubs: int, throwers: int, seed_: int):
 		place.call(world.shared("stake", func(): return Kit.lathe([[.13, -.5], [.12, 1.35], [.0, 1.75]], 9)), M.wood, cos(a) * 8.4 + r.randfn() * .2, sin(a) * 8.4 + r.randfn() * .2, 0, r.randf() * 6); get_child(-1).rotation.z = r.randf_range(-.18, .18); var ss := CylinderShape3D.new(); ss.radius = .16; ss.height = 1.9; _solid(ss, get_child(-1).global_position + Vector3.UP * .7)
 	for i in total: var a := TAU * i / total + .5; _spawn(Vector2(at.x + cos(a) * 2.9, at.y + sin(a) * 2.9), i >= clubs, r)
 func _spawn(p: Vector2, thrower: bool, r: RandomNumberGenerator):
-	var g := Goblin.new(); g.world = world; g.camp = self; g.thrower = thrower; g.size = r.randf_range(.98, 1.18); g.position = Vector3(p.x, world.hgt(p.x, p.y) + .15, p.y) - global_position; members.append(g); add_child(g)
+	var g := Goblin.new(); g.world = world; g.camp = self; g.thrower = thrower; g.size = r.randf_range(.98, 1.18); g.position = Vector3(p.x, world.hgt(p.x, p.y) + .15, p.y) - global_position; g.gid = ci * 16 + members.size(); g.remote = world.net.mode == Net.CLIENT; members.append(g); add_child(g)
 func take(_g) -> bool:
 	if tokens <= 0: return false
 	tokens -= 1; return true
@@ -58,8 +59,15 @@ func left() -> int:
 	var n := 0; for g in members: if is_instance_valid(g) and not g.dead: n += 1
 	return n
 func lost(_g):
-	world.factory.give("plate", 2, false); world.factory.give("rod", 1, false); world.hud.feed("+2 iron plates, +1 iron rod")
-	if left() == 0 and not cleared: cleared = true; world.hud.toast("Camp cleared! This land is safe now."); world.sfx.play("clear", .5)
+	var online: bool = world.net.mode != Net.OFF
+	if not online: world.factory.give("plate", 2, false); world.factory.give("rod", 1, false); world.hud.feed("+2 iron plates, +1 iron rod")
+	if left() == 0 and not cleared:
+		cleared = true; if online and world.player.global_position.distance_to(global_position) > 60: return
+		world.hud.toast("Camp cleared!" if online else "Camp cleared! This land is safe now."); world.sfx.play("clear", .5)
+## Someone joined late: take away the goblins that are already gone.
+func catch_up(gone: Array):
+	for i in gone: if i is int and i >= 0 and i < members.size() and is_instance_valid(members[i]): members[i].dead = true; members[i].queue_free()
+	if left() == 0: cleared = true; _heat = .02
 func _process(dt):
 	if cleared and _heat <= 0: return
 	if cleared: _heat = maxf(0, _heat - dt * .35); _fire.visible = _heat > .05; _fire.scale = Vector3.ONE * maxf(.05, _heat); _sm.set_shader_parameter("amount", _heat); _snd.volume_db = linear_to_db(maxf(.001, .6 * _heat)); _smoke.visible = _heat > 0; if _heat <= 0: _snd.stop()

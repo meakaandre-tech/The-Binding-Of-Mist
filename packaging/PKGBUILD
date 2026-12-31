@@ -2,7 +2,7 @@
 pkgname=binding-of-mist
 pkgver=${PKGVER:-0.1.0}
 pkgrel=1
-pkgdesc="First-person open-world action RPG with factory building"
+pkgdesc="First-person online action RPG"
 arch=('x86_64')
 url="https://github.com/meakaandre-tech/The-Binding-Of-Mist"
 license=('custom')

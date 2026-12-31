@@ -133,17 +133,17 @@ func _physics_process(dt):
 	_clock += dt; _shot_t -= dt; _queued -= dt
 	if player.dead or world.builder.on: _held = false; _hold = 0; _queued = 0; if _wait: _wait = false; _swing = {}
 	if player.dead or world.builder.on: return
-	if Input.is_action_just_pressed("weapon1"): select(0)
-	if Input.is_action_just_pressed("weapon2"): select(1)
-	if Input.is_action_just_pressed("swap"): select(1 - current)
+	if Inp.tap("weapon1"): select(0)
+	if Inp.tap("weapon2"): select(1)
+	if Inp.tap("swap"): select(1 - current)
 	if current == 0: _melee(dt)
 	else: _gun(dt)
 
 func _melee(dt):
 	aim = 0
-	if Input.is_action_just_pressed("attack"): _held = true; _hold = 0; _queued = .30
+	if Inp.tap("attack"): _held = true; _hold = 0; _queued = .30
 	if _held:
-		if Input.is_action_pressed("attack"): _hold += dt
+		if Inp.held("attack"): _hold += dt
 		else: _held = false
 	if _queued > 0 and not busy(): # the wind-up starts as soon as the button goes down
 		_queued = 0
@@ -185,7 +185,7 @@ func _row(q: Array) -> Transform3D:
 	var x := y.cross(-m).normalized(); return Transform3D(Basis(x, y, x.cross(y)), p)
 
 func _begin(n: String):
-	_from = Transform3D(_sword.basis.orthonormalized(), _sword.position); _swing = SWINGS[n].duplicate(); _swing.name = n; _st = 0; _tl = 0; _burst_done = false; _wait = false
+	_from = Transform3D(_sword.basis.orthonormalized(), _sword.position); _swing = SWINGS[n].duplicate(); _swing.name = n; _st = 0; _tl = 0; _burst_done = false; _wait = false; world.net.act(Net.SWING, Vector3(1 if n == "heavy" else 0, 0, 0))
 	var f := -player.global_basis.z
 	if n == "heavy" and _clock - _lunge_at > .8: # the lunge also works as a movement trick, in the air too
 		_lunge_at = _clock; var v := maxf(LUNGE, Vector3(player.velocity.x, 0, player.velocity.z).dot(f)); player.velocity = Vector3(f.x * v, maxf(player.velocity.y, 2.5), f.z * v); player.lunge_t = .20
@@ -243,14 +243,14 @@ func _ray(a: Vector3, b: Vector3) -> Dictionary: return get_world_3d().direct_sp
 func _see(a: Vector3, b: Vector3) -> bool: return _ray(a, b).is_empty()
 
 func _gun(dt):
-	aim = move_toward(aim, 1.0 if Input.is_action_pressed("aim") and reload_t <= 0 else 0.0, dt * 7)
+	aim = move_toward(aim, 1.0 if Inp.held("aim") and reload_t <= 0 else 0.0, dt * 7)
 	if reload_t > 0:
 		var was := 1 - reload_t / RELOAD; reload_t -= dt; var now := 1 - reload_t / RELOAD
 		for e in [[.02, "cloth", .35], [.20, "magout", .6], [.665, "magin", .8], [.70, "charge", .4], [.79, "rack", .55], [.885, "magin", .5]]: if was < e[0] and now >= e[0]: world.sfx.play(e[1], e[2])
 		if reload_t <= 0: ammo = MAG
 		return
-	if (Input.is_action_just_pressed("reload") and ammo < MAG) or (ammo <= 0 and Input.is_action_just_pressed("attack")): reload_t = RELOAD; return
-	if Input.is_action_pressed("attack") and _shot_t <= 0 and ammo > 0 and _swap < .3: _fire()
+	if (Inp.tap("reload") and ammo < MAG) or (ammo <= 0 and Inp.tap("attack")): reload_t = RELOAD; return
+	if Inp.held("attack") and _shot_t <= 0 and ammo > 0 and _swap < .3: _fire()
 
 func _fire():
 	_shot_t = 1.0 / RATE; ammo -= 1
@@ -260,7 +260,7 @@ func _fire():
 		if g.dead: continue
 		for part in [[g.global_position + Vector3.UP * 1.0 * g.size, .34 * g.size, true], [g.global_position + Vector3.UP * .48 * g.size, .36 * g.size, false]]:
 			var t := (part[0] - o as Vector3).dot(f); if t > 0 and t < L and (o + f * t).distance_to(part[0]) < part[1]: L = t; tg = g; head = part[2]
-	var e := o + f * L; world.fx.tracer(_rifle.global_transform * Vector3(0, .062, -.38), e, true); world.sfx.play("shot", .42)
+	var e := o + f * L; world.fx.tracer(_rifle.global_transform * Vector3(0, .062, -.38), e, true); world.sfx.play("shot", .42); world.net.act(Net.SHOT, e)
 	if tg: tg.hit(SHOT * (HEAD if head else 1.0), f * 4 + Vector3.UP, false); world.fx.chips(e, -f, world.mats.goblin, 5, 4); world.hud.mark(head)
 	elif not h.is_empty(): world.impact(h, 3, 3.0)
 	_muzzle.visible = true; _muzzle.rotation.z = randf() * TAU; _muzzle.scale = Vector3.ONE * randf_range(.45, .75); _kick = 1.0; _flash.light_color = Color(1, .72, .36); _flash.light_energy = 3.0; player.look(randf_range(-.002, .002), .006 * (1 - .4 * aim))

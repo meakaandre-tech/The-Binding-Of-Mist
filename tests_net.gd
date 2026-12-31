@@ -1,0 +1,77 @@
+extends Node
+## Online checks. Run by tests_net.sh, which starts a server and three copies of the game that play together.
+static var ran := false
+var world
+var mode := ""
+var p: Player
+var n: Net
+var who := ""
+func ok(nm: String, c: bool, d: Variant = ""): print("%s  [%s] %s   %s" % ["PASS" if c else "FAIL", who, nm, str(d)])
+func sec(s: float): await get_tree().create_timer(s, true, false, true).timeout
+func until(f: Callable, s: float) -> bool:
+	var e := Net.now() + s
+	while Net.now() < e:
+		if f.call(): return true
+		await get_tree().process_frame
+	return f.call()
+func spot(x: float, z: float): p.teleport(Vector3(x, world.hgt(x, z) + .2, z))
+func _ready():
+	who = mode.trim_prefix("testnet-").to_upper(); p = world.player; n = world.net
+	if ran: await sec(1); ok("Back in your own world after the server closes", n.mode == Net.OFF and world.camps[0].left() == 4 and not p.dead); get_tree().quit(); return
+	ran = true; call(mode.trim_prefix("testnet-"))
+func other(nm: String) -> Avatar:
+	for a in n.avatars.values(): if a.title == nm: return a
+	return null
+func a():
+	ok("Joins the server", await until(func(): return other("Bea") != null, 90)); var b := other("Bea"); if b == null: get_tree().quit(); return
+	await until(func(): return b.visible, 5); await sec(1.5)
+	# Bea is walking in a circle: she has to move smoothly on this screen
+	var last := b.global_position; var path := 0.0; var worst := 0.0; var e := Net.now() + 4; var lt := Net.now()
+	while Net.now() < e: await get_tree().process_frame; var t := Net.now(); var d := b.global_position.distance_to(last); path += d; worst = maxf(worst, d - 6.5 * (t - lt)); last = b.global_position; lt = t
+	ok("Sees someone else walk", path > 18 and path < 30, "%.1f m in 4 s" % path); ok("Without jumping about", worst < .45, "worst jump %.2f m" % worst)
+	world.weapons.current = 1; for i in 10: world.weapons._fire(); await sec(.13)
+	# camp 0: both see the same goblins die
+	var c: Camp = world.camps[0]; var o := c.global_position; spot(o.x + 9, o.z); await sec(1.0); ok("Goblins wake up", await until(func(): return c.members.any(func(g): return is_instance_valid(g) and g.state != Goblin.G.IDLE), 6))
+	var g: Goblin = c.members[0]; var h0 := g.hp; g.hit(30, Vector3.ZERO, false); ok("A hit shows at once", g.hp < h0); await sec(1.0); ok("And the server agrees", is_instance_valid(g) and absf(g.hp - 50) < 21, g.hp if is_instance_valid(g) else "gone")
+	# cheating: far away, and silly numbers
+	var far: Goblin = world.camps[1].members[0]; n._hit.rpc_id(1, far.gid, 80.0, Vector3.ZERO, true); n._hit.rpc_id(1, 9999, 80.0, Vector3.ZERO, true); n._hit.rpc_id(1, -5, NAN, Vector3(INF, 0, 0), true); n._me.rpc_id(1, PackedByteArray([1, 2, 3])); await sec(1.0); ok("Can't hit a goblin from across the map", is_instance_valid(far) and not far.dead and far.hp > 79)
+	for i in 40:
+		p.hp = 100
+		for q in c.members: if is_instance_valid(q) and not q.dead: q.hit(45, Vector3.ZERO, false)
+		if c.left() == 0: break
+		await sec(.3)
+	ok("Camp cleared", c.cleared and c.left() == 0); spot(0, 22); p.hp = 100
+	ok("Someone can join late", await until(func(): return other("Cal") != null, 60)); ok("And leave", await until(func(): return other("Cal") == null, 25))
+	ok("The camp comes back", await until(func(): return world.camps[0].left() == 4 and not world.camps[0].cleared, 20)); print("READY")
+	await sec(60); ok("Notices the server closing", false); get_tree().quit()
+func b():
+	ok("Joins the server", await until(func(): return other("Abe") != null, 90)); var m := other("Abe"); spot(0, 26); var gone := Net.now()
+	Input.action_press("fwd"); while Net.now() - gone < 9: p.rotation.y += .9 * get_process_delta_time(); await get_tree().process_frame
+	Input.action_release("fwd"); ok("Sees and hears shots", await until(func(): return m.shots >= 7, 6), "%d of 10" % m.shots)
+	var c: Camp = world.camps[1]; var o := c.global_position; spot(o.x + 7, o.z); p.hp = 100; var rock := [false]
+	ok("Goblins hurt you", await until(func(): rock[0] = rock[0] or get_tree().get_nodes_in_group("rock").size() > 0; return p.hp < 99, 15), p.hp)
+	await until(func(): rock[0] = rock[0] or get_tree().get_nodes_in_group("rock").size() > 0; p.hp = maxf(p.hp, 60); return rock[0], 20); ok("Thrown rocks show up", rock[0]); spot(4, 24); p.hp = 100
+	ok("Sees the camp someone else cleared", await until(func(): return world.camps[0].cleared or world.camps[0].left() == 0, 60)); ok("The camp comes back", await until(func(): return world.camps[0].left() == 4, 90))
+	await sec(60); ok("Notices the server closing", false); get_tree().quit()
+func h(): # hosting from inside the game, while playing
+	ok("Hosts and a friend joins", n.mode == Net.SERVER and await until(func(): return other("Bea") != null, 90)); var b := other("Bea"); if b == null: get_tree().quit(); return
+	await until(func(): return b.visible, 5); await sec(1.5); var last := b.global_position; var path := 0.0; var worst := 0.0; var e := Net.now() + 4; var lt := Net.now()
+	while Net.now() < e: await get_tree().process_frame; var t := Net.now(); var d := b.global_position.distance_to(last); path += d; worst = maxf(worst, d - 6.5 * (t - lt)); last = b.global_position; lt = t
+	ok("Host sees the friend walk smoothly", path > 18 and path < 30 and worst < .45, "%.1f m, worst jump %.2f m" % [path, worst]); world.weapons.current = 1; for i in 10: world.weapons._fire(); await sec(.13)
+	var c: Camp = world.camps[0]; for q in c.members.duplicate(): q.hit(90, Vector3.ZERO, true); await sec(.2)
+	ok("Host clears a camp", c.cleared); ok("The menu doesn't stop the world", await menu_check()); ok("The camp comes back", await until(func(): return world.camps[0].left() == 4 and not world.camps[0].cleared, 30)); print("READY"); await sec(25); n.leave("done")
+func menu_check() -> bool: world.hud.pause(true); var moving: bool = not get_tree().paused and not Inp.on; await sec(.5); world.hud.pause(false); return moving and Inp.on
+func c():
+	ok("Joins late", await until(func(): return n.avatars.size() == 2, 60)); await sec(1); ok("Cleared camp is already cleared", world.camps[0].left() == 0 and world.camps[0].cleared, world.camps[0].left()); ok("The others are still there", world.camps[2].left() == 8, world.camps[2].left()); ok("Sees both players", n.avatars.values().all(func(x): return x.visible and x.global_position.length() < 200)); await sec(1); n.leave("bye"); 
+func shots(): # pictures: other players in every pose, and the menu
+	world.hud.pause(false); world.hud.help.visible = false; world.weapons.visible = false; p.set_physics_process(false); var o := Vector3(4, 0, 30); o.y = world.hgt(o.x, o.z); p.global_position = o + Vector3(0, .1, 0); p.rotation.y = 0; p.head.position.y = 1.5; p.head.rotation.x = -.06
+	var P := Player.S; var rows := [["Stand", P.NORMAL, 2, 0.0, 9.0], ["Run", P.NORMAL, 2, 7.0, 9.0], ["Aim", P.NORMAL, 10, 0.0, 9.0], ["Swing", P.NORMAL, 2, 0.0, .30], ["Slide", P.SLIDE, 14, 9.0, 9.0], ["Jump", P.NORMAL, 8, 6.0, 9.0], ["Reload", P.NORMAL, 26, 3.0, 9.0], ["Down", P.NORMAL, 3, 0.0, 9.0]]
+	for turn in 2:
+		for i in rows.size():
+			var r: Array = rows[i]; if turn == 0: n._add(i + 2, r[0])
+			var a: Avatar = n.avatars[i + 2]; a.set_process(false); a.visible = true; var x := o.x - 3.9 + i * 1.12; a.global_position = Vector3(x, world.hgt(x, o.z - 5.2), o.z - 5.2) + (Vector3.UP * .5 if r[0] == "Jump" else Vector3.ZERO); a.state = r[1]; a._flags = r[2]; a.dead = r[2] & 1; var yaw: float = PI * .82 if turn == 0 else -PI / 2; a.velocity = -Basis(Vector3.UP, yaw).z * r[3]; a._fall = 0
+			for z in 60: a._walk = 1.15; a._swing = r[4]; a._pose(.03, yaw)
+		await sec(.6); for z in 3: await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("/tmp/av%d.png" % turn)
+	n.mode = Net.OFF; world.hud.pause(true); await sec(.4); for z in 3: await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("/tmp/menu.png"); get_tree().quit()

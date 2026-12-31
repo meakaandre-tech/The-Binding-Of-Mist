@@ -28,6 +28,7 @@ var fx: Fx
 var weapons: Weapons
 var factory: Factory
 var builder: Builder
+var net: Net
 var camps: Array = []
 var _cache := {}
 var ring_mesh: MeshInstance3D
@@ -152,7 +153,7 @@ func _ready():
 	view_mats.spark = (M.spark as ShaderMaterial).duplicate(); view_mats.spark.set_shader_parameter("view", true); view_mats.spark.set_shader_parameter("along", 6.0); view_mats.spark.set_shader_parameter("power", 1.3)
 	view_mats.gun = pm.call(Color(.20, .50, .56), Color(.055, .110, .235), vm.merged({"gloss": .50, "strokes": .24, "scale": 3.0, "edge": .34, "edge_col": Color(.62, .92, .90), "mist_k": 0.0}, true)); view_mats.walnut = pm.call(Color(1.0, .56, .25), Color(.50, .160, .165), vm.merged({"gloss": .35, "strokes": .50, "scale": 2.4, "edge": .20, "mist_k": 0.0}, true))
 	view_mats.glove = pm.call(Color(.86, .46, .24), Color(.40, .13, .16), vm.merged({"gloss": .35, "scale": 3.0, "mist_k": 0.0})); view_mats.sleeve = pm.call(Color(.30, .36, .62), Color(.12, .11, .30), vm.merged({"gloss": .2, "scale": 3.0, "mist_k": 0.0}))
-	player = Player.new(); add_child(player)
+	player = Player.new(); add_child(player); net = Net.new(); net.name = "Net"; net.world = self; add_child(net)
 	_land(); _course(M, M.stone, M.brass); _engine(M); _camp_spots(); _trees(M); _rocks(M); _mist_and_light(); _grass()
 	ring_mesh = add(tor(1.80, 2.0), sh("spark", {"along": 6.0, "power": 1.6}))
 	hud = preload("res://hud.gd").new(); hud.world = self; add_child(hud)
@@ -160,8 +161,9 @@ func _ready():
 	weapons = Weapons.new(); weapons.world = self; weapons.player = player; player.cam.add_child(weapons); player.died.connect(_on_died); _make_camps()
 	factory = Factory.new(); factory.world = self; add_child(factory); factory.setup(); builder = Builder.new(); builder.world = self; builder.fac = factory; builder.player = player; add_child(builder); builder.setup()
 	if OS.get_cmdline_user_args().is_empty(): factory.saving = true; factory.load_save()
-	respawn()
+	respawn(); net.start_from_args()
 	for a in OS.get_cmdline_user_args():
+		if a.begins_with("testnet"): var tn = load("res://tests_net.gd").new(); tn.world = self; tn.mode = a; add_child(tn); continue
 		if a == "tour": var tb = load("res://tour.gd").new(); tb.world = self; add_child(tb)
 		if a == "bench": var bn = load("res://bench.gd").new(); bn.world = self; add_child(bn)
 		if a.begins_with("test") or a.begins_with("shots") or a.begins_with("fight"):
@@ -169,7 +171,8 @@ func _ready():
 
 func _keys(): return [["fwd", [KEY_W, KEY_UP]], ["back", [KEY_S, KEY_DOWN]], ["left", [KEY_A, KEY_LEFT]], ["right", [KEY_D, KEY_RIGHT]], ["jump", [KEY_SPACE]], ["dash", [KEY_SHIFT]], ["crouch", [KEY_CTRL, KEY_C]], ["grab", [KEY_E]], ["restart", [KEY_T]], ["reload", [KEY_R]], ["attack", [-1]], ["aim", [-2]], ["weapon1", [KEY_1]], ["weapon2", [KEY_2]], ["swap", [-4, -5, KEY_Q]], ["build", [KEY_B]], ["use", [KEY_F]], ["recipe", [KEY_G]], ["remove", [KEY_X]], ["slot_next", [-5]], ["slot_prev", [-4]], ["slot1", [KEY_1]], ["slot2", [KEY_2]], ["slot3", [KEY_3]], ["slot4", [KEY_4]], ["slot5", [KEY_5]], ["slot6", [KEY_6]], ["slot7", [KEY_7]], ["slot8", [KEY_8]], ["slot9", [KEY_9]], ["help", [KEY_H]], ["pause", [KEY_ESCAPE]], ["night", [KEY_N]]]
 func _bind(n, ks):
-	if not InputMap.has_action(n): InputMap.add_action(n)
+	if InputMap.has_action(n): return
+	InputMap.add_action(n)
 	for k in ks:
 		if k < 0: var m := InputEventMouseButton.new(); m.button_index = -k; InputMap.action_add_event(n, m) # negative = mouse button
 		else: var e := InputEventKey.new(); e.physical_keycode = k; InputMap.action_add_event(n, e)
@@ -191,14 +194,22 @@ func _camp_spots(): for c in CAMPS: foot.append(Rect2(c[0].x - 4.2, c[0].y - 4.2
 func _make_camps():
 	for c in camps: c.queue_free()
 	camps = []
-	for c in CAMPS: var n := Camp.new(); n.world = self; add_child(n); n.build(c[0], c[1], c[2], c[3]); camps.append(n)
+	for i in CAMPS.size(): camps.append(null); make_camp(i)
+func make_camp(i: int):
+	if camps[i]: camps[i].queue_free()
+	var c: Array = CAMPS[i]; var n := Camp.new(); n.world = self; n.ci = i; camps[i] = n; add_child(n); n.build(c[0], c[1], c[2], c[3])
+## The closest player a goblin could go for, on any computer.
+func nearest_player(at: Vector3):
+	var best = player; var bd := INF if player.dead else player.global_position.distance_squared_to(at)
+	for a in net.avatars.values(): var d: float = INF if a.dead else a.global_position.distance_squared_to(at); if d < bd: bd = d; best = a
+	return best
 func _on_died():
 	hud.toast("You died"); await get_tree().create_timer(2.0).timeout; respawn()
 
 func respawn(): player.teleport(Vector3(SPAWN.x, hgt(SPAWN.x, SPAWN.y) + .3, SPAWN.y), deg_to_rad(38))
 
 func _physics_process(_d):
-	if Input.is_action_just_pressed("night"): set_time(hour + 1)
+	if Inp.tap("night"): set_time(hour + 1)
 	if player.global_position.y < -30: respawn()
 
 func _land():

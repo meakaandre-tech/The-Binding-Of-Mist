@@ -1,6 +1,6 @@
 # The Binding of Mist
 
-A first-person open-world action RPG with factory building. Playable so far: every move, a timed course, rideable spark pipes, a working steam engine, and three goblin camps to fight with a sword or a submachine gun. Build a small factory behind the start: miners, belts, smelters, workshops, burners and steam engines, joined by spark pipes you can ride.
+A first-person online RPG in the making. Playable so far: every move, a timed course, rideable pipes, and three goblin camps to fight with a sword or a submachine gun, alone or online with up to 16 friends. The small factory from an earlier version is still there when you play alone.
 
 ## Install on Arch or CachyOS
 
@@ -12,6 +12,15 @@ sudo pacman -Syu binding-of-mist
 ```
 
 It then shows up in your app launcher, and normal system updates keep it current. Packages are not signed, so you are trusting this GitHub repository. To remove it, run `sudo pacman -Rns binding-of-mist` and delete those lines from `/etc/pacman.conf`.
+
+## Play online
+
+Press Esc, type a name, then **Host a game**, or put in a friend's address and press **Join**. The host's menu shows the address to share.
+
+- On the same wifi, that address is all you need. If joining fails, the host's firewall is probably blocking it: `sudo ufw allow 24500/udp`.
+- Over the internet, the host also has to forward UDP port 24500 on their router, or both players can use a private network such as Tailscale.
+
+To keep a world running without playing in it, run a server: `binding-of-mist --headless -- server`. Online, goblin camps come back about 90 seconds after they are cleared, building is off, and players can't hurt each other yet. There are no accounts and nothing is saved online yet.
 
 ## Work on it
 
@@ -29,8 +38,10 @@ Open `project.godot` in Godot 4.8 and press F5.
 | `factory.gd` | The factory: machines, belts, spark, recipes, costs and saving. Numbers are at the top |
 | `builder.gd`, `shapes.gd` | Build mode, and the placeholder building models |
 | `art/` | Blender files. `smg.py` rebuilds `smg.blend` and `models/smg.glb` |
+| `net.gd`, `avatar.gd` | Online play: the server, joining, and how other players look |
 | `sfx.gd`, `fx.gd` | Sounds made in code, and chips, puffs and tracers |
 | `tests.gd`, `tests_combat.gd`, `tests_factory.gd` | 28 movement, 23 combat and 33 factory checks: `godot --headless --fixed-fps 120 --path . -- test` |
+| `tests_net.sh`, `tests_net.gd` | 24 online checks with a real server and three players: `./tests_net.sh path/to/godot` |
 | `tour.gd` | Measures frame rates and saves pictures: run a build with `-- tour` |
 
-The font is Baloo 2, under the SIL Open Font License (`fonts/OFL.txt`).
+See [CREDITS.md](CREDITS.md) for the people whose work is used here.
