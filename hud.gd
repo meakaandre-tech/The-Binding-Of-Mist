@@ -154,11 +154,7 @@ func _draw_hud():
 	var ht := "%d" % ceil(p.hp); draw_c.draw_string(font, ho + Vector2(210 - font.get_string_size(ht, 0, -1, 28).x * .5, 47), ht, 0, -1, 28, Color.WHITE)
 	_draw_factory(s, cream, navy)
 	# weapon pill
-	var wr := Rect2(s.x - 268, s.y - 162, 240, 58); _pill(wr, cream); var wt := "Building" if world.builder.on else "Sword" if W.current == 0 else ("Reloading" if W.reload_t > 0 else "%d / %d" % [W.ammo, Weapons.MAG])
-	if W.current == 1 and W.reload_t <= 0 and not world.builder.on and W.free_shots(): # sliding: a drawn infinity sign, because shots cost nothing
-		var loop := PackedVector2Array(); for k in 49: var a := k * TAU / 48; var d := 1 + sin(a) * sin(a); loop.append(wr.get_center() + Vector2(cos(a) * 34, sin(a) * cos(a) * 38) / d)
-		draw_c.draw_polyline(loop, Color(.05, .62, .60), 6.5, true)
-	else: draw_c.draw_string(font, wr.position + Vector2(120 - font.get_string_size(wt, 0, -1, 32).x * .5, 40), wt, 0, -1, 32, navy)
+	var wr := Rect2(s.x - 268, s.y - 162, 240, 58); _pill(wr, cream); var wt := "Building" if world.builder.on else "Sword" if W.current == 0 else ("Reloading" if W.reload_t > 0 else "%d / %d" % [W.ammo, Weapons.MAG]); draw_c.draw_string(font, wr.position + Vector2(120 - font.get_string_size(wt, 0, -1, 32).x * .5, 40), wt, 0, -1, 32, navy)
 	# speed pill
 	var v := "%.0f" % p.velocity.length(); var sq := Rect2(s.x - 188, s.y - 88, 160, 58); _pill(sq, cream); var w := font.get_string_size(v, 0, -1, 38).x
 	draw_c.draw_string(font, sq.position + Vector2(64 - w * .5, 43), v, 0, -1, 38, navy); draw_c.draw_string(font, sq.position + Vector2(98, 41), "m/s", 0, -1, 24, Color(.55, .52, .56))
