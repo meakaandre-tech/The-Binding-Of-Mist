@@ -30,7 +30,10 @@ var _hold: Hold
 var _tag: Label3D
 var _loco := ""
 var _sk: Skeleton3D
-var _back := Vector3.ZERO
+var _ease: Ease
+var _mix := ""                  # what every part of the body is doing, to notice when it changes
+var _face: BoneAttachment3D     # rides on the head
+var _brow := Transform3D()      # the eyes, seen from the head bone
 var _arm := ""
 var _swing := 9.0
 var _heavy := false
@@ -38,6 +41,7 @@ var _left := false
 var _flash := 0.0
 var _flags := 2
 var _step := 0.0
+var _air := 0.0                 # how long since the feet touched something. Small bumps don't count as jumping
 var _turn := 0.0
 
 static func moves() -> AnimationLibrary: # only the parts that move, and loops that loop
@@ -94,7 +98,7 @@ func _ready():
 	var look := 0 if id == 1 else id; _rig = Node3D.new(); add_child(_rig); var m := body(look); _rig.add_child(m); m.rotation.y = PI # the pack's people face the other way
 	var sk: Skeleton3D = m.find_children("*", "Skeleton3D", true, false)[0]; sk.name = "Skeleton3D"; _sk = sk; _mesh = m.find_children("*", "MeshInstance3D", true, false)[0]; _mesh.extra_cull_margin = 1.0; var M := dress(world, look)
 	for i in _mesh.mesh.get_surface_count(): _mesh.set_surface_override_material(i, M[_mesh.mesh.surface_get_material(i).resource_name])
-	_build_tree(sk)
+	_build_tree(sk); _ease = Ease.new(); sk.add_child(_ease); _mix = ""; var hb := sk.find_bone("Head"); var hr := sk.get_bone_global_rest(hb); _brow = hr.affine_inverse() * Transform3D(Basis(), hr.origin + Vector3(0, .09, .09)); _face = BoneAttachment3D.new(); _face.bone_name = "Head"; sk.add_child(_face)
 	_sword = Gear.sword(world); _gun = Gear.gun(world); Gear.hold(sk, _sword, "hand_r"); _hold = Hold.new(); _hold.free = .06; _hold.setup(sk, _gun, look)
 	if own:
 		var legs: MeshInstance3D = _mesh.duplicate(); legs.mesh = part(_mesh.mesh, sk, "legs"); _mesh.get_parent().add_child(legs); legs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; for i in legs.mesh.get_surface_count(): legs.set_surface_override_material(i, M[legs.mesh.surface_get_material(i).resource_name])
@@ -105,10 +109,10 @@ func _ready():
 func _build_tree(sk: Skeleton3D):
 	var ap := AnimationPlayer.new(); sk.get_parent().add_child(ap); ap.add_animation_library("", moves()); ap.root_node = ap.get_path_to(sk.get_parent())
 	var bt := AnimationNodeBlendTree.new(); var clip := func(n: String) -> AnimationNodeAnimation: var a := AnimationNodeAnimation.new(); a.animation = n; return a
-	var pick := func(nm: String, list: Array, fade: float):
-		var tr := AnimationNodeTransition.new(); tr.xfade_time = fade; tr.input_count = list.size(); bt.add_node(nm, tr)
+	var pick := func(nm: String, list: Array):
+		var tr := AnimationNodeTransition.new(); tr.xfade_time = 0.0; tr.input_count = list.size(); bt.add_node(nm, tr)
 		for i in list.size(): tr.set_input_name(i, list[i]); tr.set_input_reset(i, not list[i].ends_with("Loop") or list[i] == "Slide_Loop"); bt.add_node(nm + list[i], clip.call(list[i])); bt.connect_node(nm, i, nm + list[i])
-	pick.call("loco", LOCO, .16); pick.call("arms", ARMS, .07)
+	pick.call("loco", LOCO); pick.call("arms", ARMS)
 	bt.add_node("pace", AnimationNodeTimeScale.new()); bt.connect_node("pace", 0, "loco"); bt.add_node("beat", AnimationNodeTimeScale.new()); bt.connect_node("beat", 0, "arms")
 	var aim := AnimationNodeBlend3.new(); bt.add_node("aim", aim); for q in [["down", "Pistol_Aim_Down", 0], ["level", "Pistol_Aim_Neutral", 1], ["up", "Pistol_Aim_Up", 2]]: bt.add_node(q[0], clip.call(q[1])); bt.connect_node("aim", q[2], q[0])
 	bt.add_node("which", AnimationNodeBlend2.new()); bt.connect_node("which", 0, "beat"); bt.connect_node("which", 1, "aim")
@@ -134,8 +138,9 @@ func _process(dt):
 	if own:
 		var p: Player = world.player; visible = not p.dead; if not visible or DisplayServer.get_name() == "headless": return
 		var W: Weapons = world.weapons; _swing += dt; velocity = p.velocity; pitch = p.head.rotation.x; state = p.state; _flags = (2 if p.is_on_floor() else 0) | (4 if p._shape.height < 1.5 else 0) | (8 if W.current == 1 else 0) | (16 if W.reload_t > 0 else 0)
-		pose(dt, p.rotation.y); var hd := _rig.global_basis * (Basis(Vector3.UP, PI) * _sk.get_bone_global_pose(_sk.find_bone("Head")).origin); hd.y = 0; var back := Basis(Vector3.UP, p.rotation.y).z * .17 - hd # your head stays just behind the camera, however the body leans
-		_back = _back.lerp(back, 1 - exp(-12 * dt)); global_position = p.global_position + _back; return
+		pose(dt, p.rotation.y)
+		# the camera rides on your own face: hand the player the place between the eyes, and move the body along with whatever part of that it can't follow
+		var eyes := _rig.basis * (Basis(Vector3.UP, PI) * (_face.transform * _brow.origin)); p.face = Basis(Vector3.UP, -p.rotation.y) * eyes; var off := p.rotation_basis() * p.head.position - eyes; off.y = 0; global_position = p.global_position + off; return
 	var e := track.at(clock.there() - (.0 if world.net.alone else Net.BEHIND)); if e.is_empty(): return
 	visible = true; var was := hp; global_position = e[1]; velocity = e[2]; pitch = e[4]; state = e[5][0]; _flags = e[5][1]; hp = e[5][2]; dead = _flags & 1
 	if hp < was - 1: _flash = 1
@@ -143,15 +148,18 @@ func _process(dt):
 
 func pose(dt: float, yaw: float):
 	if not own: _mesh.set_instance_shader_parameter("flash", _flash)
-	var flat := Vector3(velocity.x, 0, velocity.z); var sp := flat.length(); var ground := _flags & 2 > 0; var gun := _flags & 8 > 0; var face := -Basis(Vector3.UP, yaw).z; var go := "Idle_Loop"; var low := _flags & 4 > 0
+	var flat := Vector3(velocity.x, 0, velocity.z); var sp := flat.length(); var ground := _flags & 2 > 0; _air = 0.0 if ground else _air + dt; var gun := _flags & 8 > 0; var face := -Basis(Vector3.UP, yaw).z; var go := "Idle_Loop"; var low := _flags & 4 > 0
 	if dead: go = "Death01"
 	elif state == Player.S.SLIDE: go = "Slide_Loop"
 	elif state == Player.S.DASH: go = "Sprint_Loop"
-	elif not ground or state in [Player.S.RIDE, Player.S.CLIMB, Player.S.MANTLE]: go = "Jump_Loop"
+	elif _air > .10 or not ground and velocity.y > 4.0 or state in [Player.S.RIDE, Player.S.CLIMB, Player.S.MANTLE]: go = "Jump_Loop"
 	elif low: go = "Crouch_Fwd_Loop" if sp > .5 else "Crouch_Idle_Loop"
-	elif sp > 7.8: go = "Sprint_Loop"
-	elif sp > 2.6: go = "Jog_Fwd_Loop"
-	elif sp > .4: go = "Walk_Loop"
+	elif sp > (7.4 if _loco == "Sprint_Loop" else 7.9): go = "Sprint_Loop"
+	elif sp > (2.3 if _loco in ["Jog_Fwd_Loop", "Sprint_Loop"] else 2.8): go = "Jog_Fwd_Loop"
+	elif sp > (.25 if _loco != "Idle_Loop" else .5): go = "Walk_Loop"
+	var lie := dead or state == Player.S.SLIDE and not gun and _swing > .55; var mix := "%s %s %s %s" % [go, gun, _flags & 16, lie]
+	if mix != _mix: if _mix != "": _ease.cut(.18 if go == "Jump_Loop" or _loco == "Jump_Loop" else .28)
+	_mix = mix
 	if go != _loco: _loco = go; _tree.set("parameters/loco/transition_request", go)
 	var back := -1.0 if sp > .5 and flat.normalized().dot(face) < -.35 else 1.0
 	_tree.set("parameters/pace/scale", back * clampf(sp / PACE[go], .5, 1.7) if PACE.has(go) else 1.0)
@@ -159,9 +167,11 @@ func pose(dt: float, yaw: float):
 	var arm := "Sword_Idle"; var beat := 1.0
 	if gun: arm = "Pistol_Reload"; beat = 1.67 / Weapons.RELOAD
 	elif _swing < .55: arm = "Sword_Regular_C" if _heavy else ("Sword_Regular_B" if _left else "Sword_Regular_A"); beat = 1.6 if _heavy else 1.0
-	if arm != _arm or (_swing <= dt * 1.5 and not gun): _arm = arm; _tree.set("parameters/arms/transition_request", arm)
+	if arm != _arm or (_swing <= dt * 1.5 and not gun):
+		if _arm != "": _ease.cut(.10 if arm.begins_with("Sword_Regular") else .24)
+		_arm = arm; _tree.set("parameters/arms/transition_request", arm)
 	_tree.set("parameters/beat/scale", beat); var firing := 0.0 if _flags & 16 else 1.0
-	_tree.set("parameters/which/blend_amount", firing if gun else 0.0); _tree.set("parameters/aim/blend_amount", clampf(pitch / .9, -1, 1)); _tree.set("parameters/over/blend_amount", 0.0 if dead or state == Player.S.SLIDE and not gun and _swing > .55 else 1.0)
+	_tree.set("parameters/which/blend_amount", firing if gun else 0.0); _tree.set("parameters/aim/blend_amount", clampf(pitch / .9, -1, 1)); _tree.set("parameters/over/blend_amount", 0.0 if lie else 1.0)
 	_hold.on = gun and not dead; _hold.left = move_toward(_hold.left, 0.0 if _flags & 16 else 1.0, dt * 7)
 	_sword.visible = not gun and not dead; _gun.visible = gun and not dead; _tag.visible = not dead
 	# hips turn towards the way they are going, so running sideways doesn't skate

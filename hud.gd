@@ -115,7 +115,7 @@ func _draw_hud():
 		var l: Vector3 = p.global_transform.affine_inverse() * x[0]; var a := atan2(l.z, l.x); draw_c.draw_arc(c, 96, a - .30, a + .30, 16, Color(1, .25, .30, x[1]), 9, true)
 	if _mark > 0:
 		var r0 := 15.0 + 5 * _mark; var r1 := r0 + (15 if _mark_big else 10)
-		for k in 4: var d := Vector2.RIGHT.rotated(PI / 4 + PI / 2 * k); draw_c.draw_line(c + W.cross + d * r0, c + W.cross + d * r1, Color(1, .80, .25, _mark) if _mark_big else Color(1, 1, 1, _mark), 5 if _mark_big else 4, true)
+		for k in 4: var d := Vector2.RIGHT.rotated(PI / 4 + PI / 2 * k); draw_c.draw_line(c + d * r0, c + d * r1, Color(1, .80, .25, _mark) if _mark_big else Color(1, 1, 1, _mark), 5 if _mark_big else 4, true)
 	# health above hurt skeletons
 	for g in get_tree().get_nodes_in_group("enemy"):
 		if g.dead or g._clock - g.hurt_at > 4: continue
@@ -125,11 +125,11 @@ func _draw_hud():
 		var hp3: Vector3 = a.global_position + Vector3.UP * 2.1; if a.dead or a.hp > 99 or p.global_position.distance_to(hp3) > 45 or p.cam.is_position_behind(hp3): continue
 		var u: Vector2 = p.cam.unproject_position(hp3) - Vector2(32, 0); _pill(Rect2(u - Vector2(3, 3), Vector2(70, 15)), Color(.96, .90, .80)); _pill(Rect2(u, Vector2(64, 9)), Color(.24, .27, .44)); _pill(Rect2(u, Vector2(maxf(9, 64 * a.hp / Player.HP_MAX), 9)), Color(.30, .86, .52))
 	if W.current == 0 and W._wait: draw_c.draw_arc(c, 24, -PI / 2, -PI / 2 + TAU * clampf(W._hold / W.charge(), 0, 1), 32, Color(1, .82, .35) if W._hold >= W.charge() else Color(1, 1, 1, .8), 5, true)
-	# crosshair: four lines that open to where the next round can land, and sit where the barrel points
+	# crosshair: four lines that open to where the next round can land. It never leaves the middle: the gun is held to point at it
 	var hue := Color(1, .30, .28) if W.on_target else Color(1, 1, 1); var dark := Color(.06, .05, .14, .55)
 	if W.current == 0: draw_c.draw_circle(c, 4.5, dark); draw_c.draw_circle(c, 2.8, hue)
 	else:
-		var g := tan(deg_to_rad(W.spread())) / tan(deg_to_rad(p.cam.fov * .5)) * s.y * .5 + 3.0; var x: Vector2 = c + W.cross; var fade: float = (1 - smoothstep(.35, .9, W.aim)) * (1 - smoothstep(.35, .8, W.arms.hold.loose))
+		var g := tan(deg_to_rad(W.spread())) / tan(deg_to_rad(p.cam.fov * .5)) * s.y * .5 + 3.0; var x := c; var fade: float = (1 - smoothstep(.35, .9, W.aim)) * (1 - smoothstep(.35, .8, W.arms.hold.loose))
 		for k in 4: var d := Vector2.RIGHT.rotated(PI / 2 * k); draw_c.draw_line(x + d * (g - 1.5), x + d * (g + 14.5), Color(dark, dark.a * fade), 6); draw_c.draw_line(x + d * g, x + d * (g + 13), Color(hue, fade), 3)
 		var up: float = 1 - smoothstep(.35, .8, W.arms.hold.loose) # nothing to aim with while the gun is down or being reloaded
 		var dot := Color(1, .22, .18) if W.aim > .5 else hue; draw_c.draw_circle(x, 3.8, Color(dark, .55 * up)); draw_c.draw_circle(x, 2.2, Color(dot, up))

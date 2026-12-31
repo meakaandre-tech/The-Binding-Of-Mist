@@ -41,13 +41,15 @@ Open `project.godot` in Godot 4.8 and press F5.
 | `art/` | Blender files. `gear.py` recolours the guns. `people.py` dresses the characters. `gun_parts.py` takes all 29 guns apart into `gun_parts.blend` and `models/gun_parts.glb`, with the joining points in `models/gun_parts.json`. `smg.py` makes the older gun, no longer used |
 | `arms.gd`, `gear.gd` | Your own arms in first person, moved by the library animations, and the sword and gun, put together from parts |
 | `hold.gd` | Locks both hands to the hold points of the gun's parts, whatever the animation does. The points are in `models/gun_holds.json`, made by `art/holds.py` |
-| `bullet.gd` | Rounds that fly from the tip of the barrel the way it points |
+| `ease.gd` | Makes one animation flow into the next, for you, other players and skeletons |
+| `bullet.gd` | Rounds that fly from the tip of the barrel to the crosshair |
 | `net.gd`, `avatar.gd` | Online play: the server, joining, and how other players look |
 | `town.gd`, `art/town.py` | The first town, and the script that builds its houses from the village pack |
 | `art/skeleton.py`, `art/fights.py` | Rigs the skeleton, readies the weapons, and animates the attacks |
 | `art/people.py` | Dresses the character models and gathers the animations they use |
 | `sfx.gd`, `fx.gd` | Sounds made in code, and chips, puffs and tracers |
 | `tests.gd`, `tests_combat.gd`, `gym.gd` | Movement, world and combat checks: `godot --headless --fixed-fps 120 --path . -- test`. The gym is a test course that only exists while they run |
+| `tests_smooth.gd` | Plays a routine and lists every sudden jump of the hands, gun, body and camera: run with `-- testsmooth` |
 | `tests_net.sh`, `tests_net.gd` | 24 online checks with a real server and three players: `./tests_net.sh path/to/godot` |
 | `tour.gd` | Measures frame rates and saves pictures: run a build with `-- tour` |
 

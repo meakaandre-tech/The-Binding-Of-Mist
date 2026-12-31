@@ -82,6 +82,12 @@ var _dip := 0.0
 var _tilt := 0.0
 var _bob := 0.0
 var _eye := 1.62
+var _dip_v := 0.0
+var _eye_v := 0.0
+var _cam_at := Vector3(0, 1.62, 0)
+var _cam_v := Vector3.ZERO
+var face := Vector3.INF         # where your own body's eyes are, from its feet. Set by avatar.gd
+func rotation_basis() -> Basis: return Basis(Vector3.UP, rotation.y)
 var _step := 0.0
 var _snd := {}
 
@@ -345,23 +351,26 @@ func _set_h(h: float):
 func _feel(dt, iv: Vector2):
 	var f := is_on_floor() and state in [S.NORMAL, S.SLIDE]
 	if f and not _was_floor and _fall > 3.0:
-		_dip = minf(.38, _fall * .018); _snd.land.volume_db = linear_to_db(clampf(_fall / 22.0, .15, 1.0)); _snd.land.play()
+		_dip_v += minf(.34, _fall * .016) * 40.0; _snd.land.volume_db = linear_to_db(clampf(_fall / 22.0, .15, 1.0)); _snd.land.play()
 	if not f: _fall = -velocity.y
 	_was_floor = f
 	var v := hspeed()
 	if f and state == S.NORMAL and v > 1:
 		_bob += v * dt * 1.15; _step += v * dt
 		if _step > (2.9 if sprinting else 2.2): _step = 0; _snd.step.pitch_scale = randf_range(.8, 1.2); _snd.step.play()
-	_dip = lerpf(_dip, 0, 1 - exp(-9 * dt))
+	_dip_v += (-196.0 * _dip - 28.0 * _dip_v) * dt; _dip += _dip_v * dt # knees give, then push back up
 	var eye := {1.8: 1.62, 1.25: 1.08, 1.0: .82}.get(snappedf(_shape.height, .05), 1.62) as float
-	_eye = lerpf(_eye, eye, 1 - exp(-16 * dt))
+	_eye_v += (484.0 * (eye - _eye) - 44.0 * _eye_v) * dt; _eye += _eye_v * dt # starts and stops softly
 	var want := -iv.x * .018
 	if state == S.SLIDE: want -= .05
 	if state == S.RIDE: want -= global_basis.x.dot(velocity) * .004
 	if not is_on_floor() and state == S.NORMAL:
 		var w := _wall(); if w != Vector3.ZERO: want -= global_basis.x.dot(w) * .10
 	_tilt = lerpf(_tilt, want if cam_fx else 0.0, 1 - exp(-10 * dt))
-	head.position = Vector3(0, _eye - _dip + (sin(_bob * 2) * .035 if cam_fx else 0.0), 0); head.rotation.z = _tilt
+	var eyes := Vector3(0, _eye, 0)
+	if face.is_finite() and cam_fx: var side := Vector2(face.x, face.z).limit_length(.26); eyes = Vector3(side.x, clampf(face.y, _eye - .22, _eye + .16), side.y) # locked to the face, but never through a wall
+	_cam_v += (2500.0 * (eyes - _cam_at) - 100.0 * _cam_v) * dt; _cam_at += _cam_v * dt; if _cam_at.distance_to(eyes) > .6: _cam_at = eyes; _cam_v = Vector3.ZERO
+	head.position = _cam_at - Vector3(0, _dip, 0); head.rotation.z = _tilt
 	var sp := velocity.length()
 	cam.fov = lerpf(cam.fov, base_fov * zoom + (clampf(sp - SPRINT, 0, 14) * 1.1 + (3.0 if sprinting else 0.0) if cam_fx else 0.0), 1 - exp(-8 * dt))
 	_snd.wind.volume_db = linear_to_db(clampf((sp - 7) / 22.0, .0001, .5))

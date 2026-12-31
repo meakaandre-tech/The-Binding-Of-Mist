@@ -16,6 +16,7 @@ func sprint(): dn("fwd"); await f(6); up("fwd"); await f(6); dn("fwd"); await f(
 func ok(n: String, c: bool, d: Variant = ""): print(("PASS  " if c else "FAIL  ") + n + "   " + str(d)); if not c: fails += 1
 func _ready():
 	p = world.player
+	if mode == "testsmooth": var ts = load("res://tests_smooth.gd").new(); ts.t = self; ts.world = world; add_child(ts); await f(30); ts.run(); return
 	if mode.begins_with("shots"): _shots(); return
 	if mode in ["testbot", "testfuzz"]: var b = load("res://tests_bot.gd").new(); b.t = self; b.world = world; add_child(b); await f(10); b.call(mode.trim_prefix("test")); return
 	var cb = load("res://tests_combat.gd").new(); cb.t = self; cb.world = world; add_child(cb)

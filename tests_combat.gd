@@ -112,6 +112,17 @@ func run() -> bool:
 	bar.free(); t.ok("Both hands have a place on every gun, for every body and outfit", bad.is_empty(), bad)
 	W.current = 1; W.aim = 0; W.bloom = 0; await at(); await t.sec(.4); var calm := W.spread(); t.dn("aim"); await t.sec(.4); var aimed := W.spread(); t.up("aim"); await t.sec(.4); W.ammo = 20; t.dn("attack"); await t.sec(.6); var hot := W.spread(); t.up("attack"); await t.sec(1.0); var cool := W.spread()
 	t.dn("fwd"); await t.sec(.5); var walk := W.spread(); t.clear(); t.ok("Spread: tight when aiming, wider when moving or firing, and it settles", aimed < calm * .4 and walk > calm + .3 and hot > calm + .3 and absf(cool - calm) < .05, "aimed %.2f, still %.2f, walking %.2f, firing %.2f" % [aimed, calm, walk, hot])
+	await at(); await t.sec(.3); W.ammo = 20; var look0 := p.head.rotation.x; var yaw0 := p.rotation.y; t.dn("attack"); await t.sec(1.0); t.up("attack"); await t.sec(.8); t.ok("Shooting never drags your aim away", absf(p.head.rotation.x - look0) < .0001 and absf(p.rotation.y - yaw0) < .0001 and p.cam.rotation.length() < .001, "%d shots, %.4f off" % [20 - W.ammo, absf(p.head.rotation.x - look0) + p.cam.rotation.length()])
+	# blending: change the pose at once, and what is shown must not jump, then arrive. The second change comes in the middle of the first
+	var es := Skeleton3D.new(); add_child(es)
+	for bi in 3: es.add_bone("b%d" % bi); es.set_bone_rest(bi, Transform3D())
+	var ez := Ease.new(); es.add_child(ez); var seen_ := []; ez.modification_processed.connect(func(): seen_.append(es.get_bone_pose_rotation(2).get_angle()))
+	for step in [[0.0, 6], [1.0, 12], [-.5, 60]]:
+		ez.cut(.2)
+		for z in step[1]: es.set_bone_pose_rotation(2, Quaternion(Vector3.UP, step[0] + .0001 * (z % 2))); await t.f()
+	var jump_ := 0.0
+	for si in range(1, seen_.size()): jump_ = maxf(jump_, absf(seen_[si] - seen_[si - 1]))
+	t.ok("Animations flow into each other, even when interrupted", seen_.size() > 20 and jump_ < .16 and absf(seen_[-1] - .5) < .01, "biggest step %.3f of 1.5, ends at %.2f" % [jump_, seen_[-1]]); es.free()
 	await at(); await t.sec(.3); for r in get_tree().get_nodes_in_group("bullet"): r.free()
 	W.ammo = 20; W._fire(); var rs := get_tree().get_nodes_in_group("bullet"); var br := W.barrel(); t.ok("Rounds leave from the tip of the barrel, the way it points", rs.size() == 1 and rs[0].global_position.distance_to(br[0]) < .02 and rad_to_deg((rs[0].vel as Vector3).angle_to(br[1])) < W.spread() + .3, "%.1f degrees off" % rad_to_deg((rs[0].vel as Vector3).angle_to(br[1])))
 	W.ammo = Weapons.MAG
@@ -146,8 +157,8 @@ func shots(m: String):
 			for line in FileAccess.get_file_as_string("/tmp/fpn.txt").strip_edges().split("\n"):
 				var c1 := line.split(","); A.place(Vector3.ZERO); A._full = 1; var a0 := float(c1[1]); var b0 := float(c1[2]); var out := c1[0]
 				for i in 9:
-					A._ab = A._on; for z in 6: A.act(c1[0], lerpf(a0, b0, i / 8.0), .1); A.tree.advance(.001)
-					A._ab = A._on; A.tree.set("parameters/ab/blend_amount", A._ab); A.tree.advance(.0001)
+					for z in 6: A.act(c1[0], lerpf(a0, b0, i / 8.0), 0.001); A.tree.advance(.001)
+					A.tree.advance(.0001)
 					var ch := A.sk.find_bone("spine_03"); var L := A.sk.get_bone_global_rest(ch) * A.sk.get_bone_global_pose(ch).affine_inverse(); var hr := L * A.sk.get_bone_global_pose(A.sk.find_bone("hand_r")); var hl := (L * A.sk.get_bone_global_pose(A.sk.find_bone("hand_l"))).origin; var d := (hr * A.sword.transform).basis.y.normalized(); var e := A.eye; var sho := lambda_(hr.origin - e)
 					out += "\n   %.2f R%s L%s blade%s chestyaw %.0f" % [lerpf(a0, b0, i / 8.0), sho, lambda_(hl - e), lambda_(d), rad_to_deg((A.sk.get_bone_global_pose(ch) * A.sk.get_bone_global_rest(ch).affine_inverse()).basis.get_euler().y)]
 				print("BOW " + out)
@@ -156,7 +167,7 @@ func shots(m: String):
 		for line in rows:
 			var c0 := line.split(","); var off := Vector3(float(c0[4]), float(c0[5]), float(c0[6])); A.gun.visible = c0[3] == "1"; A.sword.visible = c0[3] != "1"; A.reach.use(["sword", "gun", "run"][int(c0[3])], 1.0)
 			for i in 6:
-				A.place(off, Vector3(float(c0[7]), 0, 0) if c0.size() > 7 else Vector3.ZERO); A._full = 1; A._ab = A._on; for z in 12: A.act(c0[0], lerpf(float(c0[1]), float(c0[2]), i / 5.0), .1); A.tree.advance(.001)
+				A.place(off, Vector3(float(c0[7]), 0, 0) if c0.size() > 7 else Vector3.ZERO); A._full = 1; for z in 12: A.act(c0[0], lerpf(float(c0[1]), float(c0[2]), i / 5.0), 0.001); A.tree.advance(.001)
 				RenderingServer.render_loop_enabled = true; for z in 2: await RenderingServer.frame_post_draw
 				var im: Image = get_viewport().get_texture().get_image(); im.resize(400, 225, Image.INTERPOLATE_BILINEAR); im.convert(Image.FORMAT_RGB8); RenderingServer.render_loop_enabled = false; img.blit_rect(im, Rect2i(0, 0, 400, 225), Vector2i(400 * i, 225 * r))
 			r += 1
@@ -274,10 +285,11 @@ func me(only := ""): # you, doing everything, through the real game code
 				await snap()
 			W._swing = {}; await t.sec(.05)
 	if only in ["", "2"]:
-		world.hud.visible = true; W.current = 1; W.ammo = 20; await t.sec(.8); await snap(); W._fire(); await t.f(2); await snap(); await t.f(8); await snap(); t.dn("attack"); await t.sec(.7); await snap(); t.up("attack"); await t.sec(.5)
-		t.dn("aim"); await t.sec(.6); await snap(); W._fire(); await t.f(3); await snap(); t.up("aim"); await t.sec(.5); t.dn("fwd"); await t.sec(.6); await snap(); t.clear(); await t.sprint(); await t.sec(.5); await snap(); t.clear(); await t.sec(.7)
-		W.reload_t = Weapons.RELOAD; for x in [.06, .12, .18, .26, .33, .40, .46, .52, .58, .66, .74, .90]:
+		world.hud.visible = true; W.current = 1; W.ammo = 20; await t.sec(.8); await snap(); W._fire(); await t.f(4); await snap(); await t.f(10); await snap(); t.dn("attack"); await t.sec(.7); await snap(); t.up("attack"); await t.sec(.5)
+		t.dn("aim"); await t.sec(.6); await snap(); W._fire(); await t.f(4); await snap(); t.up("aim"); await t.sec(.5); await t.sprint(); await t.sec(.5); await snap(); t.dn("attack"); await t.f(10); await snap(); await t.f(10); await snap(); t.up("attack"); t.clear(); await t.sec(.7)
+		p.head.rotation.x = -1.2; await t.sec(.3); await snap(); t.dn("fwd"); await t.sec(.5); await snap(); t.clear(); p.head.rotation.x = 0; await t.sec(.4); await t.sprint(); await t.sec(.3); t.dn("crouch"); await t.sec(.3); await snap(); p.head.rotation.x = -.7; await t.f(4); await snap(); t.clear(); p.head.rotation.x = 0; await t.sec(.6)
+		await t.tap("swap"); await t.f(8); await snap(); await t.f(10); await snap(); await t.sec(.5); await snap(); p.head.rotation.x = -1.2; await t.sec(.3); await snap(); p.head.rotation.x = 0; await t.tap("swap"); await t.sec(.6)
+		W.reload_t = Weapons.RELOAD; for x in [.12, .40, .56]:
 			while W.reload_t > 0 and 1 - W.reload_t / Weapons.RELOAD < x: await get_tree().process_frame
 			await snap()
-		await t.sprint(); await t.sec(.3); t.dn("crouch"); await t.f(12); await snap(); t.clear(); await t.sec(.5); p.head.rotation.x = -.9; await t.sec(.3); await snap(); p.head.rotation.x = .5; await t.sec(.3); await snap(); p.head.rotation.x = 0; t.tap("jump"); await t.f(20); await snap()
 	_img.save_png("/tmp/me%s.png" % only); get_tree().quit()

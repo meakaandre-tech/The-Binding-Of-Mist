@@ -51,10 +51,9 @@ var _bt: AnimationNodeBlendTree
 var _held: Array[Node3D] = []
 var _legs := ""
 var _hold := ""
-var _clip := ["", ""]
-var _on := 0
-var _ab := 0.0
-var _full := 0.0
+var _clip := ""
+var _when := 0.0
+var _ease: Ease
 var _rage := 0.0
 var _string: Array[MeshInstance3D] = []
 var _nock: MeshInstance3D
@@ -256,7 +255,7 @@ func _build():
 func _build_tree():
 	var par := _sk.get_parent(); var ap := AnimationPlayer.new(); par.add_child(ap); ap.add_animation_library("", Avatar.moves()); ap.root_node = ap.get_path_to(par); _bt = AnimationNodeBlendTree.new(); var bt := _bt
 	var clip := func(k: String, n: String): var a := AnimationNodeAnimation.new(); a.animation = n; bt.add_node(k, a)
-	var tr := AnimationNodeTransition.new(); tr.xfade_time = .18; tr.input_count = LEGS.size(); bt.add_node("legs", tr); for i in LEGS.size(): tr.set_input_name(i, LEGS[i]); tr.set_input_reset(i, false); clip.call("l" + LEGS[i], LEGS[i]); bt.connect_node("legs", i, "l" + LEGS[i])
+	var tr := AnimationNodeTransition.new(); tr.xfade_time = 0.0; tr.input_count = LEGS.size(); bt.add_node("legs", tr); for i in LEGS.size(): tr.set_input_name(i, LEGS[i]); tr.set_input_reset(i, false); clip.call("l" + LEGS[i], LEGS[i]); bt.connect_node("legs", i, "l" + LEGS[i])
 	bt.add_node("pace", AnimationNodeTimeScale.new()); bt.connect_node("pace", 0, "legs"); _hold = K.hold; clip.call("hold", _hold)
 	var over := AnimationNodeBlend2.new(); over.filter_enabled = true
 	for b in _sk.get_bone_count():
@@ -264,16 +263,15 @@ func _build_tree():
 		while q >= 0 and not top:
 			top = _sk.get_bone_name(q) == "spine_02"; q = _sk.get_bone_parent(q)
 		if top: over.set_filter_path(NodePath("Skeleton3D:" + _sk.get_bone_name(b)), true)
-	bt.add_node("over", over); bt.connect_node("over", 0, "pace"); bt.connect_node("over", 1, "hold"); bt.add_node("ab", AnimationNodeBlend2.new())
-	for i in 2: clip.call("act%d" % i, K.attacks[0].clip); _clip[i] = K.attacks[0].clip; bt.add_node("seek%d" % i, AnimationNodeTimeSeek.new()); bt.connect_node("seek%d" % i, 0, "act%d" % i); bt.connect_node("ab", i, "seek%d" % i)
-	bt.add_node("full", AnimationNodeBlend2.new()); bt.connect_node("full", 0, "over"); bt.connect_node("full", 1, "ab"); bt.connect_node("output", 0, "full")
+	bt.add_node("over", over); bt.connect_node("over", 0, "pace"); bt.connect_node("over", 1, "hold"); clip.call("act", K.attacks[0].clip); bt.add_node("seek", AnimationNodeTimeSeek.new()); bt.connect_node("seek", 0, "act")
+	bt.add_node("full", AnimationNodeBlend2.new()); bt.connect_node("full", 0, "over"); bt.connect_node("full", 1, "seek"); bt.connect_node("output", 0, "full"); _ease = Ease.new(); _sk.add_child(_ease)
 	_tree = AnimationTree.new(); _tree.tree_root = bt; par.add_child(_tree); _tree.anim_player = _tree.get_path_to(ap); _tree.root_node = _tree.get_path_to(par); _tree.set("parameters/over/blend_amount", 1.0); _tree.active = DisplayServer.get_name() != "headless"
 
-func _act(n: String, t: float, dt: float, fast := 14.0): # show this moment of a move, or go back to walking with an empty name
-	if n != "":
-		if n != _clip[_on]: _on = 1 - _on; _clip[_on] = n; (_bt.get_node("act%d" % _on) as AnimationNodeAnimation).animation = n
-		_tree.set("parameters/seek%d/seek_request" % _on, t)
-	_ab = move_toward(_ab, float(_on), dt * 12) if _full > .05 else float(_on); _full = move_toward(_full, 1.0 if n != "" else 0.0, dt * (fast if n != "" else 6.0)); _tree.set("parameters/ab/blend_amount", _ab); _tree.set("parameters/full/blend_amount", smoothstep(0, 1, _full))
+func _act(n: String, t: float, blend := .16): # show this moment of a move, or go back to walking with an empty name
+	if n != _clip or n != "" and t < _when - .06:
+		if blend > 0: _ease.cut(blend)
+		_clip = n; if n != "": (_bt.get_node("act") as AnimationNodeAnimation).animation = n
+	_when = t; _tree.set("parameters/full/blend_amount", 1.0 if n != "" else 0.0); if n != "": _tree.set("parameters/seek/seek_request", t)
 
 ## Where the attack's own clock is now.
 func moment() -> float:
@@ -294,18 +292,18 @@ func _animate(dt):
 	if sp > 6.6: go = "Sprint_Loop"
 	elif sp > 2.6: go = "Jog_Fwd_Loop"
 	elif sp > .3: go = "Walk_Loop"
-	if go != _legs: _legs = go; _tree.set("parameters/legs/transition_request", go)
+	if go != _legs: _ease.cut(.26); _legs = go; _tree.set("parameters/legs/transition_request", go)
 	var back := -1.0 if sp > .5 and Vector3(velocity.x, 0, velocity.z).normalized().dot(-Basis(Vector3.UP, _yaw).z) < -.35 else 1.0; _tree.set("parameters/pace/scale", back * clampf(sp / Avatar.PACE[go], .5, 1.7) if Avatar.PACE.has(go) else 1.0)
-	var h: String = "Spear_Couch" if charging else K.hold; if h != _hold: _hold = h; (_bt.get_node("hold") as AnimationNodeAnimation).animation = h
+	var h: String = "Spear_Couch" if charging else K.hold; if h != _hold: _ease.cut(.2); _hold = h; (_bt.get_node("hold") as AnimationNodeAnimation).animation = h
 	# the whole body
 	match state:
-		G.IDLE: _act("LayToIdle" if asleep else "", 0.0, dt, 99)
-		G.NOTICE: _act("LayToIdle" if asleep else "Taunt", clampf(_t / _dur, 0, 1) * (1.5 if asleep else .93), dt, 99 if asleep else 9)
-		G.WINDUP: hot = clampf(_t * 5, 0, 1); _act("" if charging else A.clip, moment(), dt)
-		G.STRIKE: hot = 1; _act("" if charging else A.clip, moment(), dt, 30)
-		G.RECOVER: _act("" if charging else A.get("after", A.clip), moment() if not A.has("after") else clampf(_t / _dur, 0, 1) * 1.5, dt)
-		G.STAGGER: _act("Hit_Knockback" if _dur > .5 else "Hit_Chest", clampf(_t / _dur, 0, 1) * (.8 if _dur > .5 else .33), dt, 40)
-		_: _act("", 0, dt)
+		G.IDLE: _act("LayToIdle" if asleep else "", 0.0, 0.0 if asleep else .3)
+		G.NOTICE: _act("LayToIdle" if asleep else "Taunt", clampf(_t / _dur, 0, 1) * (1.5 if asleep else .93), .24)
+		G.WINDUP: hot = clampf(_t * 5, 0, 1); _act("" if charging else A.clip, moment(), .16)
+		G.STRIKE: hot = 1; _act("" if charging else A.clip, moment(), .09)
+		G.RECOVER: _act("" if charging else A.get("after", A.clip), moment() if not A.has("after") else clampf(_t / _dur, 0, 1) * 1.5, .18)
+		G.STAGGER: _act("Hit_Knockback" if _dur > .5 else "Hit_Chest", clampf(_t / _dur, 0, 1) * (.8 if _dur > .5 else .33), .07)
+		_: _act("", 0, .28)
 	if d == "whirl" and state in [G.STRIKE, G.RECOVER]: var u := clampf((_t if state == G.STRIKE else _dur + 9) / A.strike, 0, 1); _rig.rotation.y = _yaw + TAU * 3 * (u if state == G.STRIKE else 1.0)
 	_rage = lerpf(_rage, hot, 1 - exp(-14 * dt)); _mesh.set_instance_shader_parameter("flash", _flash); _mesh.set_instance_shader_parameter("rage", _rage)
 	for i in _held: i.set_instance_shader_parameter("flash", .55 * maxf(0, 1 - absf(_t / _dur - .75) * 5) if state == G.WINDUP else 0.0) # a glint just before it lands
