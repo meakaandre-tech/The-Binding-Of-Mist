@@ -66,12 +66,22 @@ func c():
 func shots(): # pictures: other players in every pose, and the menu
 	world.hud.pause(false); world.hud.help.visible = false; world.weapons.visible = false; p.set_physics_process(false); var o := Vector3(4, 0, 30); o.y = world.hgt(o.x, o.z); p.global_position = o + Vector3(0, .1, 0); p.rotation.y = 0; p.head.position.y = 1.5; p.head.rotation.x = -.06
 	var P := Player.S; var rows := [["Stand", P.NORMAL, 2, 0.0, 9.0], ["Run", P.NORMAL, 2, 7.0, 9.0], ["Aim", P.NORMAL, 10, 0.0, 9.0], ["Swing", P.NORMAL, 2, 0.0, .30], ["Slide", P.SLIDE, 14, 9.0, 9.0], ["Jump", P.NORMAL, 8, 6.0, 9.0], ["Reload", P.NORMAL, 26, 3.0, 9.0], ["Down", P.NORMAL, 3, 0.0, 9.0]]
+	RenderingServer.render_loop_enabled = false # needs --fixed-fps; only the frames before each picture are drawn
 	for turn in 2:
 		for i in rows.size():
 			var r: Array = rows[i]; if turn == 0: n._add(i + 2, r[0])
-			var a: Avatar = n.avatars[i + 2]; a.set_process(false); a.visible = true; var x := o.x - 3.9 + i * 1.12; a.global_position = Vector3(x, world.hgt(x, o.z - 5.2), o.z - 5.2) + (Vector3.UP * .5 if r[0] == "Jump" else Vector3.ZERO); a.state = r[1]; a._flags = r[2]; a.dead = r[2] & 1; var yaw: float = PI * .82 if turn == 0 else -PI / 2; a.velocity = -Basis(Vector3.UP, yaw).z * r[3]; a._fall = 0
-			for z in 60: a._walk = 1.15; a._swing = r[4]; a._pose(.03, yaw)
-		await sec(.6); for z in 3: await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/av%d.png" % turn)
-	n.mode = Net.OFF; world.hud.pause(true); await sec(.4); for z in 3: await RenderingServer.frame_post_draw
+			var a: Avatar = n.avatars[i + 2]; a.set_process(false); a.visible = true; var x := o.x - 3.9 + i * 1.12; a.global_position = Vector3(x, world.hgt(x, o.z - 5.2), o.z - 5.2) + (Vector3.UP * .5 if r[0] == "Jump" else Vector3.ZERO); a.state = r[1]; a._flags = r[2]; a.dead = r[2] & 1; var yaw: float = PI * .82 if turn == 0 else -PI / 2; a.velocity = -Basis(Vector3.UP, yaw).z * r[3]
+			a._tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+			for z in 40: a._swing = 9.0 if z < 28 else (z - 28) * .03; a._swing = maxf(a._swing, 9.0 if r[4] > 1 else 0.0); a.pose(.03, yaw); a._tree.advance(.03)
+		print("posed", turn); RenderingServer.render_loop_enabled = true; for z in 4: await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("/tmp/av%d.png" % turn); RenderingServer.render_loop_enabled = turn == 1
+	n.mode = Net.OFF; world.hud.pause(true); for z in 4: await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("/tmp/menu.png"); get_tree().quit()
+func town(): # pictures of the town
+	world.hud.visible = false; world.weapons.visible = false; world.net.mode = Net.OFF; p.set_physics_process(false); await sec(.5); var c := Vector3(Town.AT.x, world.hgt(Town.AT.x, Town.AT.y), Town.AT.y)
+	for q in [[Vector3(2, 1.7, 9), Vector3(-1, 3, -14)], [Vector3(24, 9, 24), Vector3(0, 2, -2)], [Vector3(-9, 1.7, 14), Vector3(9, 3, -3)], [Vector3(-2, 26, 30), Vector3(0, 0, -2)]]:
+		var o: Vector3 = c + q[0]; o.y = maxf(o.y, world.hgt(o.x, o.z) + 1.6); p.global_position = o; p.rotation = Vector3.ZERO; p.head.rotation = Vector3.ZERO; p.head.position = Vector3.ZERO; p.cam.look_at_from_position(o, c + q[1]); world.weapons.set_process(false)
+		for z in 3: await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("/tmp/town%d.png" % shot); shot += 1
+	get_tree().quit()
+var shot := 0

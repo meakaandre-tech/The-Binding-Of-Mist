@@ -2,7 +2,7 @@
 
 Models, animations and music made by other people. Every pack used in the game is listed here with a link to its creator.
 
-These have been chosen and are still being added, so most are not in the game yet. Licences are what each page said on 31 December 2026. Check the file inside each download too.
+**In the game now:** Universal Base Characters, Universal Animation Library 1 and 2, and Medieval Village MegaKit. The rest have been chosen and are still being added.
 
 ## Characters and animation
 
@@ -11,7 +11,7 @@ These have been chosen and are still being added, so most are not in the game ye
 | [Universal Base Characters](https://quaternius.itch.io/universal-base-characters) (edited for each race) | Quaternius | CC0 |
 | [Universal Animation Library](https://quaternius.itch.io/universal-animation-library) | Quaternius | CC0 |
 | [Universal Animation Library 2](https://quaternius.itch.io/universal-animation-library-2) | Quaternius | CC0 |
-| Bestiary - Dungeon Monsters Kit | Quaternius | See the licence file in the pack |
+| Bestiary - Dungeon Monsters Kit | [Quaternius](https://quaternius.com) | Quaternius Asset License: fine in a finished game, but the model files must not be shared, so they can't go in this repository |
 | [PSX Low Poly Skeleton](https://puszke.itch.io/psx-low-poly-skeleton) | Puck (puszke) | CC0 |
 
 ## World

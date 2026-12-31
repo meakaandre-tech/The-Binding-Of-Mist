@@ -39,6 +39,8 @@ Open `project.godot` in Godot 4.8 and press F5.
 | `builder.gd`, `shapes.gd` | Build mode, and the placeholder building models |
 | `art/` | Blender files. `smg.py` rebuilds `smg.blend` and `models/smg.glb` |
 | `net.gd`, `avatar.gd` | Online play: the server, joining, and how other players look |
+| `town.gd`, `art/town.py` | The first town, and the script that builds its houses from the village pack |
+| `art/people.py` | Dresses the character models and gathers the animations they use |
 | `sfx.gd`, `fx.gd` | Sounds made in code, and chips, puffs and tracers |
 | `tests.gd`, `tests_combat.gd`, `tests_factory.gd` | 28 movement, 23 combat and 33 factory checks: `godot --headless --fixed-fps 120 --path . -- test` |
 | `tests_net.sh`, `tests_net.gd` | 24 online checks with a real server and three players: `./tests_net.sh path/to/godot` |

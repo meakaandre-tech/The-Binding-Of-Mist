@@ -29,6 +29,7 @@ var weapons: Weapons
 var factory: Factory
 var builder: Builder
 var net: Net
+var town: Town
 var camps: Array = []
 var _cache := {}
 var ring_mesh: MeshInstance3D
@@ -48,6 +49,7 @@ func hgt(x: float, z: float) -> float:
 	y += 16.0 * smoothstep(88.0, 135.0, e)
 	var pd := Vector2(x, z).distance_to(Vector2(12.5, -23.5)); if pd < 24.0: y = lerpf(1.2, y, smoothstep(14.0, 24.0, pd))
 	var yd := Vector2(x, z).distance_to(YARD); if yd < 22.0: y = lerpf(1.0, y, smoothstep(13.0, 22.0, yd))
+	var td := Vector2(x, z).distance_to(Town.AT); if td < Town.FLAT + 10.0: y = lerpf(1.0, y, smoothstep(Town.FLAT, Town.FLAT + 10.0, td))
 	for c in CAMPS: var q := Vector2(x, z).distance_to(c[0]); if q < 16.0: y = lerpf(_flat(c[0]), y, smoothstep(7.0, 16.0, q))
 	return y
 func _flat(p: Vector2) -> float: return nz.get_noise_2d(p.x, p.y) * 4.5
@@ -154,7 +156,7 @@ func _ready():
 	view_mats.gun = pm.call(Color(.20, .50, .56), Color(.055, .110, .235), vm.merged({"gloss": .50, "strokes": .24, "scale": 3.0, "edge": .34, "edge_col": Color(.62, .92, .90), "mist_k": 0.0}, true)); view_mats.walnut = pm.call(Color(1.0, .56, .25), Color(.50, .160, .165), vm.merged({"gloss": .35, "strokes": .50, "scale": 2.4, "edge": .20, "mist_k": 0.0}, true))
 	view_mats.glove = pm.call(Color(.86, .46, .24), Color(.40, .13, .16), vm.merged({"gloss": .35, "scale": 3.0, "mist_k": 0.0})); view_mats.sleeve = pm.call(Color(.30, .36, .62), Color(.12, .11, .30), vm.merged({"gloss": .2, "scale": 3.0, "mist_k": 0.0}))
 	player = Player.new(); add_child(player); net = Net.new(); net.name = "Net"; net.world = self; add_child(net)
-	_land(); _course(M, M.stone, M.brass); _engine(M); _camp_spots(); _trees(M); _rocks(M); _mist_and_light(); _grass()
+	_land(); _course(M, M.stone, M.brass); _engine(M); _camp_spots(); foot.append_array(Town.footprints()); town = Town.new(); town.world = self; add_child(town); town.build(); _trees(M); _rocks(M); _mist_and_light(); _grass()
 	ring_mesh = add(tor(1.80, 2.0), sh("spark", {"along": 6.0, "power": 1.6}))
 	hud = preload("res://hud.gd").new(); hud.world = self; add_child(hud)
 	sfx = Sfx.new(); sfx.world = self; add_child(sfx); sfx.place("engine", Vector3(12, hgt(12, -24) + 1.5, -24), .9, 7, 60); fx = Fx.new(); fx.world = self; add_child(fx); fx.setup()
@@ -206,7 +208,9 @@ func nearest_player(at: Vector3):
 func _on_died():
 	hud.toast("You died"); await get_tree().create_timer(2.0).timeout; respawn()
 
-func respawn(): player.teleport(Vector3(SPAWN.x, hgt(SPAWN.x, SPAWN.y) + .3, SPAWN.y), deg_to_rad(38))
+func respawn():
+	if net.mode != Net.OFF: var a := randf() * TAU; var p := Town.AT + Vector2(cos(a), sin(a)) * 3.0 + Vector2(0, 3); player.teleport(Vector3(p.x, hgt(p.x, p.y) + .3, p.y), 0); return # online, everyone starts in town
+	player.teleport(Vector3(SPAWN.x, hgt(SPAWN.x, SPAWN.y) + .3, SPAWN.y), deg_to_rad(38))
 
 func _physics_process(_d):
 	if Inp.tap("night"): set_time(hour + 1)
@@ -379,7 +383,7 @@ func _cypress(sd: int) -> Array:
 	return [Kit.merge(wd), st.commit(), Kit.lathe(prof, 18)]
 
 func _trees(M):
-	var spots := [[-8, 6, 1.0], [10, 2, 1.1], [-38, -8, 1.25], [-32, -28, 1.0], [4, -44, .95], [26, -34, 1.1], [-44, 18, 1.2], [20, 34, 1.2], [-14, 38, 1.1], [52, 34, 1.0], [-24, -68, 1.1], [30, -66, 1.1], [-66, -34, 1.35], [72, 24, 1.2], [84, -30, 1.3], [-70, 10, 1.3], [-64, -66, 1.2], [62, -62, 1.2], [0, 62, 1.3], [-46, 52, 1.2], [50, 70, 1.3], [-78, -40, 1.2], [70, -8, 1.0], [-30, 70, 1.3], [-6, -70, 1.0], [80, 60, 1.3], [-80, 44, 1.2], [-41, 14, .8], [23, 38, .8], [-69, -28, .9]]
+	var spots := [[-8, 6, 1.0], [10, 2, 1.1], [-38, -8, 1.25], [-32, -28, 1.0], [4, -44, .95], [26, -34, 1.1], [-44, 18, 1.2], [20, 34, 1.2], [-9, 44, 1.1], [52, 34, 1.0], [-24, -68, 1.1], [30, -66, 1.1], [-66, -34, 1.35], [72, 24, 1.2], [84, -30, 1.3], [-70, 10, 1.3], [-64, -66, 1.2], [62, -62, 1.2], [0, 62, 1.3], [-56, 56, 1.2], [50, 70, 1.3], [-78, -40, 1.2], [70, -8, 1.0], [-34, 74, 1.3], [-6, -70, 1.0], [80, 60, 1.3], [-80, 44, 1.2], [-41, 14, .8], [23, 38, .8], [-69, -28, .9]]
 	var kinds := [sh("leaf"), sh("leaf", {"top": Color(.36, .90, .70), "mid": Color(.10, .56, .60), "low": Color(.10, .22, .56)}), sh("leaf", {"top": Color(1.0, .68, .74), "mid": Color(.90, .32, .56), "low": Color(.36, .12, .48)})]; var cm := [Color(.55, .10, .30), Color(.08, .32, .48), Color(.45, .14, .42)]; var sets := [[], [], []]
 	for i in spots.size():
 		var t = spots[i]; var s: float = t[2]; var p := Vector3(t[0], hgt(t[0], t[1]), t[1]); sets[i % 3].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), p))
@@ -441,7 +445,7 @@ func _rocks(M):
 	var xs := [[], [], [], []]
 	for g in 26: # small families of stones, one big and a few little ones leaning on it
 		var x := rng.randf_range(-84, 84); var z := rng.randf_range(-82, 84)
-		if Rect2(6, -92, 38, 36).has_point(Vector2(x, z)) or CAMPS.any(func(c): return Vector2(x, z).distance_to(c[0]) < 13.0): continue
+		if Rect2(6, -92, 38, 36).has_point(Vector2(x, z)) or Vector2(x, z).distance_to(Town.AT) < 21.0 or CAMPS.any(func(c): return Vector2(x, z).distance_to(c[0]) < 13.0): continue
 		if Rect2(-29, -68, 20, 78).has_point(Vector2(x, z)) or Rect2(-14, -4, 62, 34).has_point(Vector2(x, z)) or Rect2(3, -34, 20, 20).has_point(Vector2(x, z)) or Vector2(x, z).distance_to(HILL) < 30: continue
 		for i in rng.randi_range(2, 5):
 			var s := rng.randf_range(1.0, 2.3) if i == 0 else rng.randf_range(.25, .8); var a := rng.randf() * TAU; var px := x + (cos(a) * 2.0 if i > 0 else 0.0); var pz := z + (sin(a) * 2.0 if i > 0 else 0.0); var k := rng.randi() % 4
