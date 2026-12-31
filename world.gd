@@ -25,6 +25,7 @@ var mats := {}
 var view_mats := {}
 var sfx: Sfx
 var fx: Fx
+var own: Avatar                 # your own body, as it stands in the world
 var weapons: Weapons
 var factory: Factory
 var builder: Builder
@@ -148,20 +149,19 @@ func _ready():
 	loose_mat = M.loose
 	var bt := func(lit: Color, shade: Color) -> Material: return sh("person", {"textured": true, "tex": load("res://tex/kit/bones.jpg"), "lit": lit, "shade": shade, "gloss": .28, "strokes": .35})
 	M.bone_skin = bt.call(Color(1.62, 1.50, 1.30), Color(.92, .72, .84)); M.bone_cool = bt.call(Color(1.42, 1.52, 1.56), Color(.66, .72, 1.0)); M.bone_dark = bt.call(Color(1.40, 1.08, .92), Color(.76, .46, .62)); M.bone_eye = sh("eye")
-	M.weapon = sh("person", {"textured": true, "tex": load("res://tex/kit/weapons.png"), "lit": Color(1.28, 1.36, 1.14), "shade": Color(.70, .80, .74), "gloss": .5, "strokes": .2}); M.zone = sh("zone"); M.zone_fill = sh("zone", {"fill": true}); M.swoosh = sh("swoosh")
+	M.weapon = sh("person", {"textured": true, "tex": load("res://tex/kit/weapons.png"), "lit": Color(1.10, 1.08, 1.0), "shade": Color(.70, .72, .80), "gloss": .5, "strokes": .2}); M.gun = sh("person", {"textured": true, "tex": load("res://tex/kit/gun.png"), "lit": Color(1.15, 1.12, 1.05), "shade": Color(.62, .60, .74), "gloss": .55, "strokes": .2}); M.zone = sh("zone"); M.zone_fill = sh("zone", {"fill": true}); M.swoosh = sh("swoosh")
 	for q in [["hex", Color(1, .16, .45), 3.0], ["beam", Color(1, .12, .10), 3.0]]: var e := StandardMaterial3D.new(); e.albedo_color = q[1]; e.emission_enabled = true; e.emission = q[1]; e.emission_energy_multiplier = q[2]; e.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL; e.rim_enabled = true; M[q[0]] = e
 	M.bone = pm.call(Color(1, .93, .76), Color(.66, .46, .44), {"gloss": .5}); M.cloth = pm.call(Color(.98, .80, .46), Color(.62, .32, .30), {"gloss": .1, "strokes": .8, "scale": .5}); M.cloth2 = pm.call(Color(.96, .34, .32), Color(.44, .10, .30), {"gloss": .1, "strokes": .8, "scale": .5}); M.grass_bit = pm.call(Color(.45, .84, .42), Color(.10, .42, .30), {"gloss": .1, "strokes": .2}); M.fire = sh("fire")
 	mats = M; var vm := {"view": true, "strokes": .30, "rim_k": .3}
 	for k in ["wood", "brass", "teal", "steel", "navy", "copper"]: view_mats[k] = (M[k] as ShaderMaterial).duplicate(); view_mats[k].set_shader_parameter("view", true); view_mats[k].set_shader_parameter("scale", 2.2); view_mats[k].set_shader_parameter("edge", .30); view_mats[k].set_shader_parameter("mist_k", 0.0)
 	view_mats.spark = (M.spark as ShaderMaterial).duplicate(); view_mats.spark.set_shader_parameter("view", true); view_mats.spark.set_shader_parameter("along", 6.0); view_mats.spark.set_shader_parameter("power", 1.3)
-	view_mats.gun = pm.call(Color(.20, .50, .56), Color(.055, .110, .235), vm.merged({"gloss": .50, "strokes": .24, "scale": 3.0, "edge": .34, "edge_col": Color(.62, .92, .90), "mist_k": 0.0}, true)); view_mats.walnut = pm.call(Color(1.0, .56, .25), Color(.50, .160, .165), vm.merged({"gloss": .35, "strokes": .50, "scale": 2.4, "edge": .20, "mist_k": 0.0}, true))
-	view_mats.glove = pm.call(Color(.86, .46, .24), Color(.40, .13, .16), vm.merged({"gloss": .35, "scale": 3.0, "mist_k": 0.0})); view_mats.sleeve = pm.call(Color(.30, .36, .62), Color(.12, .11, .30), vm.merged({"gloss": .2, "scale": 3.0, "mist_k": 0.0}))
+	for k in ["gun", "weapon"]: view_mats[k] = (M[k] as ShaderMaterial).duplicate(); view_mats[k].set_shader_parameter("view", true); view_mats[k].set_shader_parameter("lit", Color(.92, .92, .90)); view_mats[k].set_shader_parameter("shade", Color(.80, .80, .92))
 	player = Player.new(); add_child(player); net = Net.new(); net.name = "Net"; net.world = self; add_child(net)
 	_land(); _course(M, M.stone, M.brass); _engine(M); _camp_spots(); foot.append_array(Town.footprints()); town = Town.new(); town.world = self; add_child(town); town.build(); _trees(M); _rocks(M); _mist_and_light(); _grass()
 	ring_mesh = add(tor(1.80, 2.0), sh("spark", {"along": 6.0, "power": 1.6}))
 	hud = preload("res://hud.gd").new(); hud.world = self; add_child(hud)
 	sfx = Sfx.new(); sfx.world = self; add_child(sfx); sfx.place("engine", Vector3(12, hgt(12, -24) + 1.5, -24), .9, 7, 60); fx = Fx.new(); fx.world = self; add_child(fx); fx.setup()
-	weapons = Weapons.new(); weapons.world = self; weapons.player = player; player.cam.add_child(weapons); player.died.connect(_on_died); _make_camps()
+	own = Avatar.new(); own.own = true; own.world = self; add_child(own); weapons = Weapons.new(); weapons.world = self; weapons.player = player; player.cam.add_child(weapons); player.died.connect(_on_died); _make_camps()
 	factory = Factory.new(); factory.world = self; add_child(factory); factory.setup(); builder = Builder.new(); builder.world = self; builder.fac = factory; builder.player = player; add_child(builder); builder.setup()
 	if OS.get_cmdline_user_args().is_empty(): factory.saving = true; factory.load_save()
 	respawn(); net.start_from_args()

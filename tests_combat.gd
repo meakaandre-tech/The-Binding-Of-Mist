@@ -87,9 +87,14 @@ func run() -> bool:
 	p.hp = 5; p._safe = 0; p.hurt(20, cp); var died := p.dead; await t.sec(2.4); t.ok("Death, then back at the start", died and not p.dead and p.hp > 99 and Vector2(p.global_position.x, p.global_position.z).distance_to(world.SPAWN) < 3); t.ok("Cleared camps stay cleared", k.cleared and k.left() == 0)
 	var nb: int = world.find_children("*", "StaticBody3D", true, false).size(); world._make_camps(); await t.f(4); world._make_camps(); await t.f(4); t.ok("Restarting leaves nothing behind", world.find_children("*", "StaticBody3D", true, false).size() == nb and world.camps.size() == 3 and world.camps[0].left() == world.camps[0].total, nb)
 	var kinds := {}; for sb0 in world.find_children("*", "StaticBody3D", true, false): var mk: String = sb0.get_meta("made_of", "none"); kinds[mk] = kinds.get(mk, 0) + 1
+	W.current = 1; W.reload_t = 0; W.ammo = 20; await t.sec(.2); var h: Transform3D = Gear.fk(W.arms.sk, "Pistol_Aim_Neutral", 0.0)[W.arms.sk.find_bone("hand_r")]; var ahead := (h.basis * W.arms.gun.transform.basis * Vector3(0, 0, -1)).normalized(); t.ok("The gun points where you look", ahead.dot(Vector3(0, 0, 1)) > .999, ahead); W.current = 0
+	var names := Avatar.moves().get_animation_list(); var missing := Arms.BASES.filter(func(x): return not x in names) + ["Pistol_Reload", "Pistol_Shoot"].filter(func(x): return not x in names); for k0 in Weapons.SWINGS.values(): if not k0.clip in names or k0.has("after") and not k0.after in names: missing.append(k0.clip)
+	for k0 in Arsenal.KINDS: for a0 in k0.attacks: if not a0.clip in names: missing.append(a0.clip)
+	t.ok("Every move has its animation", missing.is_empty(), missing)
 	t.ok("Trees are wood, ground is ground", kinds.get("wood", 0) > 10 and kinds.get("ground", 0) == 1 and kinds.get("metal", 0) >= 3 and not kinds.has("none"), kinds)
 	for mk in ["wood", "metal", "cloth", "ground", "stone"]: var sb := StaticBody3D.new(); sb.set_meta("made_of", mk); world.impact({"collider": sb, "position": p.global_position, "normal": Vector3.UP}); sb.free()
 	fresh(); return true
+func lambda_(v: Vector3) -> String: return "(%.2f %.2f %.2f)" % [-v.x, v.y, v.z] # right, up, forward
 func shots(m: String):
 	p = world.player; world.hud.pause(false); world.hud.help.visible = false; c = FakeCamp.new(); world.add_child(c); var W: Weapons = world.weapons; var k: Camp = world.camps[1]; var cp := k.global_position
 	if m.begins_with("fightkind"): # every attack of some kinds, a strip of moments each
@@ -108,6 +113,29 @@ func shots(m: String):
 			img.blit_rect(sh, Rect2i(0, 270, 1600, 330), Vector2i(0, 330 * row)); row += 1; for g in gs: g.queue_free()
 			c.members = []; await t.f(2)
 		img.save_png("/tmp/%s.png" % m); get_tree().quit(); return
+	if m.begins_with("fightfp"): # library moves as seen from your own eyes: clip,from,to,gun?;...
+		RenderingServer.render_loop_enabled = false; get_viewport().scaling_3d_scale = .4; world.sun.shadow_enabled = false; for g0 in world.grass: g0.visible = false
+		world.hud.visible = false; for q in W.get_children(): q.visible = false
+		W.set_process(false); W.set_physics_process(false); p.teleport(Vector3(4, world.hgt(4, 30) + .2, 30)); await t.f(20); p.set_physics_process(false); p.head.rotation.x = 0; p.cam.rotation = Vector3.ZERO; var A := Arms.new(); p.cam.add_child(A); A.setup(world, 0); A.tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL; p.cam.fov = 90
+		if FileAccess.file_exists("/tmp/fpn.txt"):
+			for line in FileAccess.get_file_as_string("/tmp/fpn.txt").strip_edges().split("\n"):
+				var c1 := line.split(","); A.place(Vector3.ZERO); A._full = 1; var a0 := float(c1[1]); var b0 := float(c1[2]); var out := c1[0]
+				for i in 9:
+					A._ab = A._on; for z in 6: A.act(c1[0], lerpf(a0, b0, i / 8.0), .1); A.tree.advance(.001)
+					A._ab = A._on; A.tree.set("parameters/ab/blend_amount", A._ab); A.tree.advance(.0001)
+					var ch := A.sk.find_bone("spine_03"); var L := A.sk.get_bone_global_rest(ch) * A.sk.get_bone_global_pose(ch).affine_inverse(); var hr := L * A.sk.get_bone_global_pose(A.sk.find_bone("hand_r")); var hl := (L * A.sk.get_bone_global_pose(A.sk.find_bone("hand_l"))).origin; var d := (hr * A.sword.transform).basis.y.normalized(); var e := A.eye; var sho := lambda_(hr.origin - e)
+					out += "\n   %.2f R%s L%s blade%s chestyaw %.0f" % [lerpf(a0, b0, i / 8.0), sho, lambda_(hl - e), lambda_(d), rad_to_deg((A.sk.get_bone_global_pose(ch) * A.sk.get_bone_global_rest(ch).affine_inverse()).basis.get_euler().y)]
+				print("BOW " + out)
+			get_tree().quit(); return
+		var rows := FileAccess.get_file_as_string("/tmp/fp.txt").strip_edges().split("\n"); var img := Image.create(400 * 6, 225 * rows.size(), false, Image.FORMAT_RGB8); var r := 0
+		for line in rows:
+			var c0 := line.split(","); var off := Vector3(float(c0[4]), float(c0[5]), float(c0[6])); A.gun.visible = c0[3] == "1"; A.sword.visible = c0[3] != "1"; A.reach.use(["sword", "gun", "run"][int(c0[3])], 1.0)
+			for i in 6:
+				A.place(off, Vector3(float(c0[7]), 0, 0) if c0.size() > 7 else Vector3.ZERO); A._full = 1; A._ab = A._on; for z in 12: A.act(c0[0], lerpf(float(c0[1]), float(c0[2]), i / 5.0), .1); A.tree.advance(.001)
+				RenderingServer.render_loop_enabled = true; for z in 2: await RenderingServer.frame_post_draw
+				var im: Image = get_viewport().get_texture().get_image(); im.resize(400, 225, Image.INTERPOLATE_BILINEAR); im.convert(Image.FORMAT_RGB8); RenderingServer.render_loop_enabled = false; img.blit_rect(im, Rect2i(0, 0, 400, 225), Vector2i(400 * i, 225 * r))
+			r += 1
+		img.save_png("/tmp/fp.png"); get_tree().quit(); return
 	if m == "fightms": # what a camp's worth of skeletons costs to think and move
 		p.set_physics_process(false); var o1 := cp + Vector3(9, 0, 9); p.global_position = Vector3(o1.x, world.hgt(o1.x, o1.z), o1.z); var gs := []; for j in 8: var g := gob(p.global_position + Vector3(j - 4, .1, -5), j, false); g._tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL; g.state = Skeleton.G.WINDUP; g._dur = 1.0; gs.append(g)
 		var t0 := Time.get_ticks_usec(); for z in 200: for g in gs: g._t = fmod(z * .008, 1.0); g._animate(.008)
@@ -159,38 +187,11 @@ func shots(m: String):
 			if i == 0: W._fire(); await get_tree().process_frame
 			await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("/home/claude/g%d.png" % i); p.set_physics_process(true); W.set_physics_process(true); p.dead = false; W.reload_t = 0
 		get_tree().quit(); return
-	if m.begins_with("fightswing"): # one attack, frame by frame, against a skeleton
-		var nm := m.trim_prefix("fightswing"); var q3 := cp + Vector3(9, 0, 9); q3.y = world.hgt(q3.x, q3.z) + .2; for x in k.members: x._go(Skeleton.G.IDLE); x.set_physics_process(false)
-		p.teleport(q3, deg_to_rad(45)); W.current = 0; p.head.rotation.x = -.12; await t.f(6); p.set_physics_process(false); W.set_physics_process(false)
-		var g3 := gob(p.global_position + Basis(Vector3.UP, p.rotation.y) * Vector3(.1, 0, -2.0)); g3._yaw = p.rotation.y + PI; for z in 20: g3._animate(.03)
-		W._begin(nm); var T: Array = [0.0, .04, .10, .19, .215, .235, .255, .275, .30, .34, .42, .52, .55, .59, .64, .74] if nm != "heavy" else [0.0, .03, .06, .085, .10, .12, .14, .16, .19, .22, .28, .40, .50, .54, .60, .70]
-		for i in 16:
-			var was: float = W._st; W._st = T[i]
-			if was < W._swing.hit and T[i] >= W._swing.hit: W._strike(); W._stop = 0
-			for n in 3: await get_tree().process_frame
-			await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("/home/claude/w%02d.png" % i)
-		get_tree().quit(); return
+	if m.begins_with("fightme"): await me(m.trim_prefix("fightme")); return
 	if m == "fightwood": # hitting a tree
 		var tb: StaticBody3D = null; for x0 in world.find_children("*", "StaticBody3D", true, false): if x0.get_meta("made_of", "") == "wood" and x0.get_parent() == world and x0.position.distance_to(Vector3(0, 0, 40)) < 60: tb = x0; break
 		var tp := tb.global_position + Vector3(0, 0, 2.3); tp.y = world.hgt(tp.x, tp.z) + .2; p.teleport(tp, 0); W.current = 0; await t.f(10); p.set_physics_process(false); W.set_physics_process(false); p.head.rotation.x = -.05
 		W._begin("light_r"); W._st = .30; W._tl = .30; W._strike(); W._stop = 0; await t.f(9); await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("/home/claude/tree.png"); get_tree().quit(); return
-	if m == "fightaim": # held, aimed, and mid shot
-		p.teleport(cp + Vector3(9, 1, 9), deg_to_rad(45)); W.current = 1; p.head.rotation.x = -.10; await t.f(5); p.set_physics_process(false); W.set_physics_process(false)
-		for i in 3:
-			W.aim = [0.0, 1.0, 0.0][i]
-			for n in 5: await get_tree().process_frame
-			if i == 2: W._fire()
-			await RenderingServer.frame_post_draw; await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("/home/claude/g%d.png" % i)
-		get_tree().quit(); return
-	if m == "fightreload":
-		var q4 := cp + Vector3(9, 0, 9); q4.y = world.hgt(q4.x, q4.z) + .2; for x in k.members: x._go(Skeleton.G.IDLE); x.set_physics_process(false)
-		p.teleport(q4, deg_to_rad(45)); W.current = 1; W.ammo = 0; p.head.rotation.x = -.10; await t.f(6); p.set_physics_process(false); W.set_physics_process(false); W._run = 0
-		var U := [.0, .08, .16, .22, .27, .32, .50, .57, .62, .67, .72, .78, .83, .87, .90, .96]
-		for i in 16:
-			W.reload_t = Weapons.RELOAD * (1 - U[i]) if i > 0 else 0.0; RenderingServer.render_loop_enabled = true
-			for n in 3: await get_tree().process_frame
-			await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("/home/claude/w%02d.png" % i)
-		get_tree().quit(); return
 	if m == "fightrun": # a scripted fight, saved as a strip of frames
 		var c0: Vector3 = k.global_position; var st := c0 + Vector3(12, 0, 5); st.y = world.hgt(st.x, st.z) + .3; p.teleport(st, atan2(12, 5)); p.hp = 100; W.current = 0; await t.f(30); t.sprint(); var shot := 0
 		for i in 1500:
@@ -220,3 +221,30 @@ func shots(m: String):
 		if i == 5: world.fx.chips(gs[1].centre(), Vector3.UP, world.mats.skeleton, 14, 5); world.hud.mark(true); await RenderingServer.frame_post_draw; await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("/home/claude/f%d.png" % i); wipe(); c.members = []; p.set_physics_process(true)
 	get_tree().quit()
+
+var _img: Image
+var _n := 0
+func snap(): # one small picture in the sheet; nothing is drawn in between, so this needs --fixed-fps
+	RenderingServer.render_loop_enabled = true
+	for z in 2: await RenderingServer.frame_post_draw
+	var im: Image = get_viewport().get_texture().get_image(); im.resize(533, 300, Image.INTERPOLATE_BILINEAR); im.convert(Image.FORMAT_RGB8); _img.blit_rect(im, Rect2i(0, 0, 533, 300), Vector2i(533 * (_n % 4), 300 * (_n / 4))); _n += 1; RenderingServer.render_loop_enabled = false
+func me(only := ""): # you, doing everything, through the real game code
+	RenderingServer.render_loop_enabled = false; get_viewport().scaling_3d_scale = .5; for g0 in world.grass: g0.visible = false
+	world.sun.shadow_enabled = false; world.hud.visible = false; _img = Image.create(533 * 4, 300 * 9, false, Image.FORMAT_RGB8); var W: Weapons = world.weapons; var F := Vector3(4, world.hgt(4, 30) + .2, 30)
+	W.current = 0; await t.at(F); await t.sec(.6)
+	if only in ["", "1"]:
+		await snap(); for k in ["light_r", "light_l", "sprint", "heavy"]:
+			W._begin(k); for x in {"light_r": [.23, .26, .32], "light_l": [.20, .23], "sprint": [.16], "heavy": [.14]}[k]:
+				while not W._swing.is_empty() and W._st < x: await get_tree().process_frame
+				await snap()
+			W._swing = {}; await t.sec(.05)
+	if only in ["", "2"]:
+		await t.sprint(); await t.sec(.5); for i in 3: await t.sec(.14); await snap()
+		t.clear(); await t.sec(.5); p.head.rotation.x = -1.2; await t.sec(.3); await snap(); p.head.rotation.x = 0
+		W.current = 1; W.ammo = 20; await t.sec(.6); await snap(); W._fire(); await t.f(2); await snap(); t.dn("aim"); await t.sec(.6); await snap(); W._fire(); await t.f(2); await snap(); t.up("aim"); await t.sec(.4)
+		W.reload_t = Weapons.RELOAD; for x in [.08, .14, .20, .28, .36, .42, .48, .52, .58, .70, .82, .95]:
+			while W.reload_t > 0 and 1 - W.reload_t / Weapons.RELOAD < x: await get_tree().process_frame
+			await snap()
+		await t.sprint(); await t.sec(.5); for i in 3: await t.sec(.14); await snap()
+		t.dn("crouch"); await t.f(12); await snap(); p.head.rotation.x = -.7; await t.f(3); await snap(); t.clear()
+	_img.save_png("/tmp/me%s.png" % only); get_tree().quit()

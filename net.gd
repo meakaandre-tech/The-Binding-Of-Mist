@@ -100,7 +100,7 @@ func join(where: String) -> bool:
 
 func _enter(): # your own world is put away, and everyone starts from the same one
 	if world.factory.saving: world.factory.save(); world.factory.saving = false
-	world.builder.set_on(false); world.factory.wipe(); world._make_camps(); world.respawn()
+	world.builder.set_on(false); world.factory.wipe(); world._make_camps(); world.respawn(); if not alone: world.weapons.dress()
 
 func leave(why := ""):
 	if mode == OFF: return
@@ -108,6 +108,7 @@ func leave(why := ""):
 	print("Left: " + why); get_tree().reload_current_scene.call_deferred()
 func _exit_tree(): if mode != OFF: multiplayer.multiplayer_peer.close()
 
+func look() -> int: return 0 if mode != CLIENT else multiplayer.get_unique_id() # which body and clothes you wear, the same on every screen
 func count() -> int: return avatars.size() + (0 if alone else 1)
 
 # ---- people coming and going

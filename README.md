@@ -39,13 +39,14 @@ Open `project.godot` in Godot 4.8 and press F5.
 | `shot.gd`, `zone.gd` | Arrows, bolts, hatchets and hexes; shockwaves, arrow rain and bone spikes |
 | `factory.gd` | The factory: machines, belts, spark, recipes, costs and saving. Numbers are at the top |
 | `builder.gd`, `shapes.gd` | Build mode, and the placeholder building models |
-| `art/` | Blender files. `smg.py` rebuilds `smg.blend` and `models/smg.glb` |
+| `art/` | Blender files. `gear.py` readies the gun from its pack. `smg.py` makes the older gun, no longer used |
+| `arms.gd`, `gear.gd` | Your own arms in first person, moved by the library animations, and how hands hold the sword and gun |
 | `net.gd`, `avatar.gd` | Online play: the server, joining, and how other players look |
 | `town.gd`, `art/town.py` | The first town, and the script that builds its houses from the village pack |
 | `art/skeleton.py`, `art/fights.py` | Rigs the skeleton, readies the weapons, and animates the attacks |
 | `art/people.py` | Dresses the character models and gathers the animations they use |
 | `sfx.gd`, `fx.gd` | Sounds made in code, and chips, puffs and tracers |
-| `tests.gd`, `tests_combat.gd`, `tests_factory.gd` | 28 movement, 50 combat and 33 factory checks: `godot --headless --fixed-fps 120 --path . -- test` |
+| `tests.gd`, `tests_combat.gd`, `tests_factory.gd` | 28 movement, 56 combat and 33 factory checks: `godot --headless --fixed-fps 120 --path . -- test` |
 | `tests_net.sh`, `tests_net.gd` | 24 online checks with a real server and three players: `./tests_net.sh path/to/godot` |
 | `tour.gd` | Measures frame rates and saves pictures: run a build with `-- tour` |
 

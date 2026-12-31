@@ -6,9 +6,12 @@ const LOCO := ["Idle_Loop", "Jog_Fwd_Loop", "Sprint_Loop", "Crouch_Idle_Loop", "
 const ARMS := ["Sword_Idle", "Sword_Regular_A", "Sword_Regular_B", "Sword_Regular_C", "Pistol_Reload"]
 const PACE := {"Jog_Fwd_Loop": 5.2, "Sprint_Loop": 8.2, "Crouch_Fwd_Loop": 1.9, "Walk_Loop": 1.6} # how fast each one looks right, in m/s
 
+const LENS := 1.664             # your own arms are drawn as if through a 62 degree lens, so a wide view doesn't stretch them
+
 static var _lib: AnimationLibrary
 var world
 var id := 0
+var own := false                # this is you: legs and a shadow only, your arms are drawn by arms.gd
 var title := "Player"
 var hp := Player.HP_MAX
 var dead := false
@@ -24,8 +27,9 @@ var _tree: AnimationTree
 var _sword: Node3D
 var _gun: Node3D
 var _tag: Label3D
-var _palm := Vector3.ZERO
 var _loco := ""
+var _sk: Skeleton3D
+var _back := Vector3.ZERO
 var _arm := ""
 var _swing := 9.0
 var _heavy := false
@@ -49,20 +53,51 @@ static func moves() -> AnimationLibrary: # only the parts that move, and loops t
 				a.track_set_path(i, NodePath("Skeleton3D:" + bone))
 			_lib.add_animation(n, a)
 		s.free()
-	return _lib
+	var g0 := _lib.get_animation("Sword_Regular_A"); var g := Animation.new(); g.length = 1.0; g.loop_mode = Animation.LOOP_LINEAR # the guard that the sword moves start and end in
+	for i in g0.get_track_count(): var j := g.add_track(g0.track_get_type(i)); g.track_set_path(j, g0.track_get_path(i)); g.track_insert_key(j, 0.0, g0.track_get_key_value(i, 0))
+	_lib.add_animation("Sword_Guard", g); return _lib
 
+static func body(look: int) -> Node3D: return load("res://models/%s.glb" % ("female" if look % 2 == 1 else "male")).instantiate()
+## Skin, hair and clothes for one person. view: for the arms in front of your own camera
+static func dress(world, look: int, view := false) -> Dictionary:
+	var girl := look % 2 == 1; var skin: Array = SKINS[look % SKINS.size()]; var cl: Color = CLOTH[(look / 2) % CLOTH.size()]; var k := "female" if girl else "male"; var v := {"view": view}
+	var tx := func(a: String, d: Dictionary) -> Material: return world.sh("person", d.merged({"textured": true, "tex": load("res://tex/kit/%s.jpg" % a), "nrm": load("res://tex/kit/%s_n.jpg" % k) if a == k else null}).merged(v))
+	return {"Skin": tx.call(k, {"lit": skin[0], "shade": skin[1], "gloss": .35, "strokes": .2}), "Hair": tx.call("hair2" if girl else "hair1", {"lit": Color(1.1, 1.0, .95), "shade": Color(.55, .45, .6)}), "Eyes": tx.call("eye", {"lit": Color(1.1, 1.1, 1.1), "shade": Color(.8, .8, .9), "gloss": .8, "strokes": 0.0}),
+		"Tunic": world.sh("person", {"lit": cl, "shade": Color(cl.r * .40, cl.g * .36, cl.b * .62), "strokes": .6, "gloss": .12}.merged(v)), "Trousers": world.sh("person", {"lit": Color(.36, .30, .34), "shade": Color(.15, .12, .24), "strokes": .6, "gloss": .1}.merged(v)), "Leather": world.sh("person", {"lit": Color(.58, .34, .20), "shade": Color(.24, .11, .14), "strokes": .5, "gloss": .4}.merged(v))}
+static var _parts := {}
+## Only the arms of a body, or everything except the arms and head
+static func part(m: Mesh, sk: Skeleton3D, what: String) -> Mesh:
+	var key := [m, what]; if _parts.has(key): return _parts[key]
+	var keep := {}; for b in sk.get_bone_count():
+		var q := b; var arm := false; var up := false
+		while q >= 0: var n := sk.get_bone_name(q); arm = arm or n.begins_with("clavicle"); up = up or n.begins_with("clavicle") or n == "neck_01"; q = sk.get_bone_parent(q)
+		if (arm if what == "arms" else not up): keep[b] = true
+	var o := ArrayMesh.new()
+	for s in m.get_surface_count():
+		var bare: float = absf(sk.get_bone_global_rest(sk.find_bone("lowerarm_l")).origin.x) - .09 if what == "arms" and m.surface_get_material(s).resource_name == "Skin" else -1.0 # no bare shoulder poking through the sleeve
+		var a := m.surface_get_arrays(s); var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]; var bo: PackedInt32Array = a[Mesh.ARRAY_BONES]; var we: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]; var n := bo.size() / (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size(); var ok := PackedByteArray(); ok.resize(bo.size() / n)
+		for i in ok.size():
+			var w := 0.0
+			for j in n: if keep.has(bo[i * n + j]): w += we[i * n + j]
+			ok[i] = 1 if w > .5 and absf((a[Mesh.ARRAY_VERTEX] as PackedVector3Array)[i].x) > bare else 0
+		var out := PackedInt32Array(); for i in range(0, ix.size(), 3): if ok[ix[i]] and ok[ix[i + 1]] and ok[ix[i + 2]]: out.append_array(ix.slice(i, i + 3))
+		if out.is_empty(): continue
+		a[Mesh.ARRAY_INDEX] = out; o.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, m.surface_get_format(s) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS); o.surface_set_material(o.get_surface_count() - 1, m.surface_get_material(s))
+	_parts[key] = o; return o
+
+func rebuild():
+	for c in get_children(): c.free()
+	_loco = ""; _arm = ""; _ready()
 func _ready():
-	_rig = Node3D.new(); add_child(_rig); var girl := id % 2 == 1; var m: Node3D = load("res://models/%s.glb" % ("female" if girl else "male")).instantiate(); _rig.add_child(m); m.rotation.y = PI # the pack's people face the other way
-	var sk: Skeleton3D = m.find_children("*", "Skeleton3D", true, false)[0]; sk.name = "Skeleton3D"; _mesh = m.find_children("*", "MeshInstance3D", true, false)[0]; _mesh.extra_cull_margin = 1.0
-	var skin: Array = SKINS[id % SKINS.size()]; var cl: Color = CLOTH[(id / 2) % CLOTH.size()]; var k := "female" if girl else "male"; var tx := func(a: String, d: Dictionary) -> Material: return world.sh("person", d.merged({"textured": true, "tex": load("res://tex/kit/%s.jpg" % a), "nrm": load("res://tex/kit/%s_n.jpg" % k) if a == k else null}))
-	var M := {"Skin": tx.call(k, {"lit": skin[0], "shade": skin[1], "gloss": .35, "strokes": .2}), "Hair": tx.call("hair2" if girl else "hair1", {"lit": Color(1.1, 1.0, .95), "shade": Color(.55, .45, .6)}), "Eyes": tx.call("eye", {"lit": Color(1.1, 1.1, 1.1), "shade": Color(.8, .8, .9), "gloss": .8, "strokes": 0.0}),
-		"Tunic": world.sh("person", {"lit": cl, "shade": Color(cl.r * .40, cl.g * .36, cl.b * .62), "strokes": .6, "gloss": .12}), "Trousers": world.sh("person", {"lit": Color(.36, .30, .34), "shade": Color(.15, .12, .24), "strokes": .6, "gloss": .1}), "Leather": world.sh("person", {"lit": Color(.58, .34, .20), "shade": Color(.24, .11, .14), "strokes": .5, "gloss": .4})}
+	var look := 0 if id == 1 else id; _rig = Node3D.new(); add_child(_rig); var m := body(look); _rig.add_child(m); m.rotation.y = PI # the pack's people face the other way
+	var sk: Skeleton3D = m.find_children("*", "Skeleton3D", true, false)[0]; sk.name = "Skeleton3D"; _sk = sk; _mesh = m.find_children("*", "MeshInstance3D", true, false)[0]; _mesh.extra_cull_margin = 1.0; var M := dress(world, look)
 	for i in _mesh.mesh.get_surface_count(): _mesh.set_surface_override_material(i, M[_mesh.mesh.surface_get_material(i).resource_name])
 	_build_tree(sk)
-	# the same sword and gun you carry, with ordinary materials
-	var hand := BoneAttachment3D.new(); hand.bone_name = "hand_r"; sk.add_child(hand)
-	_sword = _copy(world.weapons._sword, .80); _gun = _copy(world.weapons._model, 1.0); hand.add_child(_sword); hand.add_child(_gun); _palm = sk.get_bone_rest(sk.find_bone("middle_01_r")).origin * .8; _sword.position = _palm
-	_tag = Label3D.new(); _tag.text = title; _tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED; _tag.font_size = 44; _tag.outline_size = 12; _tag.pixel_size = .0045; _tag.modulate = Color(1, .95, .84); _tag.outline_modulate = Color(.06, .03, .07, .9); _tag.position.y = 2.12; add_child(_tag); visible = false
+	_sword = Gear.sword(world); _gun = Gear.gun(world); Gear.hold(sk, _sword, "hand_r"); Gear.hold(sk, _gun, "hand_r"); Gear.level(sk, _gun)
+	if own:
+		var legs: MeshInstance3D = _mesh.duplicate(); legs.mesh = part(_mesh.mesh, sk, "legs"); _mesh.get_parent().add_child(legs); legs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; for i in legs.mesh.get_surface_count(): legs.set_surface_override_material(i, M[legs.mesh.surface_get_material(i).resource_name])
+		_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; for n in [_sword, _gun]: for i in n.find_children("*", "MeshInstance3D", true, false): i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	_tag = Label3D.new(); _tag.text = title; _tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED; _tag.font_size = 44; _tag.outline_size = 12; _tag.pixel_size = .0045; _tag.modulate = Color(1, .95, .84); _tag.outline_modulate = Color(.06, .03, .07, .9); _tag.position.y = 2.12; add_child(_tag); visible = false; if own: _tag.text = ""
 
 ## Legs play one move while the arms hold, swing, aim or reload over the top of it.
 func _build_tree(sk: Skeleton3D):
@@ -84,34 +119,29 @@ func _build_tree(sk: Skeleton3D):
 	bt.add_node("over", over); bt.connect_node("over", 0, "pace"); bt.connect_node("over", 1, "which"); bt.connect_node("output", 0, "over")
 	_tree = AnimationTree.new(); _tree.tree_root = bt; sk.get_parent().add_child(_tree); _tree.anim_player = _tree.get_path_to(ap); _tree.root_node = _tree.get_path_to(sk.get_parent()); _tree.active = true
 
-func _copy(n: Node3D, s: float) -> Node3D:
-	var o := Node3D.new(); var c := n.duplicate(); c.transform = Transform3D(); o.add_child(c); c.scale = Vector3.ONE * s; c.visible = true
-	for i: MeshInstance3D in c.find_children("*", "MeshInstance3D", true, false):
-		i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		if i.material_override: i.material_override = _plain(i.material_override)
-		for q in i.get_surface_override_material_count(): if i.get_surface_override_material(q): i.set_surface_override_material(q, _plain(i.get_surface_override_material(q)))
-	return o
-func _plain(m: Material) -> Material:
-	if not m is ShaderMaterial: return m
-	if not world._cache.has(m): var d: ShaderMaterial = m.duplicate(); d.set_shader_parameter("view", false); world._cache[m] = d
-	return world._cache[m]
-
 func heard(e: Array): clock.heard(e[0]); track.add(e)
 func newest() -> Vector3: return track.q[-1][1] if not track.q.is_empty() else global_position
 func hurt(dmg: float, from: Vector3, push := 1.0): if not dead: world.net.hurt_player(id, dmg, from, push)
 func act(what: int, v: Vector3):
 	if what == Net.SHOT:
-		shots += 1; var a := _gun.global_transform * Vector3(0, .06, -.34); world.fx.tracer(a, v, true); world.sfx.at("shot", a, .55)
-	elif what == Net.SWING: _swing = 0; _heavy = v.x > .5; _left = not _left and not _heavy; world.sfx.at("heavy" if _heavy else "swing", global_position + Vector3.UP, .7)
+		shots += 1; var a: Vector3 = _gun.global_transform * (_gun.get_child(0).transform * Gear.MUZZLE); world.fx.tracer(a, v, true); world.sfx.at("shot", a, .55)
+	elif what == Net.SWING: swing(v.x > .5); world.sfx.at("heavy" if _heavy else "swing", global_position + Vector3.UP, .7)
 
+func swing(big: bool): _swing = 0; _heavy = big; _left = not _left and not _heavy
 func _process(dt):
+	if own:
+		var p: Player = world.player; visible = not p.dead; if not visible or DisplayServer.get_name() == "headless": return
+		var W: Weapons = world.weapons; _swing += dt; velocity = p.velocity; pitch = p.head.rotation.x; state = p.state; _flags = (2 if p.is_on_floor() else 0) | (4 if p._shape.height < 1.5 else 0) | (8 if W.current == 1 else 0) | (16 if W.reload_t > 0 else 0)
+		pose(dt, p.rotation.y); var hd := _rig.global_basis * (Basis(Vector3.UP, PI) * _sk.get_bone_global_pose(_sk.find_bone("Head")).origin); hd.y = 0; var back := Basis(Vector3.UP, p.rotation.y).z * .17 - hd # your head stays just behind the camera, however the body leans
+		_back = _back.lerp(back, 1 - exp(-12 * dt)); global_position = p.global_position + _back; return
 	var e := track.at(clock.there() - (.0 if world.net.alone else Net.BEHIND)); if e.is_empty(): return
 	visible = true; var was := hp; global_position = e[1]; velocity = e[2]; pitch = e[4]; state = e[5][0]; _flags = e[5][1]; hp = e[5][2]; dead = _flags & 1
 	if hp < was - 1: _flash = 1
 	_flash = maxf(0, _flash - dt * 6); _swing += dt; if DisplayServer.get_name() != "headless": pose(dt, e[3])
 
 func pose(dt: float, yaw: float):
-	_mesh.set_instance_shader_parameter("flash", _flash); var flat := Vector3(velocity.x, 0, velocity.z); var sp := flat.length(); var ground := _flags & 2 > 0; var gun := _flags & 8 > 0; var face := -Basis(Vector3.UP, yaw).z; var go := "Idle_Loop"; var low := _flags & 4 > 0
+	if not own: _mesh.set_instance_shader_parameter("flash", _flash)
+	var flat := Vector3(velocity.x, 0, velocity.z); var sp := flat.length(); var ground := _flags & 2 > 0; var gun := _flags & 8 > 0; var face := -Basis(Vector3.UP, yaw).z; var go := "Idle_Loop"; var low := _flags & 4 > 0
 	if dead: go = "Death01"
 	elif state == Player.S.SLIDE: go = "Slide_Loop"
 	elif state == Player.S.DASH: go = "Sprint_Loop"
@@ -130,9 +160,9 @@ func pose(dt: float, yaw: float):
 	if arm != _arm or (_swing <= dt * 1.5 and not gun): _arm = arm; _tree.set("parameters/arms/transition_request", arm)
 	_tree.set("parameters/beat/scale", beat); var firing := 0.0 if _flags & 16 else 1.0
 	_tree.set("parameters/which/blend_amount", firing if gun else 0.0); _tree.set("parameters/aim/blend_amount", clampf(pitch / .9, -1, 1)); _tree.set("parameters/over/blend_amount", 0.0 if dead or state == Player.S.SLIDE and not gun and _swing > .55 else 1.0)
-	if gun: _gun.rotation_degrees = Vector3(80.0 - 41.0 * pitch * firing, -10, -7); _gun.position = _palm + _gun.basis * Vector3(.0, .055, -.075) # sits in the palm and points where they look
 	_sword.visible = not gun and not dead; _gun.visible = gun and not dead; _tag.visible = not dead
 	# hips turn towards the way they are going, so running sideways doesn't skate
 	var side := 0.0; if ground and sp > 1 and not dead and state == Player.S.NORMAL: var d := flat.normalized() * back; side = clampf(wrapf(atan2(-d.x, -d.z) - yaw, -PI, PI), -.9, .9)
 	_turn = lerpf(_turn, side, 1 - exp(-10 * dt)); _rig.rotation.y = yaw + _turn * .6
+	if own: return
 	if ground and sp > 2 and not low: _step += sp * dt; if _step > (2.6 if sp > 7 else 2.0): _step = 0; world.sfx.at("step", global_position, .3)
