@@ -1,9 +1,9 @@
 class_name Guns
 ## Guns are built from parts, and every part brings numbers with it. This is the place to tune them.
 ## A part is {"s": slot, "g": the gun it was made for, "q": quality 0-4, "r": how lucky this one is}. A gun is {"n": name, "p": {slot: part}}.
-const SLOTS := ["Chamber", "Barrel", "Grip", "Stock", "Magazine", "Sight"]
-const TITLE := {"Chamber": "Core", "Barrel": "Barrel", "Grip": "Grip", "Stock": "Stock", "Magazine": "Magazine", "Sight": "Sight"}
-const QUALITY := ["Rusty", "Sturdy", "Fine", "Masterwork", "Mythic"]
+const SLOTS := ["Chamber", "Barrel", "Grip", "Stock", "Sight"] # magazines are built into handles, and into some stocks
+const TITLE := {"Chamber": "Core", "Barrel": "Barrel", "Grip": "Handle", "Stock": "Stock", "Sight": "Sight"}
+const QUALITY := ["Scrap", "Tempered", "Infused", "Masterwork", "Mythic"]
 const TINT := [Color(.62, .58, .56), Color(.36, .70, .38), Color(.26, .56, .90), Color(.66, .36, .88), Color(.96, .56, .16)]
 const KIND := {"rifle": "Rifle", "pistol": "Pistol", "shotgun": "Shotgun", "sniper": "Sniper", "smg": "SMG", "flamethrower": "Scorcher"}
 # what each family is like. Core: damage, shots a second, bullet size, pellets, spread. Then the others: numbers they set, and weight in kg
@@ -18,6 +18,31 @@ const FIRST := {"Chamber": [34.0, 8.0, 1.8, 1, 1.0, 1.5], "Barrel": [44.0, 1.0, 
 const MOST_RANGE := 110.0
 const FUSED := ["rifle_4", "rifle_5", "rifle_7", "pistol_1", "pistol_2", "pistol_3", "pistol_4", "pistol_6", "sniper_1"] # core and barrel are one piece
 const BARE := {"best": 18.0, "steady": .78, "quick": 1.14} # without a stock: weak in a scuffle and jumpy, but light and fast
+const FED := ["pistol_6", "flamethrower", "rifle_4", "smg_2", "smg_4", "smg_7", "smg_8", "sniper_3"] # stocks that carry a magazine too, see art/gun_mags.py
+const EXTRA := [.5, .15, .3]      # what that is worth: more rounds, longer to reload, kg
+# the name of every line of guns. All its parts carry it
+const LINE := {"rifle_1": "Ironjaw", "rifle_2": "Razorback", "rifle_3": "Bonesaw", "rifle_4": "Juggernaut", "rifle_5": "Direwolf", "rifle_6": "Stagheart", "rifle_7": "Mistwalker",
+	"pistol_1": "Copperhead", "pistol_2": "Nightjar", "pistol_3": "Jackdaw", "pistol_4": "Bloodhound", "pistol_5": "Stiletto", "pistol_6": "Wasp", "shotgun_1": "Stormdoor", "shotgun_2": "Graveknock",
+	"sniper_1": "Skybreaker", "sniper_2": "Widowmaker", "sniper_3": "Hollow King", "flamethrower": "Hellkettle", "smg_1": "Buzzsaw", "smg_2": "Locust", "smg_3": "Ravager", "smg_4": "Ratcatcher", "smg_5": "Twinfang",
+	"smg_6": "Faithful", "smg_7": "Spitfire", "smg_8": "Mantis", "smg_9": "Thunderjack", "smg_10": "Hornet"}
+# what a part can do besides its numbers. d: what it says, v: how strong at each quality, c: its colour, w: what it calls the gun
+const FX := {
+	"ember": {"s": "Chamber", "n": "Emberheart", "d": "Hits set enemies on fire for %d%% extra damage", "v": [25, 30, 40, 50, 65], "c": Color(1.0, .42, .12), "w": ["Hellfire", "Ashen", "Burning", "Cinderborn"]},
+	"storm": {"s": "Chamber", "n": "Stormcoil", "d": "Lightning jumps to 2 more enemies for %d%% damage", "v": [20, 25, 35, 45, 60], "c": Color(.25, .90, .95), "w": ["Stormcalled", "Thunderous", "Livewire", "Skyborn"]},
+	"boom": {"s": "Chamber", "n": "Boilerburst", "d": "Hits explode, hurting everyone close by for %d%%", "v": [20, 25, 35, 45, 60], "c": Color(1.0, .78, .22), "w": ["Volcanic", "Howling", "Cataclysmic", "Overboiled"]},
+	"chill": {"s": "Chamber", "n": "Mistchill", "d": "Hits slow enemies by %d%% for 2 seconds", "v": [25, 30, 40, 50, 60], "c": Color(.62, .78, 1.0), "w": ["Mistborn", "Frostbitten", "Drowned", "Pale"]},
+	"bounce": {"s": "Barrel", "n": "Ricochet", "d": "Bullets bounce off walls towards enemies. Bounces: %d", "v": [1, 1, 2, 2, 3], "c": Color(.70, .85, .35), "w": ["Restless", "Crooked", "Trickster's"]},
+	"lance": {"s": "Barrel", "n": "Skewer", "d": "Bullets go straight through enemies, up to %d", "v": [1, 1, 2, 3, 5], "c": Color(.85, .55, .95), "w": ["Impaling", "Piercing", "Spiteful"]},
+	"twin": {"s": "Barrel", "n": "Doubletap", "d": "%d%% chance to fire a second bullet for free", "v": [10, 15, 20, 28, 40], "c": Color(.95, .60, .35), "w": ["Twinborn", "Two-headed", "Greedy"]},
+	"last": {"s": "Grip", "n": "Last Word", "d": "The last third of the magazine hits %d%% harder", "v": [20, 25, 35, 50, 75], "c": Color(.95, .35, .40), "w": ["Desperate", "Doomed", "Final"]},
+	"feast": {"s": "Grip", "n": "Bloodfeed", "d": "A kill puts %d%% of the magazine back", "v": [15, 20, 30, 40, 60], "c": Color(.85, .18, .28), "w": ["Ravenous", "Bloodfed", "Hungering"]},
+	"steam": {"s": "Grip", "n": "Full Steam", "d": "Fires up to %d%% faster the longer you hold the trigger", "v": [15, 20, 28, 36, 50], "c": Color(.80, .82, .86), "w": ["Roaring", "Runaway", "Screaming"]},
+	"leech": {"s": "Stock", "n": "Soulsip", "d": "A kill heals you for %d", "v": [6, 8, 12, 16, 25], "c": Color(.40, .85, .50), "w": ["Soulbound", "Vampiric", "Undying"]},
+	"quake": {"s": "Stock", "n": "Quake", "d": "Shoving slams everyone around you for %d damage", "v": [20, 25, 35, 45, 60], "c": Color(.80, .62, .40), "w": ["Earthshaker", "Titan's", "Warbound"]},
+	"chase": {"s": "Stock", "n": "Wild Hunt", "d": "A kill makes you %d%% faster for 4 seconds", "v": [10, 12, 16, 20, 28], "c": Color(.35, .75, .60), "w": ["Swift", "Hunting", "Wolfblooded"]},
+	"dead": {"s": "Sight", "n": "Deadeye", "d": "Headshots hit %d%% harder", "v": [10, 15, 22, 30, 45], "c": Color(.95, .40, .60), "w": ["Merciless", "Skullseeking", "Unblinking"]},
+	"first": {"s": "Sight", "n": "First Blood", "d": "Unhurt enemies take %d%% more damage", "v": [15, 20, 30, 40, 60], "c": Color(.90, .30, .25), "w": ["Ambushing", "Predator's", "Silent"]}}
+const ODDS := [0.0, .30, .70, 1.0, 1.0] # how often a part of each quality has one
 static var _has: Dictionary     # which parts exist, by slot
 
 static func family(g: String) -> String: return g.get_slice("_", 0)
@@ -26,13 +51,19 @@ static func pool(slot: String) -> Array:
 		var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://models/gun_parts.json")); for s in SLOTS: _has[s] = []
 		for g in d: for s in SLOTS: if d[g].parts.has(s) and not (s == "Stock" and g in ["shotgun_1", "rifle_5"]): _has[s].append(g) # one is a grip as well, the other a shield as tall as the gun
 	return _has[slot]
-static func part(slot: String, g: String, q := 0, luck := 0.0) -> Dictionary: return {"s": slot, "g": g, "q": q, "r": luck}
+## A real part for this place, also the one that is no longer handed out.
+static func known(slot: String, g: String) -> bool: return g in pool(slot) or slot == "Stock" and g == "rifle_5"
+static func part(slot: String, g: String, q := 0, luck := 0.0, fx := "") -> Dictionary: return {"s": slot, "g": g, "q": q, "r": luck, "x": fx}
+static func can_have(slot: String) -> Array: return FX.keys().filter(func(k): return FX[k].s == slot)
+## How strong the effect of a part is.
+static func power(p: Dictionary) -> float: return FX[p.x].v[p.q] if p.x != "" else 0.0
+static func tells(p: Dictionary) -> String: return FX[p.x].d % int(power(p)) if p.x != "" else ""
 static func first() -> Dictionary:
 	var p := {}; for s in SLOTS: p[s] = part(s, "smg_6")
 	return {"n": "Old Faithful", "p": p}
 ## How much better than plain this part is: quality counts most, luck a little.
 static func lift(p: Dictionary) -> float: return 1.0 + .07 * p.q + p.r
-static func _base(p: Dictionary) -> Array: return FIRST[p.s] if p.g == "smg_6" else {"Chamber": CORE, "Barrel": BARREL, "Grip": GRIP, "Stock": STOCK, "Magazine": MAG, "Sight": SIGHT}[p.s][family(p.g)]
+static func _base(p: Dictionary) -> Array: return FIRST[p.s] if p.g == "smg_6" else {"Chamber": CORE, "Barrel": BARREL, "Grip": GRIP, "Stock": STOCK, "Sight": SIGHT}[p.s][family(p.g)]
 ## Two parts of one family still differ a bit, always the same way.
 static func _own(p: Dictionary, i: int) -> float: return 1.0 if p.g == "smg_6" else 1.0 + .10 * (((p.g + p.s + str(i)).hash() % 1000) / 500.0 - 1.0)
 ## Everything the parts add up to.
@@ -43,8 +74,10 @@ static func stats(gun: Dictionary) -> Dictionary:
 	var G := _base(P.Grip) if P.has("Grip") else [.9, .2]; var quick: float = G[0] * (_own(P.Grip, 0) * lift(P.Grip) if P.has("Grip") else 1.0); kg += G[1]
 	if P.has("Stock"): var S := _base(P.Stock); o.melee = S[0] * _own(P.Stock, 0) * lift(P.Stock); o.steady = S[1] * lift(P.Stock); kg += S[2]
 	else: o.melee = BARE.best; o.steady = BARE.steady; quick *= BARE.quick
-	var M := _base(P.Magazine) if P.has("Magazine") else [18.0, 2.2, .1]; var room: float = M[0] * (_own(P.Magazine, 0) * lift(P.Magazine) if P.has("Magazine") else 1.0); kg += M[2]
-	o.mag = clampi(roundi(room / o.size), 1, 120); o.reload = clampf(M[1] * (_own(P.Magazine, 1) if P.has("Magazine") else 1.0) / quick, .7, 3.2); o.swap = quick
+	var M: Array = [18.0, 2.2, .1] if not P.has("Grip") else FIRST.Magazine if P.Grip.g == "smg_6" else MAG[family(P.Grip.g)]; var room: float = M[0] * (_own(P.Grip, 2) * lift(P.Grip) if P.has("Grip") else 1.0); var slow: float = M[1] * (_own(P.Grip, 3) if P.has("Grip") else 1.0); kg += M[2]
+	if P.has("Stock") and P.Stock.g in FED: room *= 1 + EXTRA[0] * lift(P.Stock); slow *= 1 + EXTRA[1]; kg += EXTRA[2]
+	o.mag = clampi(roundi(room / o.size), 1, 150); o.reload = clampf(slow / quick, .7, 3.2); o.swap = quick; o.fx = {}
+	for s in P: if P[s].x != "": o.fx[P[s].x] = power(P[s]) * (1.0 if P[s].x in ["bounce", "lance", "leech", "quake"] else .01)
 	var Z := _base(P.Sight) if P.has("Sight") else [.84, 1.35, 0.0]; o.zoom = Z[0]; o.aimed = Z[1] / (lift(P.Sight) if P.has("Sight") else 1.0); kg += Z[2]
 	o.weight = kg; o.dps = o.damage * o.pellets * o.rate; o.kind = KIND[family(c.g)] if c.g != "smg_6" else "SMG"; return o
 ## The average quality, for its colour and name.
@@ -60,7 +93,7 @@ static func look(gun: Dictionary) -> Dictionary:
 ## Only real parts in real places, for looks that come in from other computers.
 static func clean_look(d) -> Dictionary:
 	var o := {}; if not d is Dictionary: return Gear.PARTS
-	for s in SLOTS: if d.get(s) is String and d[s] in pool(s): o[s] = d[s]
+	for s in SLOTS: if d.get(s) is String and known(s, d[s]): o[s] = d[s]
 	if not o.has("Chamber"): return Gear.PARTS
 	if o.Chamber in FUSED: o.erase("Barrel")
 	if o.get("Barrel", "") in ["rifle_2", "smg_2", "smg_3", "smg_6"]: o.Foregrip = o.Barrel
@@ -78,19 +111,26 @@ static func roll_quality(r: RandomNumberGenerator, luck := 0.0) -> int:
 static func random_part(r: RandomNumberGenerator, slot := "", kind := "", q := -1) -> Dictionary:
 	if slot == "": slot = SLOTS[r.randi() % SLOTS.size()]
 	var from := pool(slot).filter(func(g): return kind == "" or family(g) == kind); if from.is_empty(): from = pool(slot)
-	return part(slot, from[r.randi() % from.size()], roll_quality(r) if q < 0 else q, snappedf(r.randf_range(-.04, .06), .01))
+	q = roll_quality(r) if q < 0 else q; var all := can_have(slot); return part(slot, from[r.randi() % from.size()], q, snappedf(r.randf_range(-.04, .06), .01), all[r.randi() % all.size()] if r.randf() < ODDS[q] else "")
 static func random_gun(r: RandomNumberGenerator, luck := 0.0) -> Dictionary:
 	var x := r.randf(); var kind := "smg" if x < .30 else "rifle" if x < .55 else "pistol" if x < .72 else "shotgun" if x < .85 else "sniper" if x < .95 else "flamethrower"; var q := roll_quality(r, luck); var p := {}
 	for s in SLOTS:
 		if s == "Barrel" and p.Chamber.g in FUSED or s == "Stock" and r.randf() < (.55 if kind == "pistol" else .08) or s == "Sight" and r.randf() < .22: continue
 		p[s] = random_part(r, s, kind if s == "Chamber" or r.randf() < .55 else "", clampi(q + [0, 0, 0, -1, 1][r.randi() % 5], 0, 4))
 	var g := {"n": "", "p": p}; g.n = title(r, g); return g
+## A gun is named after its strongest effect and its core.
 static func title(r: RandomNumberGenerator, g: Dictionary) -> String:
-	var a: Array = [["Leaky", "Crooked", "Borrowed", "Rattling", "Dented"], ["Honest", "Oily", "Copper", "Plain", "Stubborn"], ["Humming", "Polished", "Quick", "Bright", "Whistling"], ["Thundering", "Gilded", "Merciless", "Royal", "Silver"], ["Mistborn", "Titan's", "Undying", "Star-forged", "Last"]][grade(g)]
-	var b: Array = {"smg": ["Hornet", "Sprinkler", "Typewriter", "Rattler", "Magpie"], "rifle": ["Marcher", "Argument", "Farmhand", "Ranger", "Verdict"], "pistol": ["Kettle", "Handshake", "Sparrow", "Snapper", "Button"], "shotgun": ["Door Knocker", "Broom", "Boiler", "Bellows", "Barn Owl"], "sniper": ["Whisper", "Long Letter", "Needle", "Horizon", "Heron"], "flamethrower": ["Stove", "Dragon", "Furnace", "Candle", "Sunburn"]}[family(g.p.Chamber.g)]
-	return "%s %s" % [a[r.randi() % a.size()], b[r.randi() % b.size()]]
-static func part_name(p: Dictionary) -> String: return "%s %s %s" % [QUALITY[p.q], KIND[family(p.g)], (TITLE[p.s] as String).to_lower()]
-## A saved or received part that makes sense, or nothing.
+	var best := {}
+	for s in g.p: var p: Dictionary = g.p[s]; if p.x != "" and (best.is_empty() or p.q > best.q): best = p
+	var a: Array = FX[best.x].w if not best.is_empty() else [["Rustbitten", "Ragged", "Scarred", "Salvaged"], ["Ironclad", "Grim", "Stubborn", "Oilblooded"], ["Vicious", "Gilded", "Nightforged", "Savage"], ["Blackforged", "Dread", "Royal"], ["Deathless", "Godless", "Last"]][grade(g)]
+	return "%s %s" % [a[r.randi() % a.size()], LINE[g.p.Chamber.g]]
+static func part_name(p: Dictionary) -> String: return "%s %s %s" % [QUALITY[p.q], LINE[p.g], (TITLE[p.s] as String).to_lower()]
+## A saved or received part that makes sense, or nothing. Loose magazines from before they were built in become handles.
 static func clean(p) -> Dictionary:
-	if not p is Dictionary or not p.get("s") in SLOTS or not p.get("g") in pool(p.s): return {}
-	return part(p.s, p.g, clampi(int(p.get("q", 0)), 0, 4), clampf(float(p.get("r", 0)), -.1, .1))
+	if not p is Dictionary or not p.get("s") is String or not p.get("g") is String: return {}
+	var s: String = p.s; var g: String = p.g; var q := clampi(int(p.get("q", 0)), 0, 4)
+	if s == "Magazine" and LINE.has(g): s = "Grip"; if not g in pool(s): g = pool(s).filter(func(x): return family(x) == family(g))[0]
+	if not s in SLOTS or not known(s, g): return {}
+	var x = p.get("x"); var can := can_have(s)
+	if x == null: var h := absi((g + s + str(p.get("r", 0))).hash()); x = can[h % can.size()] if h / 64 % 100 < ODDS[q] * 100 else "" # from before there were effects
+	return part(s, g, q, clampf(float(p.get("r", 0)), -.1, .1), x if x is String and x in can else "")

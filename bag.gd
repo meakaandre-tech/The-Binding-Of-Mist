@@ -10,7 +10,7 @@ var saving := false
 var r := RandomNumberGenerator.new()
 func _init(): r.randomize()
 func gun() -> Dictionary: return guns[using]
-func save(): if saving: var f := FileAccess.open(FILE, FileAccess.WRITE); if f: f.store_string(JSON.stringify({"guns": guns, "parts": parts, "using": using}))
+func save(): if saving: var f := FileAccess.open(FILE, FileAccess.WRITE); if f: f.store_string(JSON.stringify({"guns": guns, "parts": parts, "using": using, "v": 2}))
 func load_save():
 	if not FileAccess.file_exists(FILE): return
 	var d = JSON.parse_string(FileAccess.get_file_as_string(FILE)); if not d is Dictionary: return
@@ -18,7 +18,9 @@ func load_save():
 	for x in d.get("guns", []):
 		if not x is Dictionary or not x.get("p") is Dictionary: continue
 		var p := {}; for s in x.p: var c := Guns.clean(x.p[s]); if not c.is_empty() and c.s == s: p[s] = c
-		if p.has("Chamber") and p.has("Grip") and p.has("Magazine") and (p.has("Barrel") or p.Chamber.g in Guns.FUSED): g.append({"n": str(x.get("n", "Gun")).left(40), "p": p})
+		if x.p.has("Magazine") and p.has("Grip"): var c := Guns.clean(x.p.Magazine); if not c.is_empty() and c.q > p.Grip.q: p.Grip = Guns.part("Grip", p.Grip.g, c.q, p.Grip.r, c.x) # the better of the two lives on
+		if p.has("Chamber") and p.has("Grip") and (p.has("Barrel") or p.Chamber.g in Guns.FUSED): 
+			var n := str(x.get("n", "Gun")).left(40); g.append({"n": n if int(d.get("v", 1)) > 1 or n == "Old Faithful" else Guns.title(r, {"p": p}), "p": p})
 	for x in d.get("parts", []): var c := Guns.clean(x); if not c.is_empty(): q.append(c)
 	if g.is_empty(): return
 	guns = g.slice(0, GUNS); parts = q.slice(0, ROOM); using = clampi(int(d.get("using", 0)), 0, guns.size() - 1)
