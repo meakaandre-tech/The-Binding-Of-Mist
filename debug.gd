@@ -1,12 +1,14 @@
 class_name DebugDraw extends MeshInstance3D
 ## F3: lines that show what the animation works from. For you and for every other player.
 ##   white capsule  the physics body          green   velocity (where you will be in a fifth of a second)
+##   orange         push: acceleration along the ground, which the body leans into
 ##   blue           the way you face          red     where the barrel points
 ##   yellow         hold points on the gun    pink    the hand bones, which should sit exactly on the yellow ones
 
 const AHEAD := .2
 const WHITE := Color(1, 1, 1, .55)
 const GREEN := Color(.2, 1, .3)
+const ORANGE := Color(1, .55, .1)
 const BLUE := Color(.3, .6, 1)
 const RED := Color(1, .2, .15)
 const YELLOW := Color(1, .9, .1)
@@ -45,7 +47,7 @@ func _draw():
 func _body(a: Avatar, at: Vector3, yaw: float, h: float, r: float, all: bool):
 	var mid := at + Vector3.UP * h * .5; _arrow(mid, a.velocity * AHEAD, GREEN)
 	if not all: return # from inside your own head the rest would only be in the way
-	_arrow(mid, Basis(Vector3.UP, yaw) * Vector3(0, 0, -.8), BLUE); _capsule(at, h, r)
+	_arrow(mid + Vector3.UP * .1, a.push * .03, ORANGE); _arrow(mid, Basis(Vector3.UP, yaw) * Vector3(0, 0, -.8), BLUE); _capsule(at, h, r)
 	if not a._gun.visible or not a.visible: return
 	var g := a._gun.global_transform; var m: Vector3 = a._gun.get_meta("muzzle"); _line(g * m, g * (m + Vector3(0, 0, -6)), RED)
 	for k in ["right_hold", "left_hold", "mag_hold"]: var d: Dictionary = a._hold.get(k); if not d.is_empty(): _cross(g * (d.at as Transform3D).origin, .05, YELLOW)

@@ -6,6 +6,14 @@ const LOCO := ["Idle_Loop", "Jog_Fwd_Loop", "Sprint_Loop", "Crouch_Idle_Loop", "
 const ARMS := ["Sword_Idle", "Sword_Regular_A", "Sword_Regular_B", "Sword_Regular_C", "Pistol_Reload"]
 const PACE := {"Jog_Fwd_Loop": 5.2, "Sprint_Loop": 8.2, "Crouch_Fwd_Loop": 1.9, "Walk_Loop": 1.6} # how fast each one looks right, in m/s
 
+# Leaning into every change of speed, so the feet stay under the weight. Turn these to taste
+const LEAN := .010              # how far to lean for each m/s2, in radians
+const LEAN_MOST := .26          # never further than this (15 degrees)
+const LEAN_AIR := .4            # share of it left in the air, where there is nothing to push against
+const LEAN_SELF := .3           # share of it on your own body in first person. Your view itself never leans
+const LEAN_SPRING := Vector2(14, .6) # speed, damping. Less damping: more wobble when you stop
+const LEAN_SENSE := 10.0        # how quickly a change of speed is noticed. Higher: sharper and more nervous
+
 const LENS := 1.664             # your own arms are drawn as if through a 62 degree lens, so a wide view doesn't stretch them
 
 static var _lib: AnimationLibrary
@@ -44,6 +52,10 @@ var _flags := 2
 var _step := 0.0
 var _air := 0.0                 # how long since the feet touched something. Small bumps don't count as jumping
 var _turn := 0.0
+var _way := 0.0                 # the way the hips point
+var _tilt := Spring.new(LEAN_SPRING.x, LEAN_SPRING.y)
+var _usual := Vector3.ZERO      # the speed a moment ago, smoothed
+var push := Vector3.ZERO        # acceleration along the ground, smoothed
 
 static func moves() -> AnimationLibrary: # only the parts that move, and loops that loop
 	if _lib: return _lib
@@ -145,11 +157,19 @@ func _process(dt):
 		var W: Weapons = world.weapons; _swing += dt; velocity = p.velocity; pitch = p.head.rotation.x; state = p.state; _flags = (2 if p.is_on_floor() else 0) | (4 if p._shape.height < 1.5 else 0) | (8 if W.current == 1 else 0) | (16 if W.reload_t > 0 else 0)
 		pose(dt, p.rotation.y)
 		# the camera rides on your own face: hand the player the place between the eyes, and move the body along with whatever part of that it can't follow
-		var eyes := _rig.basis * (Basis(Vector3.UP, PI) * (_face.transform * _brow.origin)); p.face = Basis(Vector3.UP, -p.rotation.y) * eyes; var off := p.rotation_basis() * p.head.position - eyes; off.y = 0; global_position = p.global_position + off; return
+		var brow := Basis(Vector3.UP, PI) * (_face.transform * _brow.origin); var eyes := Basis(Vector3.UP, _way) * brow; p.face = Basis(Vector3.UP, -p.rotation.y) * eyes; if not world.view.on: eyes = _rig.basis * brow # through your own eyes the head stays put and the legs lean away from it
+		var off := p.rotation_basis() * p.head.position - eyes; off.y = 0; global_position = p.global_position + off; return
 	var e := track.at(clock.there() - (.0 if world.net.alone else Net.BEHIND)); if e.is_empty(): return
 	visible = true; var was := hp; global_position = e[1]; velocity = e[2]; pitch = e[4]; state = e[5][0]; _flags = e[5][1]; hp = e[5][2]; dead = _flags & 1
 	if hp < was - 1: _flash = 1
 	_flash = maxf(0, _flash - dt * 6); _swing += dt; if DisplayServer.get_name() != "headless": pose(dt, e[3])
+
+## Tips the whole body around the feet, towards whatever way it is speeding up.
+func _lean(dt: float, flat: Vector3, ground: bool) -> Basis:
+	push = (flat - _usual) * LEAN_SENSE; _usual += (flat - _usual) * (1 - exp(-LEAN_SENSE * dt))
+	var much := 0.0 if dead or state not in [Player.S.NORMAL, Player.S.DASH] else LEAN * (1.0 if ground else LEAN_AIR) * (LEAN_SELF if own and not world.view.on else 1.0)
+	var to := push * much; var n := to.length(); if n > .0001: to *= LEAN_MOST * tanh(n / LEAN_MOST) / n
+	var v := _tilt.step(to, dt); var a := v.length(); return Basis(Vector3.UP.cross(v).normalized(), a) if a > .0001 else Basis()
 
 func pose(dt: float, yaw: float):
 	if not own: _mesh.set_instance_shader_parameter("flash", _flash)
@@ -181,6 +201,6 @@ func pose(dt: float, yaw: float):
 	_sword.visible = not gun and not dead; _gun.visible = gun and not dead; _tag.visible = not dead
 	# hips turn towards the way they are going, so running sideways doesn't skate
 	var side := 0.0; if ground and sp > 1 and not dead and state == Player.S.NORMAL: var d := flat.normalized() * back; side = clampf(wrapf(atan2(-d.x, -d.z) - yaw, -PI, PI), -.9, .9)
-	_turn = lerpf(_turn, side, 1 - exp(-10 * dt)); _rig.rotation.y = yaw + _turn * .6
+	_turn = lerpf(_turn, side, 1 - exp(-10 * dt)); _way = yaw + _turn * .6; _rig.basis = _lean(dt, flat, ground) * Basis(Vector3.UP, _way)
 	if own: return
 	if ground and sp > 2 and not low: _step += sp * dt; if _step > (2.6 if sp > 7 else 2.0): _step = 0; world.sfx.at("step", global_position, .3)

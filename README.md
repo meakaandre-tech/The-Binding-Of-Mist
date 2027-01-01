@@ -42,6 +42,7 @@ Open `project.godot` in Godot 4.8 and press F5.
 | `view.gd`, `debug.gd` | Third person (V) and the lines that show what the animation works from (F3) |
 | `arms.gd`, `gear.gd` | Your own arms in first person, moved by the library animations, and the sword and gun, put together from parts |
 | `hold.gd` | Locks both hands to the hold points of the gun's parts, whatever the animation does. The points are in `models/gun_holds.json`, made by `art/holds.py` |
+| `spring.gd` | A spring that moves the same at any frame rate. The lean in `avatar.gd` is the first thing on one |
 | `ease.gd` | Makes one animation flow into the next, for you, other players and skeletons |
 | `bullet.gd` | Rounds that fly from the tip of the barrel to the crosshair |
 | `net.gd`, `avatar.gd` | Online play: the server, joining, and how other players look |
