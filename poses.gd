@@ -48,7 +48,10 @@ func _pack(P: Array) -> Dictionary:
 	for b in bones: q[b] = ((P[up[b]].basis.orthonormalized().inverse() if up[b] >= 0 else Basis()) * P[b].basis.orthonormalized()).get_rotation_quaternion()
 	return {"q": q, "hips": P[sk.find_bone("pelvis")].origin}
 func _unpack(p: Dictionary) -> Array:
-	var P := []; for b in sk.get_bone_count(): var L := Transform3D(Basis(p.q[b]), p.hips if sk.get_bone_name(b) == "pelvis" else at[b]); P.append(L if up[b] < 0 else P[up[b]] * L)
+	var P := []
+	for b in sk.get_bone_count():
+		var L := Transform3D(Basis(p.q[b]), at[b]); P.append(L if up[b] < 0 else P[up[b]] * L)
+		if sk.get_bone_name(b) == "pelvis": P[b].origin = p.hips
 	return P
 func _mirror(p: Dictionary) -> Dictionary: return _pack(Stride._mirror(sk, _unpack(p)))
 func _twist(n: String, by: float): var b := sk.find_bone("spine_01"); all[n].q[b] = Quaternion(Vector3.UP, by) * all[n].q[b]
@@ -60,4 +63,4 @@ func clip(n: String, t: float, only: Array = []) -> Dictionary:
 		_tracks[n] = [a0, T, a0.find_track(NodePath("Skeleton3D:pelvis"), Animation.TYPE_POSITION_3D)]
 	var a: Animation = _tracks[n][0]; var tr: Dictionary = _tracks[n][1]; var q: Array[Quaternion] = []; q.assign(rest); t = clampf(t, 0, a.length)
 	for b in (only if not only.is_empty() else tr.keys()): if tr.has(b): q[b] = a.rotation_track_interpolate(tr[b], t)
-	return {"q": q, "hips": a.position_track_interpolate(_tracks[n][2], t) if _tracks[n][2] >= 0 else Vector3(0, .95, 0)}
+	return {"q": q, "hips": Transform3D(Basis(rest[0]), at[0]) * a.position_track_interpolate(_tracks[n][2], t) if _tracks[n][2] >= 0 else Vector3(0, .95, 0)}
