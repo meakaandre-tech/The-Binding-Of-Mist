@@ -13,6 +13,7 @@ Models, animations and music made by other people. Every pack used in the game i
 | [Universal Animation Library](https://quaternius.itch.io/universal-animation-library) | Quaternius | CC0 |
 | [Universal Animation Library 2](https://quaternius.itch.io/universal-animation-library-2) | Quaternius | CC0 |
 | Bestiary - Dungeon Monsters Kit | [Quaternius](https://quaternius.com) | Quaternius Asset License: fine in a finished game, but the model files must not be shared, so they can't go in this repository |
+| [Human Soldier Animations FREE](https://kevdev.itch.io/human-soldier-animations-free) (walking, running, standing, holding a rifle, dying) | Kevin Iglesias | Unity Asset Store licence: free in any finished game, also one that is sold, but the files must not be resold or shared, so they can't go in this repository |
 | [PSX Low Poly Skeleton](https://puszke.itch.io/psx-low-poly-skeleton) | Puck (puszke) | CC0 |
 
 ## World

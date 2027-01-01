@@ -25,6 +25,8 @@ var sfx: Sfx
 var fx: Fx
 var own: Avatar                 # your own body, as it stands in the world
 var weapons: Weapons
+var view: View                 # third person
+var debug: DebugDraw
 var net: Net
 var town: Town
 var nature: Nature
@@ -122,11 +124,11 @@ func _ready():
 	M.bone = pm.call(Color(1, .93, .76), Color(.66, .46, .44), {"gloss": .5}); M.cloth = pm.call(Color(.98, .80, .46), Color(.62, .32, .30), {"gloss": .1, "strokes": .8, "scale": .5}); M.cloth2 = pm.call(Color(.96, .34, .32), Color(.44, .10, .30), {"gloss": .1, "strokes": .8, "scale": .5}); M.grass_bit = pm.call(Color(.45, .84, .42), Color(.10, .42, .30), {"gloss": .1, "strokes": .2}); M.fire = sh("fire")
 	mats = M; M.sand = pm.call(Color(.98, .74, .42), Color(.72, .40, .26), {"gloss": .1, "strokes": .2})
 	for k in ["gun", "weapon"]: view_mats[k] = (M[k] as ShaderMaterial).duplicate(); view_mats[k].set_shader_parameter("view", true); view_mats[k].set_shader_parameter("lit", Color(.92, .92, .90)); view_mats[k].set_shader_parameter("shade", Color(.80, .80, .92))
-	player = Player.new(); add_child(player); net = Net.new(); net.name = "Net"; net.world = self; add_child(net)
+	player = Player.new() if Hero.OLD in OS.get_cmdline_user_args() else Hero.new(); add_child(player); net = Net.new(); net.name = "Net"; net.world = self; add_child(net)
 	_land(); _camp_spots(); foot.append_array(Town.footprints()); town = Town.new(); town.world = self; add_child(town); town.build(); nature = Nature.new(); nature.world = self; add_child(nature); nature.build(); _mist_and_light(); _grass()
 	hud = preload("res://hud.gd").new(); hud.world = self; add_child(hud)
 	sfx = Sfx.new(); sfx.world = self; add_child(sfx); fx = Fx.new(); fx.world = self; add_child(fx); fx.setup()
-	own = Avatar.new(); own.own = true; own.world = self; add_child(own); weapons = Weapons.new(); weapons.world = self; weapons.player = player; player.cam.add_child(weapons); player.died.connect(_on_died); pack = Inventory.new(); pack.world = self; add_child(pack); _make_camps()
+	own = Avatar.new(); own.own = true; own.world = self; add_child(own); weapons = Weapons.new(); weapons.world = self; weapons.player = player; player.cam.add_child(weapons); view = View.new(); view.world = self; add_child(view); debug = DebugDraw.new(); debug.world = self; add_child(debug); player.died.connect(_on_died); pack = Inventory.new(); pack.world = self; add_child(pack); _make_camps()
 	respawn(); net.start_from_args()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("testnet"): var tn = load("res://tests_net.gd").new(); tn.world = self; tn.mode = a; add_child(tn); continue
@@ -135,7 +137,7 @@ func _ready():
 		if a.begins_with("test") or a.begins_with("shots") or a.begins_with("fight"):
 			var t = load("res://tests.gd").new(); t.world = self; t.mode = a; add_child(t)
 
-func _keys(): return [["fwd", [KEY_W, KEY_UP]], ["back", [KEY_S, KEY_DOWN]], ["left", [KEY_A, KEY_LEFT]], ["right", [KEY_D, KEY_RIGHT]], ["jump", [KEY_SPACE]], ["dash", [KEY_SHIFT]], ["crouch", [KEY_CTRL, KEY_C]], ["grab", [KEY_F]], ["bag", [KEY_E, KEY_TAB]], ["bash", [KEY_V]], ["restart", [KEY_T]], ["reload", [KEY_R]], ["attack", [-1]], ["aim", [-2]], ["weapon1", [KEY_1]], ["weapon2", [KEY_2]], ["swap", [-4, -5, KEY_Q]], ["help", [KEY_H]], ["pause", [KEY_ESCAPE]], ["night", [KEY_N]]]
+func _keys(): return [["fwd", [KEY_W, KEY_UP]], ["back", [KEY_S, KEY_DOWN]], ["left", [KEY_A, KEY_LEFT]], ["right", [KEY_D, KEY_RIGHT]], ["jump", [KEY_SPACE]], ["dash", [KEY_SHIFT]], ["crouch", [KEY_CTRL, KEY_C]], ["grab", [KEY_F]], ["bag", [KEY_E, KEY_TAB]], ["bash", [KEY_V]], ["restart", [KEY_T]], ["reload", [KEY_R]], ["attack", [-1]], ["aim", [-2]], ["weapon1", [KEY_1]], ["weapon2", [KEY_2]], ["swap", [-4, -5, KEY_Q]], ["help", [KEY_H]], ["pause", [KEY_ESCAPE]], ["night", [KEY_N]], ["view", [KEY_F5]], ["debug", [KEY_F3]], ["oldrun", [KEY_F4]]]
 func _bind(n, ks):
 	if InputMap.has_action(n): return
 	InputMap.add_action(n)

@@ -45,7 +45,7 @@ func _run():
 	await at(o); await tap("jump"); await f(20); await tap("dash"); await f(40); var s1 := p.stamina; await tap("dash"); await f(5); ok("Air dash costs 1, once per jump", absf(s1 - 2.15) < .12 and p.state != Player.S.DASH, "%.2f" % s1)
 	await at(o + Vector3(0, 20, 0)); await tap("crouch"); await f(6); await tap("crouch"); ok("Down dash costs 0.5", p.velocity.y < -25 and p.stamina > 2.45 and p.stamina < 2.6, "%.2f" % p.stamina)
 	await at(o); await sprint(); await sec(.5); dn("crouch"); await f(8); var v0 := p.hspeed(); await sec(1); ok("Slide on flat slows down", p.state == Player.S.SLIDE and p.hspeed() < v0 and p.stamina > 2.99, "%.1f to %.1f" % [v0, p.hspeed()])
-	v0 = p.hspeed(); await tap("jump"); await f(30); ok("Slide hop keeps speed", p.hspeed() > v0 - .4 and not p.is_on_floor(), "%.1f to %.1f" % [v0, p.hspeed()])
+	v0 = p.hspeed(); await tap("jump"); await f(30); ok("Slide hop keeps speed", p.hspeed() > v0 - .4 and not p.grounded(), "%.1f to %.1f" % [v0, p.hspeed()])
 	await at(o); await tap("dash"); dn("crouch"); await f(14); ok("Dash into slide", p.state == Player.S.SLIDE and p.hspeed() > 13, "%.1f" % p.hspeed())
 	await at(o); p.stamina = .3; await tap("dash"); await f(4); ok("No dash without stamina", p.state != Player.S.DASH)
 	# walls
@@ -89,7 +89,7 @@ func _world(): # the land itself
 	# climb the big rock in the pines by its rope, then ride down from the top, all in the real world
 	var ls: Array = p.lines.filter(func(l): return l.curve.get_point_position(0).y < 200); var rope: Dictionary = ls.filter(func(l): return l.rope)[0]; var zs := ls.filter(func(l): return not l.rope); var a: Vector3 = rope.curve.sample_baked(1.0)
 	await at(a + Vector3(0, .3, .6), 0); await tap("grab"); await f(3); var st := p.state; dn("fwd"); for i in 900: await f(); if p.state != Player.S.CLIMB: break
-	up("fwd"); await sec(.6); var top: Vector3 = rope.curve.sample_baked(rope.len); ok("The rope leads to the top of the lookout rock", st == Player.S.CLIMB and p.global_position.y > top.y - 1.2 and p.is_on_floor(), "%.1f m up, rope %.0f m long" % [p.global_position.y - a.y, rope.len])
+	up("fwd"); await sec(.6); var top: Vector3 = rope.curve.sample_baked(rope.len); ok("The rope leads to the top of the lookout rock", st == Player.S.CLIMB and p.global_position.y > top.y - 1.2 and p.grounded(), "%.1f m up, rope %.0f m long" % [p.global_position.y - a.y, rope.len])
 	for z in zs:
 		var s: Vector3 = z.curve.sample_baked(1.2); var e: Vector3 = z.curve.sample_baked(z.len); await at(Vector3(s.x, s.y - 2.6, s.z), atan2(-(e - s).x, -(e - s).z)); await tap("grab"); await f(3); st = p.state; var hit := 0; var sp := p.get_world_3d().direct_space_state; var q := PhysicsShapeQueryParameters3D.new(); var cap := CapsuleShape3D.new(); cap.radius = .3; cap.height = 1.6; q.shape = cap; q.exclude = [p.get_rid()]
 		for i in 1800:
@@ -101,7 +101,7 @@ func _world(): # the land itself
 	for x in range(-100, 101, 25):
 		for z in range(-75, 101, 25):
 			await at(Vector3(x, world.hgt(x, z) + 45, z))
-			for i in 500: await f(); if p.is_on_floor(): break
+			for i in 500: await f(); if p.grounded(): break
 			tried += 1; if p.global_position.y < world.hgt(p.global_position.x, p.global_position.z) - .5: fell += 1
 	ok("Solid ground everywhere", fell == 0, "%d spots" % tried)
 const VIEWS := [["spawn", Vector2(2, 27), 25, 2], ["meadow", Vector2(-24, 24), 60, 3], ["pines", Vector2(-1, -10), 12, 6], ["lookout", Vector2(4, -16), 14, 14], ["rope", Vector2(3, -25), 25, 20], ["top", Vector2(-3, -40), 160, -8], ["mist", Vector2(-14, -58), 10, 6], ["autumn", Vector2(-2, 56), 215, 5], ["edge", Vector2(18, 4), -80, 3], ["desert", Vector2(38, -2), -60, 4], ["dune", Vector2(50, -9), 60, -8], ["desert2", Vector2(60, 30), -150, 4], ["camp", Vector2(22, 44), -130, 0], ["town", Vector2(-22, 34), 140, 4], ["west", Vector2(-40, 8), 80, 6], ["night", Vector2(-1, -10), 12, 6]]

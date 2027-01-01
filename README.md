@@ -28,7 +28,11 @@ Open `project.godot` in Godot 4.8 and press F5.
 
 | File | What it does |
 | --- | --- |
-| `player.gd` | Movement. The numbers worth tuning are at the top |
+| `player.gd` | Every move and its rules: speeds, stamina, dashes, wall jumps, ledges. The numbers worth tuning are at the top |
+| `hero.gd` | The physics that carries them out: one mass on a spring for legs, moved only by forces. Start with `-- old` for the player before it |
+| `poses.gd` | The still poses your body is made from: walking, running, standing, holding a gun and dying come from a soldier animation pack |
+| `art/soldier.gd` | Turns that pack into moves for our skeleton. The result, `models/soldier.res`, may not be shared, so it isn't in git. Without it the older poses are used |
+| `puppet.gd` | Everything between the poses, worked out each frame: stride, bounce, lean, feet on the ground, hands on the gun |
 | `world.gd` | Builds the land, desert, trails, grass, mist and times of day |
 | `nature.gd`, `art/nature.py` | Plants every tree, rock, cactus and flower, and hangs the rope and ziplines. What grows where is in `build()` |
 | `kit.gd` | Small modelling kit: rounded boxes, lathed shapes, tubes, rivets |
@@ -39,8 +43,11 @@ Open `project.godot` in Godot 4.8 and press F5.
 | `skeleton.gd`, `camp.gd` | The skeletons and their camps |
 | `shot.gd`, `zone.gd` | Arrows, bolts, hatchets and hexes; shockwaves, arrow rain and bone spikes |
 | `art/` | Blender files. `gear.py` recolours the guns. `people.py` dresses the characters. `gun_parts.py` takes all 29 guns apart into `gun_parts.blend` and `models/gun_parts.glb`, with the joining points in `models/gun_parts.json`. `gun_fit.py` then works out where every part sits on every core, and the collar between them, into `models/gun_fit.json`: run it after `gun_parts.py`. `gun_mags.py` builds the magazines into the handles and stocks (`models/gun_mags.glb`). Names, numbers and effects of the parts are in `guns.gd`, and so are the special cores (missiles, grenades, sticky bombs, saws, laser, railgun, bow, flamethrower). `payload.gd` is everything they throw. `smg.py` makes the older gun, no longer used |
+| `view.gd`, `debug.gd` | Third person (F5) and the lines that show what the animation works from (F3) |
 | `arms.gd`, `gear.gd` | Your own arms in first person, moved by the library animations, and the sword and gun, put together from parts |
 | `hold.gd` | Locks both hands to the hold points of the gun's parts, whatever the animation does. The points are in `models/gun_holds.json`, made by `art/holds.py` |
+| `stride.gd` | Standing upright, and running from two poses rolled along by how far you have moved (F4 switches to the old run) |
+| `spring.gd` | A spring that moves the same at any frame rate. The lean in `avatar.gd` is the first thing on one |
 | `ease.gd` | Makes one animation flow into the next, for you, other players and skeletons |
 | `guns.gd` | Every number a gun part brings, random guns and their names. The place to tune guns |
 | `bag.gd`, `inventory.gd` | What you carry, and the screen E opens: editing guns, stats, loose parts |

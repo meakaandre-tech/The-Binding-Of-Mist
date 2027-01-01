@@ -146,7 +146,7 @@ func _melee(dt):
 
 func _step_in(): # small step towards whoever you are aiming at
 	var g := _best(4.6, .86)
-	if g and player.is_on_floor(): var d: Vector3 = g.global_position - player.global_position; d.y = 0; if d.length() > 1.9: player.velocity += d.normalized() * minf(6.0, d.length() * 1.9); player.lunge_t = .12
+	if g and player.grounded(): var d: Vector3 = g.global_position - player.global_position; d.y = 0; if d.length() > 1.9: player.velocity += d.normalized() * minf(6.0, d.length() * 1.9); player.lunge_t = .12
 
 func _begin(n: String):
 	_swing = SWINGS[n].duplicate(); _swing.name = n; _st = 0; _ready_t = 0; _burst_done = false; _wait = false; world.net.act(Net.SWING, Vector3(1 if n == "heavy" else 0, 0, 0)); world.own.swing(n == "heavy")
@@ -183,7 +183,7 @@ func _strike():
 		var h := _ray(o, o + f * REACH)
 		if not h.is_empty(): world.impact(h)
 		if not h.is_empty(): _stop = .05; _shake = maxf(_shake, .010)
-	if n == "heavy" and got == 0 or n == "heavy" and player.is_on_floor(): # slam the ground
+	if n == "heavy" and got == 0 or n == "heavy" and player.grounded(): # slam the ground
 		var a := o + flat * 2.0; var gr := _ray(a, a + Vector3.DOWN * 3.2)
 		if not gr.is_empty(): world.fx.ring(gr.position, 11); world.sfx.at("thud", gr.position, .8, .6); _shake = maxf(_shake, .022)
 	if n == "sprint": player.end_sprint()
@@ -223,10 +223,11 @@ func _gun(dt):
 
 ## How far a round may stray right now, in degrees.
 func spread() -> float:
-	var S := SPREAD; var s: float = S.still + S.moving * clampf(player.hspeed() / 9.5, 0, 1.3) * (.4 if player.state == Player.S.SLIDE else 1.0) + (0.0 if player.is_on_floor() else S.air); if player._shape.height < 1.5: s *= S.low
+	var S := SPREAD; var s: float = S.still + S.moving * clampf(player.hspeed() / 9.5, 0, 1.3) * (.4 if player.state == Player.S.SLIDE else 1.0) + (0.0 if player.grounded() else S.air); if player.low(): s *= S.low
 	return lerpf(s * st.spread, S.aimed * st.aimed + s * .12 * st.spread, aim * aim * (3 - 2 * aim)) + bloom * (1 - .65 * aim)
 ## The tip of the barrel and the way it points, exactly as you see it.
 func barrel() -> Array:
+	if world.own.puppet and DisplayServer.get_name() != "headless": var g: Transform3D = world.own._gun.global_transform; return [g * (world.own._gun.get_meta("muzzle") as Vector3), -g.basis.z.normalized()]
 	var c := player.cam.global_transform; if DisplayServer.get_name() == "headless": var a := c * Vector3(.22, -.16, -.8); return [a, (c * Vector3(0, 0, -maxf(_far, 4)) - a).normalized()]
 	var m: Vector3 = arms.gun.get_meta("muzzle"); var x := arms.gun.global_transform; var a := arms.seen(x * m); return [a, (a - arms.seen(x * (m + Vector3(0, 0, .3)))).normalized()]
 func _off_by() -> float: var b := barrel(); return rad_to_deg((b[1] as Vector3).angle_to(player.cam.global_transform * Vector3(0, 0, -_far) - b[0]))
@@ -244,7 +245,8 @@ func _fire():
 		var w := tan(deg_to_rad(spread())) * sqrt(randf()); var t := randf() * TAU; var g := (f + (u * cos(t) + u.cross(f) * sin(t)) * w).normalized(); var b := Bullet.fire(world, from, g); b.dmg = st.damage; b.far = st.range; b.boost = harder; b.fx = st.fx
 		if i == 0: ended = Bullet.meets(world, from, from + g * st.range).get("at", from + g * st.range)
 	var heavy: float = clampf(sqrt(st.damage * st.pellets / SHOT) / st.steady, .5, 2.4); world.sfx.play("shot", clampf(.34 + .08 * heavy, .3, .6), clampf(1.25 - .25 * heavy, .62, 1.2)); world.net.act(Net.SHOT, ended); bloom = minf(bloom + SPREAD.shot * clampf(heavy, .4, 1.6), SPREAD.most)
-	_muzzle.visible = true; _muzzle.position = player.cam.global_transform.affine_inverse() * muzzle(); _muzzle.rotation.z = randf() * TAU; _muzzle.scale = Vector3.ONE * randf_range(.45, .75); _kick_v += 52.0 * heavy; _flash.light_color = Color(1, .72, .36); _flash.light_energy = 3.0
+	_muzzle.visible = true; _muzzle.position = player.cam.global_transform.affine_inverse() * muzzle(); _muzzle.rotation.z = randf() * TAU; _muzzle.scale = Vector3.ONE * randf_range(.45, .75); _kick_v += 52.0 * heavy; if world.own.puppet: world.own.puppet.shot(heavy)
+	_flash.light_color = Color(1, .72, .36); _flash.light_energy = 3.0
 	if ammo <= 0: reload_t = st.reload
 
 ## A round hits someone: the damage, and whatever else the gun does.
@@ -317,6 +319,7 @@ func _special(from: Vector3, at: Vector3, harder: float, two: bool):
 			world.sfx.play("flame", .30); k = .15
 	if m not in Payload.SPEED: world.net.act(Net.SHOT, tell)
 	_beam_to = tell if m == "beam" else Vector3.INF; var heavy: float = clampf(sqrt(st.damage / SHOT) / st.steady, .5, 2.4) * k; bloom = minf(bloom + SPREAD.shot * heavy, SPREAD.most); _kick_v += 52.0 * heavy
+	if world.own.puppet: world.own.puppet.shot(heavy)
 	_flash.light_color = Guns.FX[{"beam": "last", "rail": "chill", "flame": "ember"}.get(m, "boom")].c; _flash.light_energy = 2.5
 	if m in ["missile", "grenade", "sticky"]: _muzzle.visible = true; _muzzle.position = player.cam.global_transform.affine_inverse() * muzzle(); _muzzle.rotation.z = randf() * TAU; _muzzle.scale = Vector3.ONE * .7
 	if ammo <= 0: reload_t = st.reload
@@ -357,6 +360,8 @@ func _process(dt):
 	var eye_ := player.cam.global_transform; var seen_ := Bullet.meets(world, eye_.origin, eye_ * Vector3(0, 0, -maxf(st.range, RANGE))); var far: float = clampf(eye_.origin.distance_to(seen_.at), 3.0, RANGE) if not seen_.is_empty() else RANGE; _far = 1 / lerpf(1 / _far, 1 / far, 1 - exp(-18 * dt))
 	on_target = _best(REACH, .90) != null if current == 0 else seen_.has("enemy")
 	var up_: bool = not player.dead; arms.visible = up_; arms.sword.visible = shown == 0; arms.gun.visible = shown == 1; if not up_ or DisplayServer.get_name() == "headless": return
+	if world.own.puppet and st.mode == "bow": Gear.draw(world.own._gun, charge_, ammo > 0 and reload_t <= 0 and _ready_t > .12 or charge_ > 0)
+	if world.own.puppet: arms.visible = false; arms.hold.loose = move_toward(arms.hold.loose, 1.0 if reload_t > .22 or world.own.puppet.sprint else 0.0, dt * 7); _draw_trail(dt); return
 	_pose(dt); _draw_trail(dt)
 	if st.mode == "bow": Gear.draw(arms.gun, charge_, ammo > 0 and reload_t <= 0 and _ready_t > .12 or charge_ > 0)
 	if st.mode == "flame" and _ready_t < .10 and shown == 1 and reload_t <= 0: # flames pour out every frame, not in puffs with every tick
@@ -365,9 +370,15 @@ func _process(dt):
 		if _ready_t < .12 and shown == 1 and st.mode == "beam" and reload_t <= 0: var q := Bullet.meets(world, eye_.origin, eye_ * Vector3(0, 0, -st.range)); world.fx.beam(self, muzzle(), q.get("at", eye_ * Vector3(0, 0, -st.range)) if not (q.has("enemy") and st.fx.has("lance")) else eye_ * Vector3(0, 0, -eye_.origin.distance_to(_beam_to)), "last", .026 + .006 * sin(_clock * 60), .08)
 		else: _beam_to = Vector3.INF
 
+## The sword move being played and its moment, for the body.
+func move_now() -> Array:
+	if _swing.is_empty(): return ["", 0.0]
+	var over: float = _swing.map[-1][0]; if _st <= over or not _swing.has("after"): return [_swing.clip, _moment()]
+	return [_swing.after, _st - over] if _st < _swing.all - .16 else ["", 0.0]
+
 ## What your arms are doing right now.
 func _pose(dt):
-	var P := Player.S; var floor_ := player.is_on_floor(); var sp := player.hspeed(); var a := aim * aim * (3 - 2 * aim); var gun := shown == 1; var calm := _ready_t > .45 and reload_t <= 0 and aim < .1 and _swing.is_empty()
+	var P := Player.S; var floor_ := player.grounded(); var sp := player.hspeed(); var a := aim * aim * (3 - 2 * aim); var gun := shown == 1; var calm := _ready_t > .45 and reload_t <= 0 and aim < .1 and _swing.is_empty()
 	# standing, running, climbing
 	if player.state == P.MANTLE: arms.base("ClimbUp_1m", 1.4)
 	elif player.sprinting and player.state == P.NORMAL and sp > 7 and floor_ and calm: arms.base("Sprint_Loop", clampf(sp / 9.5, .8, 1.3))
@@ -395,10 +406,11 @@ func _pose(dt):
 	arms.reload((1 - reload_t / st.reload) * 1.63 if gun and reload_t > 0 else -1.0)
 
 func _draw_trail(dt):
+	var seen: Callable = (func(v: Vector3) -> Vector3: return v) if world.own.puppet else arms.seen
 	for q in _tp: q[2] += dt
 	_tp = _tp.filter(func(q): return q[2] < TRAIL); var c := player.cam.global_transform.affine_inverse()
 	if current == 0 and not _swing.is_empty() and not _wait and _st > _swing.hit - .06 and _st < _swing.hit + .10:
-		var x := arms.sword.global_transform; var n := [c * arms.seen(x * Vector3(0, .62 * Gear.BLADE_SIZE, 0)), c * arms.seen(x * Vector3(0, 1.35 * Gear.BLADE_SIZE, 0)), 0.0]
+		var x: Transform3D = world.own._sword.global_transform if world.own.puppet else arms.sword.global_transform; var n := [c * seen.call(x * Vector3(0, .62 * Gear.BLADE_SIZE, 0)), c * seen.call(x * Vector3(0, 1.35 * Gear.BLADE_SIZE, 0)), 0.0]
 		if not _tp.is_empty() and _tp[-1][2] < .05: # fill in between frames along a curve, so the smear is round
 			var o: Array = _tp[-1]
 			for i in range(1, 6): var f := i / 6.0; var m0: Vector3 = o[0].lerp(n[0], f).normalized() * lerpf(o[0].length(), n[0].length(), f); var m1: Vector3 = o[1].lerp(n[1], f).normalized() * lerpf(o[1].length(), n[1].length(), f); _tp.append([m0, m1, o[2] * (1 - f)])
