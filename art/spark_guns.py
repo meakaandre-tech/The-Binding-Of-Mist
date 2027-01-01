@@ -3,15 +3,17 @@
 #   models/spark_guns.json   where the barrel ends, where the eye goes, where the cells sit, and how both hands hold it (worked out like in holds.py)
 #   tex/spark_gun.png        their colours, one square each. Change PAINT here to recolour every gun
 #   tex/spark_icons.png      the pictures in the inventory
-# Usage: pip install bpy libigl, then python3 art/spark_guns.py            (fast: keep the holds and only redo the rest)
+# Usage: pip install bpy libigl, then python3 art/spark_guns.py            (fast: keep the holds and only redo the rest. hands: only redo the hands on the handle)
 import bpy,bmesh,os,sys,json,math,numpy as np
 from mathutils import Matrix,Vector
 from PIL import Image
+from multiprocessing import Pool
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); import holds as H
 HERE=H.HERE; A=H.A; BLEND=HERE+'/art/spark_guns.blend'; JSON=HERE+'/models/spark_guns.json'
 # one square of the palette each. The last three glow
 PAINT=dict(paint=(206,208,212),accent=(196,92,36),dark=(50,53,62),steel=(112,118,128),black=(18,19,24),copper=(150,92,52),dial=(170,160,130),wood=(112,70,44),spark=(40,214,206),mist=(120,226,220),red=(225,40,48),beam=(225,30,80))
 GLOW=('spark','mist','red','beam'); N=4
+TRIGGER={'mist_rifle':(0,-.030,-.052)} # where each core's trigger is: it has no object of its own
 PARTS=('Chamber','Barrel','Stock','Sight','Foregrip')
 def god(v): return [round(float(v[0]),4),round(float(v[2]),4),round(float(-v[1]),4)]
 def tris(o,cuts=()): # a mesh as numbers, perhaps only what lies behind some planes, closed again
@@ -26,15 +28,18 @@ def hold(part,both): # both: {look: what H.search found}
         e[look]={'at':god(T),'turn':q(W),'fingers':{l[2]:q(l[0]) for L in pose.values() for l in L}}; print('  %-7s %-8s gap %.1f mm  through %.1f mm  palm %.1f mm'%(look,part,gap*1000,pen*1000,palm*1000),flush=True)
     return e
 def under(g,P,HD): _,r=H.solve((g,{k:v for k,v in P.items() if k not in('Clamp','Foregrip')},HD)); return hold('Barrel',{k:r[k]['left'][1] for k in r})
+def trigger_hands(g,O,HD): # the trigger hand, and the left one over it when there is nothing in front to hold
+    c=O[g+'_Chamber']; way,mid=line(tris(c,[((0,0,-.045),(0,0,1)),((0,-.060,0),(0,1,0))])); looks=('male','female')
+    with Pool(2) as pool: R=pool.map(H.both_hands,[(tris(c)[:2],way,mid,A(*TRIGGER[g]),HD[k,'r'],HD[k,'l']) for k in looks])
+    return {n:hold('Chamber',{k:R[i][w] for i,k in enumerate(looks)}) for w,n in enumerate(('right','both'))}
 def holds(g,O,HD):
     c=O[g+'_Chamber']; P={'Body':tris(c),'Grip':tris(c,[((0,0,-.045),(0,0,1)),((0,-.060,0),(0,1,0))])}
     for k in('Barrel','Stock'): P[k]=tris(O[g+'_'+k])
     if g+'_Foregrip' in O: f=O[g+'_Foregrip']; P['Clamp']=tris(f); P['Foregrip']=tris(f,[((0,0,-.066),(0,0,1))])
-    _,r=H.solve((g,P,HD)); out={'right':hold('Chamber',{k:r[k]['right'][1] for k in r}),'left':hold('Foregrip' if 'Foregrip' in P else 'Barrel',{k:r[k]['left'][1] for k in r})}
+    _,r=H.solve((g,P,HD)); out={'left':hold('Foregrip' if 'Foregrip' in P else 'Barrel',{k:r[k]['left'][1] for k in r})}
     # a barrel without a foregrip: the left hand carries it from below
     out['under']=under(g,P,HD)
-    # the core on its own: both hands on the handle, like a pistol
-    _,r=H.solve(('pistol_bare',{'Chamber':P['Body'],'Grip':P['Grip']},HD)); out['both']=hold('Chamber',{k:r[k]['left'][1] for k in r})
+    out.update(trigger_hands(g,O,HD))
     # a cell in the left hand: its cap between the thumb and the first two fingers, which point at the gun. Thumb up, palm towards you, so you see the cell
     V,F,_=tris(O['spark_Cell']); cap=A(V[:,0].min(),0,0); both={}
     for look in('male','female'):
@@ -47,8 +52,9 @@ def holds(g,O,HD):
                     if best is None or cost<best[0]: best=(cost,W,T,pose,sum(near)/3,pen,0.)
         both[look]=best
     out['magazine']=hold('Cell',both); out['slide']=[1,0,0]; return out
-def post(P): # a handle as a line the hand can slide round: its direction, upwards, and a point in the middle
-    V=P[0]; z0,z1=V[:,2].min(),V[:,2].max(); at=lambda a,b:(lambda q:(q.max(0)+q.min(0))/2)(V[(V[:,2]>=z0+(z1-z0)*a)&(V[:,2]<=z0+(z1-z0)*b)]); lo,hi=at(0,.45),at(.55,1); d=(hi-lo)/np.linalg.norm(hi-lo); return {'way':god(d),'mid':god((lo+hi)/2)}
+def line(P): # a handle as a line the hand can slide round: its direction, upwards, and a point in the middle
+    V=P[0]; z0,z1=V[:,2].min(),V[:,2].max(); at=lambda a,b:(lambda q:(q.max(0)+q.min(0))/2)(V[(V[:,2]>=z0+(z1-z0)*a)&(V[:,2]<=z0+(z1-z0)*b)]); lo,hi=at(0,.45),at(.55,1); d=(hi-lo)/np.linalg.norm(hi-lo); return d,(lo+hi)/2
+def post(P): d,mid=line(P); return {'way':god(d),'mid':god(mid)}
 def icons(O): # small side views
     s=bpy.context.scene; s.render.engine='BLENDER_WORKBENCH'; d=s.display.shading; d.light='STUDIO'; d.color_type='MATERIAL'; d.show_cavity=True; s.render.film_transparent=True; s.view_settings.view_transform='Standard'; s.render.resolution_x,s.render.resolution_y=256,192; s.render.image_settings.color_mode='RGBA'
     cam=bpy.data.objects.new('c',bpy.data.cameras.new('c')); s.collection.objects.link(cam); s.camera=cam; cam.data.type='ORTHO'; cam.rotation_euler=(math.pi/2,0,-math.pi/2)
@@ -63,6 +69,9 @@ def icons(O): # small side views
 if __name__=='__main__':
     fast='fast' in sys.argv; HD=None if fast else H.hands(); old=json.load(open(JSON)) if os.path.exists(JSON) else {}
     bpy.ops.wm.open_mainfile(filepath=BLEND); O={o.name:o for o in bpy.context.scene.collection.objects if o.type=='MESH'}; D={}
+    if 'hands' in sys.argv:
+        for g in old: old[g]['holds'].update(trigger_hands(g,O,HD))
+        json.dump(old,open(JSON,'w'),separators=(',',':')); sys.exit()
     for g in sorted({n.rsplit('_',1)[0] for n in O if n.endswith('_Chamber')}):
         c=O[g+'_Chamber']; e={'parts':[k for k in PARTS if g+'_'+k in O]}; b=O[g+'_Barrel'].data.vertices if g+'_Barrel' in O else c.data.vertices; e['muzzle']=god((0,max(v.co.y for v in b),0))
         e['tip']=god((0,max(v.co.y for v in c.data.vertices),0)) # where shots come from without a barrel

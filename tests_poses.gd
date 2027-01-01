@@ -1,7 +1,8 @@
 extends Node
 ## Dev only: takes pictures of how the gun is held, through your own eyes and from the left, the right and below, to compare before and after a change.
 ## Run: godot --fixed-fps 60 --resolution 1280x720 --windowed --path . -- testposes     (needs a window)
-## Both guns on both bodies, unless you add "core", "rifle", "male" or "female". Add out=/some/folder to choose where the pictures go.
+## Both guns on both bodies, unless you add "core", "rifle", "male" or "female". Add out=/some/folder to choose where the pictures go,
+## and only=ready,aiming (say) for just those poses.
 ## Every picture is saved, and sheets with all of them side by side: one row for each pose, one column for each view.
 var t
 var world
@@ -13,6 +14,7 @@ const BELOW_UP := Vector3(-.10, -.45, -.75) # looking up, your own head would be
 const CELL := Vector2i(960, 540)
 const STEP := .25                # the moment in a stride that walking and sprinting are shown at
 var out := "/tmp/poses"
+var only: PackedStringArray = []
 var _cam := Camera3D.new()
 var _word := Label.new()
 var _who := ""
@@ -20,6 +22,7 @@ var _got := {}                  # what has been taken: pose, then view
 
 func run():
 	p = world.player; var W: Weapons = world.weapons; var args := OS.get_cmdline_user_args(); for a in args: if a.begins_with("out="): out = a.substr(4)
+	for a in args: if a.begins_with("only="): only = a.substr(5).split(",")
 	if DirAccess.make_dir_recursive_absolute(out) != OK: printerr("Can't write to ", out); get_tree().quit(1); return
 	_draw(false); world.hud.pause(false); world.hud.visible = false; process_mode = Node.PROCESS_MODE_ALWAYS; for c in world.camps: c.queue_free()
 	world.camps = []; world.nature.visible = false; world.town.visible = false; world.env.volumetric_fog_enabled = false; for g in world.grass: g.visible = false
@@ -31,7 +34,7 @@ func run():
 			if "male" in args and girl or "female" in args and not girl: continue
 			_who = "%s_%s" % ["rifle" if full else "core", "female" if girl else "male"]; _got = {}; t.wear(full, girl)
 			for outside in [false, true]: world.view.toggle(outside); await _routine(W)
-			_sheet("holding", false); _sheet("loading", true)
+			_sheet("holding"); _sheet("loading"); _sheet("swapping")
 	print("Saved to ", out); get_tree().quit()
 
 func _slab(size: Vector3, at: Vector3):
@@ -49,6 +52,12 @@ func _routine(W: Weapons):
 		while W.reload_t > 0 and W.loading() < q[1]: await get_tree().process_frame
 		await _take("loading " + q[0])
 	while W.reload_t > 0: await get_tree().process_frame
+	if not world.view.on or not only.is_empty() and not "swapping" in only: return
+	W.select(0); await t.sec(1.0); await _swap(W, 1, "gun"); await t.sec(1.0); await _swap(W, 0, "sword"); await t.sec(1.0); W.select(1); await t.sec(1.0)
+
+## Changing weapons, seen from outside: from the moment you press the key until the new one is ready.
+func _swap(W: Weapons, to: int, name_: String):
+	W.select(to); for i in 12: await t.f(8); await _take("swapping to %s %02d" % [name_, i + 1])
 
 func _stride():
 	var q: Puppet = world.own.puppet; var was := q.wheel
@@ -59,16 +68,19 @@ func _stride():
 func _draw(yes: bool): RenderingServer.render_loop_enabled = yes; get_viewport().disable_3d = not yes # only while taking a picture, or it takes forever
 ## The world stands still while every view of this moment is taken. Through your own eyes the gun is held a little differently, so that is another go.
 func _take(pose: String):
-	get_tree().paused = true; var gun: Vector3 = world.own._gun.global_position; var turn := Basis(Vector3.UP, p.rotation.y)
-	for v in (SIDES.keys() if world.view.on else ["eyes"]):
+	var swap := pose.begins_with("swapping"); if not only.is_empty() and not (pose in only or swap): return
+	get_tree().paused = true; var gun: Vector3 = p.global_position + Vector3.UP * 1.2 if swap else world.own._gun.global_position; var turn := Basis(Vector3.UP, p.rotation.y)
+	for v in (["left", "right"] if swap else SIDES.keys() if world.view.on else ["eyes"]):
 		if v == "eyes": p.cam.make_current()
-		else: _cam.global_position = gun + turn * (BELOW_UP if v == "below" and p.head.rotation.x > .7 else SIDES[v] as Vector3); _cam.look_at(gun, Vector3.UP if v != "below" else turn * Vector3.FORWARD); _cam.make_current()
+		else: _cam.global_position = gun + turn * (BELOW_UP if v == "below" and p.head.rotation.x > .7 else SIDES[v] as Vector3 * (2.6 if swap else 1.0)); _cam.look_at(gun, Vector3.UP if v != "below" else turn * Vector3.FORWARD); _cam.make_current()
 		_word.text = "%s, %s" % [pose, v]; _draw(true); for i in 3: await RenderingServer.frame_post_draw
 		var im := get_viewport().get_texture().get_image(); _draw(false); im.convert(Image.FORMAT_RGB8); im.save_jpg("%s/%s_%s_%s.jpg" % [out, _who, pose.replace(" ", "-"), v], .92); im.resize(CELL.x, CELL.y, Image.INTERPOLATE_LANCZOS)
 		if not _got.has(pose): _got[pose] = {}
 		_got[pose][v] = im
 	get_tree().paused = false
-func _sheet(title: String, loading: bool):
-	var rows := _got.keys().filter(func(k): return (k as String).begins_with("loading") == loading); var views := ["eyes"] + SIDES.keys(); var o := Image.create(CELL.x * views.size(), CELL.y * rows.size(), false, Image.FORMAT_RGB8)
+func _sheet(title: String):
+	var rows := _got.keys().filter(func(k): return (k.get_slice(" ", 0) if k.get_slice(" ", 0) in ["loading", "swapping"] else "holding") == title); if rows.is_empty(): return
+	var views: Array = _got[rows[0]].keys()
+	var o := Image.create(CELL.x * views.size(), CELL.y * rows.size(), false, Image.FORMAT_RGB8)
 	for y in rows.size(): for x in views.size(): o.blit_rect(_got[rows[y]][views[x]], Rect2i(Vector2i.ZERO, CELL), Vector2i(x * CELL.x, y * CELL.y))
 	o.save_jpg("%s/sheet_%s_%s.jpg" % [out, _who, title], .9)

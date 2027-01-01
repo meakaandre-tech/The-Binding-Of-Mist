@@ -36,6 +36,8 @@ func update(dt: float, gun_held: bool):
 	if o.y + d.y * LONG < low: var y := clampf((low - o.y) / LONG, -.98, .6); var flat := Vector3(d.x, 0, d.z).normalized() * sqrt(1 - y * y); d = Vector3(flat.x, y, flat.z); _tip.at = d; _tip.vel.y = maxf(_tip.vel.y, 0)
 	var side := left; side = (side - d * side.dot(d)).normalized(); sword.transform = Transform3D(Basis(d.cross(side), d, side), o)
 
+## Where the weapon hangs that you are taking now.
+func hangs(gun_: bool) -> Transform3D: return _moved("spine_03") * _place if gun_ else sword.transform
 ## How a bone has moved since you stood with your arms out.
 func _moved(n: String) -> Transform3D: var b := _sk.find_bone(n); return (_sk.get_bone_global_pose(b) * _sk.get_bone_global_rest(b).affine_inverse()).orthonormalized()
 

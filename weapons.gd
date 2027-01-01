@@ -223,7 +223,7 @@ func spread() -> float:
 	return lerpf(s * st.spread, S.aimed * st.aimed + s * .12 * st.spread, aim * aim * (3 - 2 * aim)) + bloom * (1 - .65 * aim)
 ## The tip of the barrel and the way it points, exactly as you see it.
 func barrel() -> Array:
-	if world.own.puppet and DisplayServer.get_name() != "headless": var g: Transform3D = world.own._gun.global_transform; return [g * (world.own._gun.get_meta("muzzle") as Vector3), -g.basis.z.normalized()]
+	if world.own.puppet and DisplayServer.get_name() != "headless": var g: Transform3D = world.own.puppet.gun_place(); return [g * (world.own._gun.get_meta("muzzle") as Vector3), -g.basis.z.normalized()]
 	var c := player.cam.global_transform; if DisplayServer.get_name() == "headless": var a := c * Vector3(.22, -.16, -.8); return [a, (c * Vector3(0, 0, -maxf(_far, 4)) - a).normalized()]
 	var m: Vector3 = arms.gun.get_meta("muzzle"); var x := arms.gun.global_transform; var a := arms.seen(x * m); return [a, (a - arms.seen(x * (m + Vector3(0, 0, .3)))).normalized()]
 func _off_by() -> float: var b := barrel(); return rad_to_deg((b[1] as Vector3).angle_to(player.cam.global_transform * Vector3(0, 0, -_far) - b[0]))

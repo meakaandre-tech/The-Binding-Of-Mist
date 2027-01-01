@@ -132,7 +132,7 @@ func _ready():
 	if not fresh: sk.add_child(_ease)
 	_mix = ""; var hb := sk.find_bone("Head"); var hr := sk.get_bone_global_rest(hb); _brow = hr.affine_inverse() * Transform3D(Basis(), hr.origin + Vector3(0, .09, .09)); _face = BoneAttachment3D.new(); _face.bone_name = "Head"; sk.add_child(_face)
 	_sword = Gear.sword(world); _gun = Gear.gun(world, false, gear); Gear.hold(sk, _sword, "hand_r"); _hold = Hold.new(); _hold.free = .06; _hold.setup(sk, _gun, look); stow = Stow.new(); stow.setup(sk, _gun, _sword)
-	if fresh: puppet = Puppet.new(); _rig.add_child(puppet); puppet.setup(m, sk, moves(), _gun, _hold)
+	if fresh: puppet = Puppet.new(); _rig.add_child(puppet); puppet.setup(m, sk, moves(), _gun, _hold, _sword)
 	if own:
 		var legs: MeshInstance3D = _mesh.duplicate(); legs.mesh = part(_mesh.mesh, sk, "headless" if fresh else "legs"); _mesh.get_parent().add_child(legs); _legs = legs; legs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; for i in legs.mesh.get_surface_count(): legs.set_surface_override_material(i, M[legs.mesh.surface_get_material(i).resource_name])
 	_tag = Label3D.new(); _tag.text = title; _tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED; _tag.font_size = 44; _tag.outline_size = 12; _tag.pixel_size = .0045; _tag.modulate = Color(1, .95, .84); _tag.outline_modulate = Color(.06, .03, .07, .9); _tag.position.y = 2.12; add_child(_tag); visible = false; if own: _tag.text = ""; outside(world.view != null and world.view.on)
@@ -180,7 +180,7 @@ func _shoot(a: Vector3, v: Vector3):
 func act(what: int, v: Vector3):
 	if what == Net.SHOT:
 		shots += 1; if puppet: puppet.shot(1.0)
-		_shoot(_gun.global_transform * (_gun.get_meta("muzzle") as Vector3), v)
+		_shoot((puppet.gun_place() if puppet else _gun.global_transform) * (_gun.get_meta("muzzle") as Vector3), v)
 	elif what == Net.HURT:
 		hits += 1; if puppet: puppet.struck(v)
 	elif what == Net.SWING: swing(v.x > .5); world.sfx.at("heavy" if _heavy else "swing", global_position + Vector3.UP, .7)
@@ -218,7 +218,7 @@ func _lean(dt: float, flat: Vector3, ground: bool) -> Basis:
 func _mirror(dt: float, p: Player, W: Weapons):
 	var h := p as Hero; var q := puppet; global_position = h.soft_pos; _rig.basis = Basis(); q.speed = h.velocity; q.leg = h.soft_leg(); q.ground = h.on_ground; q.push = h.push; q.yaw = h.rotation.y; q.pitch = pitch; q.eye = h._eye; q.state = h.state; q.dead = dead
 	q.gun_on = W.shown == 1; q.aim = W.aim; q.sprint = h.sprinting and h.state == Player.S.NORMAL and h.hspeed() > 7 and W._ready_t > .45; q.load_t = W.loading(); q.load_from = W.load_from; q.load_n = W.load_n; q.full = float(W.ammo) / W.st.shots; q.far = W._far; q.inside = not world.view.on; q.heavy = clampf(W.st.weight / 3.2, .5, 2.5); q.away = pow(sin(PI * W._swap), 1.5); q.swap = W._swap; q.swing = W.move_now(); q.wall = h._wall() if not h.on_ground and h.state == Player.S.NORMAL else Vector3.ZERO
-	q.update(dt); _sword.visible = not q.gun_on and not dead; _gun.visible = q.gun_on and not dead; stow.update(dt, q.gun_on)
+	q.racked = stow.hangs(q.gun_on); q.update(dt); _sword.visible = not q.gun_on and not dead; _gun.visible = q.gun_on and not dead; stow.update(dt, q.gun_on)
 
 ## Someone else's body: the same, from what the network says. Their legs and their push have to be guessed.
 func _show(dt: float, yaw: float):
@@ -227,7 +227,7 @@ func _show(dt: float, yaw: float):
 	q.leg = maxf(Hero.SHORTEST, _squash.step(Vector3(want, 0, 0), dt).x); q.speed = velocity; q.push = push; q.yaw = yaw; q.pitch = pitch; q.eye = q.leg + .67; q.state = state; q.dead = dead; q.gun_on = _in_hand; q.away = pow(sin(PI * _switch), 1.5); q.swap = _switch; q.sprint = flat.length() > 7.6 and _flags & 2 > 0 and state == Player.S.NORMAL
 	_reload = _reload + dt if _flags & 16 else -1.0; q.load_from = 0; q.load_n = Guns.SPARK[gear.Chamber].cells; q.full = q.load_n; q.load_t = minf(_reload, Guns.cell_time(q.load_n) - .01) if _reload >= 0 else -1.0 # how many are left isn't sent, so it fills all of them, and stops when they do
 	var clip := "Sword_Regular_C" if _heavy else ("Sword_Regular_B" if _left else "Sword_Regular_A"); q.swing = [clip, _swing * (1.6 if _heavy else 1.0)] if _swing < .6 and not q.gun_on else ["", 0.0]
-	q.update(dt); _sword.visible = not q.gun_on and not dead; _gun.visible = q.gun_on and not dead; stow.update(dt, q.gun_on); _tag.visible = not dead
+	q.racked = stow.hangs(q.gun_on); q.update(dt); _sword.visible = not q.gun_on and not dead; _gun.visible = q.gun_on and not dead; stow.update(dt, q.gun_on); _tag.visible = not dead
 	if q.ground and flat.length() > 2 and not _flags & 4: _step += flat.length() * dt; if _step > (2.6 if flat.length() > 7 else 2.0): _step = 0; world.sfx.at("step", global_position, .3)
 var _squash := Spring.new(13, .65)
 var _reload := -1.0

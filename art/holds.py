@@ -95,6 +95,50 @@ def search(h,s,fld,tries,skip=()):
         pose,gap,pen=close(h,s,W,T2,fld,skip); cost=c0+gap*1.2+pen*10
         if best is None or cost<best[0]: best=(cost,W,T2,pose,gap,pen,float(d.min()))
     return best
+# ---- two hands on a handle. Slower and closer than search(): the hand also tilts, and every finger is tried at every bend, so it wraps round and holds on
+def posed(h,W,T,pose): # the skin of a whole hand in a pose
+    rv,rk,rt=h['mesh']; X=np.zeros_like(rv); links={'hand':(np.eye(3),np.zeros(3),None),**{l[2]:l for q in pose.values() for l in q}}
+    for i,k in enumerate(rk): R,p,j=links[k]; X[i]=R@(rv[i]-(h['joint'][j] if j else 0))+p
+    return X@W.T+T,rt
+def wrap(h,s,q,W,T,fld,near=None): # one finger: its three links as close as they get without going in. near: bends to stay close to instead
+    f,n,t=frame(s); ax=np.cross(f,n); J=h['joint']; M=lambda a:np.stack([turn(ax,x) for x in a]); a0,a1,a2=np.arange(-8,93,4.),np.arange(4,101,6.),np.arange(4,73,8.); e1=J[q+'2']-J[q+'1']; e2=J[q+'3']-J[q+'2']
+    dist=lambda R,p,i:fld((np.einsum('kij,vj->kvi',R,h['skin'][q+i]-J[q+i])+p[:,None]).reshape(-1,3)@W.T+T).reshape(len(R),-1).min(1)
+    R0=M(a0); d0=dist(R0,np.repeat(J[q+'1'][None],len(a0),0),'1'); A0,A1=[x.ravel() for x in np.meshgrid(a0,a1,indexing='ij')]; i0=np.repeat(np.arange(len(a0)),len(a1)); R1=M(A0+A1); p1=J[q+'1']+R0[i0]@e1; d1=dist(R1,p1,'2')
+    ok=(d0[i0]>-.004)&(d1>-.004); k=np.nonzero(ok)[0] if ok.any() else np.argsort(-(d0[i0]+d1))[:20]; K=np.repeat(k,len(a2)); A2=np.tile(a2,len(k)); R2=M(A0[K]+A1[K]+A2); p2=p1[K]+R1[K]@e2; D=np.stack((d0[i0][K],d1[K],dist(R2,p2,'3')),1)
+    c=12*np.maximum(0,-D-.0015).sum(1); c=c+((np.maximum(0,D)*[.6,1,1.2]).sum(1)+2.5e-5*np.abs(A2-.6*A1[K])+1e-5*np.abs(A1[K]-50) if near is None else 2e-4*np.abs(np.stack((A0[K],A1[K],A2),1)-near).sum(1))
+    i=int(np.argmin(c)); return float(c[i]),[(R0[i0[K[i]]],J[q+'1'],q+'1'),(R1[K[i]],p1[K[i]],q+'2'),(R2[i],p2[i],q+'3')],D[i]
+def lay_thumb(h,s,W,T,fld): # along the gun, pointing ahead
+    f,n,t=frame(s); J=h['joint']; hinge=np.cross(unit(J['thumb3']-J['thumb2']),n); best=None
+    for a in range(0,91,10):
+        for b in range(-50,51,10):
+            R1=turn(f,-a if s=='r' else a)@turn(n,b); d1=fld(skin(h,(R1,J['thumb1'],'thumb1'))@W.T+T).min()
+            if d1<-.006: continue
+            for c in(-10,0,12,25,40,55):
+                for e in(0,15,35,55):
+                    L=chain(h,'thumb',None,[R1,turn(hinge,c),turn(hinge,e)]); d=[d1]+[fld(skin(h,l)@W.T+T).min() for l in L[1:]]; k=10*sum(max(0,-x-.0015) for x in d)+.4*max(0,d[1])+max(0,d[2])+.02*(1-unit(L[2][0]@(J['thumb4']-J['thumb3']))@f)+a*2e-5+abs(b)*3e-5+c*1e-5
+                    if best is None or k<best[0]: best=(k,L,d)
+    return best
+def handle(h,s,fld,way,mid,level,finger=None): # level: what the index finger has to be level with. finger: how that one is bent, if it shouldn't hold on
+    side=A(1,0,0); R=[]; out=1 if s=='r' else -1
+    for tilt in(-4,8,16):
+        U=turn(side,tilt)@way; fw=unit(np.cross(U,side)); fw=fw if fw[1]>0 else -fw
+        for ph in((-24,-16,-8,0) if s=='r' else(-15,0,15,30)):
+            f=math.cos(rad(ph))*fw+math.sin(rad(ph))*side; n=-out*(math.cos(rad(ph))*side-math.sin(rad(ph))*fw); W=place(s,f,n,U)
+            for dz in((-.020,-.012,-.004,.004) if s=='r' else(-.045,-.033,-.021,-.009)):
+                for back in(.050,.062,.074,.086,.098):
+                    T,d=rest_on(h,W,mid+way*dz-f*back-n*(.03 if s=="r" else .07),fld,-n); pose={}; gap=[]; pen=0; c=float(np.sort(np.abs(d))[:40].mean())*2+max(0,-d.min()-.004)*20+(abs(ph+16)*.0002 if s=='r' else abs(ph-10)*.0001)
+                    for q in FINGERS:
+                        k,L,D=wrap(h,s,q,W,T,fld,finger if q=='index' else None); pose[q]=L; c+=k; pen+=sum(max(0,-x-.0015) for x in D)
+                        if q!='index' or finger is None: gap+=[max(0,x) for x in D[1:]]; c+=.25*max(0,.021+out*(T+W@(L[2][1]+L[2][0]@(h['joint'][q+'4']-h['joint'][q+'3'])))[0]) # the tips have to get round to the other side
+                    v=W@frame(s)[0]; p=T+W@h['joint']['index1']; c+=.8*max(0,abs(p[2]+v[2]*(level[1]-p[1])/max(.2,v[1])-level[2])-.004); R.append((c,W,T,pose,float(np.mean(gap)),pen,float(d.min())))
+    best=None
+    for r in sorted(R,key=lambda r:r[0])[:6]: # the thumb takes long, so only for the best few
+        k,L,d=lay_thumb(h,s,r[1],r[2],fld)
+        if best is None or r[0]+k<best[0]: best=(r[0]+k,r[1],r[2],{**r[3],'thumb':L},r[4],r[5]+sum(max(0,-x-.0015) for x in d),r[6])
+    return best
+def both_hands(job): # the trigger hand, and the other one over it. Everything in the gun's space; trigger: where the trigger is
+    (V,F),way,mid,trigger,right,left=job; lo,hi=mid-A(.17,.18,.17),mid+A(.17,.22,.20); r=handle(right,'r',Field(V,F,lo,hi),way,mid,trigger,(22,38,22)); X,rt=posed(right,*r[1:4])
+    return r,handle(left,'l',Field(np.concatenate((V,X)),np.concatenate((F,rt+len(V))),lo,hi),way,mid,trigger-A(0,0,.035)) # its first finger goes under the trigger guard
 # ---- one gun
 def solve(job):
     gun,P,HD=job; res={}; O={k:v[2] for k,v in P.items()}
@@ -124,10 +168,7 @@ def solve(job):
                     tries.append((W,c-f*back-n*.03,-n,abs(ph-20)*.0002+abs(dz+.010)*.3))
         fld=inch((G[:,0].mean(),float(cy(top-.06)) if cy else G[:,1].max()-.05,top-.06),A(.13,.19,.17)); b=search(h,'r',fld,tries,('index',)); out['right']=(handle,b)
         # what the other hand holds
-        rv,rk,rt=h['mesh']; Wr,Tr,pr=b[1],b[2],b[3]; X=np.zeros_like(rv)
-        links={'hand':(np.eye(3),np.zeros(3),None)}; [links.__setitem__(l[2],(l[0],l[1],l[2])) for q in pr.values() for l in q]
-        for i,k in enumerate(rk): R,p,j=links[k]; X[i]=R@(rv[i]-(h['joint'][j] if j else 0))+p
-        X=X@Wr.T+Tr; hl=HD[look,'l']; Z=A(0,0,1); Y=A(0,1,0); tries=[]
+        Tr=b[2]; hl=HD[look,'l']; Z=A(0,0,1); Y=A(0,1,0); tries=[]
         what='Foregrip' if 'Foregrip' in P else 'Barrel' if 'Barrel' in P else 'Chamber'; B=P[what][0]; length=V[:,1].max()-V[:,1].min(); wrist=Tr[1]
         if what=='Foregrip':
             t0=B[:,2].max(); cyb=B[:,1].mean()
@@ -136,12 +177,6 @@ def solve(job):
                 for dz in(.012,.022,.034):
                     for back in(.04,.055,.07): tries.append((W,A(B[:,0].mean(),cyb,t0-dz-.059)-f*back-n*.03,-n,abs(ph-20)*.0002+dz*.1))
             fl=inch((B[:,0].mean(),cyb,B[:,2].mean()+.02),A(.13,.14,.13))
-        elif gun.startswith('pistol') and what=='Chamber': # both hands on the handle: the left one closes over the right
-            what=handle; V2=np.concatenate((V,X)); F2=np.concatenate((F,rt+len(V))); c=(G[:,0].mean(),float(cy(top-.06)),top-.06); fl=Field(V2,F2,np.array(c)-A(.15,.17,.17),np.array(c)+A(.15,.17,.17))
-            for ph in(0,15,30,45):
-                f=math.cos(rad(ph))*fw-math.sin(rad(ph))*side; n=math.cos(rad(ph))*side+math.sin(rad(ph))*fw; W=place('l',f,n,U)
-                for dz in(.03,.045,.06):
-                    for back in(.03,.05,.07): z=top-dz-.05; tries.append((W,A(G[:,0].mean(),cy(z),z)-f*back-n*.06,-n,abs(ph-25)*.0002+abs(dz-.035)*.2))
         else:
             lo,hi=(B[:,1].min()+.045,B[:,1].max()-.05) if what=='Barrel' else (max(B[:,1].min(),G[:,1].max()+.16),B[:,1].max()-.07); mf_=P['Magazine'][0][:,1].max() if 'Magazine' in P else -9; lo=max(lo,mf_+.055) if mf_>G[:,1].max() and mf_+.055<B[:,1].max()-.03 else lo; lo,hi=min(lo,hi),max(lo,hi); want=np.clip(wrist+.31,lo,hi); fl=inch((B[:,0].mean(),want,0),A(.15,.22,.24)); fl=Field(V,F,A(B[:,0].mean()-.15,want-.2,B[:,2].min()-.14),A(B[:,0].mean()+.15,want+.2,B[:,2].max()+.02))
             for psi in(30,45,60):

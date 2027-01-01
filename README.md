@@ -50,7 +50,7 @@ Open `project.godot` in Godot 4.8 and press F5.
 | `skeleton.gd`, `camp.gd` | The skeletons and their camps |
 | `shot.gd`, `zone.gd` | Arrows, bolts, hatchets and hexes; shockwaves, arrow rain and bone spikes |
 | `art/` | Blender files. `people.py` dresses the characters. `holds.py` works out how hands close round things. `payload.gd` holds the rockets and bombs for guns that fire those |
-| `art/spark_guns.blend`, `art/spark_guns.py` | All the guns, our own, which run on spark and are loaded by hand, cell by cell. The script turns the blend file into `models/spark_guns.glb`, works out where the hands go, draws their pictures for the inventory, and holds their colours. Their numbers are in `SPARK` in `guns.gd`, the loading is `_load_cells` in `weapons.gd`, and the hand that does it `_cells` in `puppet.gd` |
+| `art/spark_guns.blend`, `art/spark_guns.py` | All the guns, our own, which run on spark and are loaded by hand, cell by cell. `python art/spark_guns.py hands` only works out again how the hands close round the handle. The script turns the blend file into `models/spark_guns.glb`, works out where the hands go, draws their pictures for the inventory, and holds their colours. Their numbers are in `SPARK` in `guns.gd`, the loading is `_load_cells` in `weapons.gd`, and the hand that does it `_cells` in `puppet.gd` |
 | `view.gd`, `debug.gd` | Third person (F5) and the lines that show what the animation works from (F3) |
 | `arms.gd`, `gear.gd` | Your own arms in first person, moved by the library animations, and the sword and gun, put together from parts |
 | `hold.gd` | Locks both hands to the hold points of the gun's parts, whatever the animation does. The points are in `models/spark_guns.json`, made by `art/spark_guns.py` |
@@ -67,7 +67,7 @@ Open `project.godot` in Godot 4.8 and press F5.
 | `sfx.gd`, `fx.gd` | Sounds made in code, and chips, puffs and tracers |
 | `tests.gd`, `tests_combat.gd`, `gym.gd` | Movement, world and combat checks: `godot --headless --fixed-fps 120 --path . -- test`. The gym is a test course that only exists while they run |
 | `tests_smooth.gd` | Plays a routine and lists every sudden jump of the hands, gun, body and camera: run with `--fixed-fps 60 -- testsmooth`. Add `rifle`, `female` or `outside` for the full gun, the other body, or the body as others see it |
-| `tests_poses.gd` | Takes pictures of both guns on both bodies in every pose and each part of loading, through your eyes and from the left, right and below: run with `--fixed-fps 60 --windowed --resolution 1280x720 -- testposes` |
+| `tests_poses.gd` | Takes pictures of both guns on both bodies in every pose, each part of loading and changing weapons, through your eyes and from the left, right and below: run with `--fixed-fps 60 --windowed --resolution 1280x720 -- testposes`, and `only=ready,swapping` (say) for just those |
 | `tests_net.sh`, `tests_net.gd` | 24 online checks with a real server and three players: `./tests_net.sh path/to/godot` |
 | `tour.gd` | Measures frame rates and saves pictures: run a build with `-- tour` |
 
