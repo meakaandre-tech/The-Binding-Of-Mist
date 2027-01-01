@@ -1,73 +1,93 @@
 class_name Inventory extends CanvasLayer
-## The screen behind E: your guns, the parts on them, the loose parts in your bag, and what every change would do.
-const CREAM := Color(.96, .90, .80)
-const NAVY := Color(.17, .20, .36)
-const SOFT := Color(.88, .80, .68)
-const TEAL := Color(.10, .70, .66)
-const ROWS := [["damage", "Damage", "%.0f", 1, 160.0], ["rate", "Shots a second", "%.1f", 1, 16.0], ["dps", "Damage a second", "%.0f", 1, 420.0], ["mag", "Rounds", "%.0f", 1, 100.0], ["reload", "Reload, seconds", "%.2f", -1, 3.2], ["range", "Range, metres", "%.0f", 1, 100.0], ["spread", "Spread", "%.2f", -1, 5.0], ["steady", "Steadiness", "%.2f", 1, 1.8], ["melee", "Shove damage", "%.0f", 1, 80.0], ["weight", "Weight, kg", "%.1f", -1, 7.0]]
+## The screen behind E. In the middle the gun in your hands, pulled apart. Click a part of it, or the dark shape of one that's missing, and everything
+## you have for that place is along the top. Your other guns are at the bottom right.
+const SIZE := Vector2(1600, 900)
+const BENCH := Rect2(300, 206, 836, 456)  # the gun
+const SIDE := Rect2(1148, 206, 314, 456)  # its numbers
+const EDGE := Color(.42, .43, .44)
+const FAINT := Color(.72, .73, .74)
+const GREEN := Color(.25, .86, .62)
+const RED := Color(.95, .36, .32)
+const DARK := Color(.02, .02, .03, .48)
+const CARD := 112.0
+const SMALL := 64.0
+# name in the stats, what it's called, how it's written, 1 if more is better and -1 if less is, and where the bar is full
+const ROWS := [["damage", "Damage", "%.0f", 1, 120.0], ["weight", "Weight", "%.1f", -1, 7.0], ["reload", "Reload time", "%.1f", -1, 4.0], ["rate", "Fire rate", "%.1f", 1, 14.0], ["mag", "Shots", "%.0f", 1, 60.0], ["range", "Range", "%.0f", 1, 100.0], ["spread", "Spread", "%.2f", -1, 3.0], ["steady", "Steadiness", "%.2f", 1, 1.8], ["melee", "Shove damage", "%.0f", 1, 80.0]]
+# the gun on the bench: how far every part is pulled out, in metres
+const PULL := {"Barrel": Vector3(0, 0, -.075), "Foregrip": Vector3(0, -.035, -.075), "Stock": Vector3(0, 0, .075), "Sight": Vector3(0, .045, 0)}
+const MIDDLE := Vector3(0, .0, -.03)
+const WIDE := 1.04              # metres from one side of the bench to the other
 static var _atlas: Texture2D
 static var _where: Dictionary
 var world
 var bag: Bag
-var sel := 0                    # the gun being worked on
-var slot := ""                  # show only parts for this place
+var slot := "Chamber"           # the place you are choosing a part for
+var _over := ""                 # the place under the mouse
 var _dirty := false
-var _list: VBoxContainer
-var _slots: HBoxContainer
-var _grid: HFlowContainer
+var _root: Control
+var _row: HBoxContainer
+var _guns: HBoxContainer
 var _name: Label
-var _sub: Label
+var _bars: Control
+var _tell: RichTextLabel
 var _note: Label
-var _powers: VBoxContainer
-var _head: Label
-var _rows := {}
-var _use: Button
+var _note_t := 0.0
+var _now := {}                  # the numbers shown, and what they would become
+var _then := {}
 var _view: SubViewport
+var _mask: SubViewport          # only the chosen part, for the line round it
+var _cam: Camera3D
+var _cam2: Camera3D
 var _turn: Node3D
 var _model: Node3D
-var _cam: Camera3D
-var _spin := .6
-var _tilt := .16
-var _note_t := 0.0
+var _top: Control               # names over the gun, and the mouse on it
+var _out := 0.0                 # 1 when it is all the way apart
+var _swing := Vector2.ZERO      # turned by dragging. It swings back when you let go
+var _held := Vector2.INF
+var _white: ShaderMaterial
 
 static func icon(p: Dictionary) -> AtlasTexture:
 	if _atlas == null: _atlas = load("res://tex/spark_icons.png"); _where = JSON.parse_string(FileAccess.get_file_as_string("res://tex/spark_icons.json"))
 	var a := AtlasTexture.new(); a.atlas = _atlas; var q: Array = _where["%s_%s" % [p.g, p.s]]; a.region = Rect2(q[0] * 128, q[1] * 96, 128, 96); return a
-static func box(c: Color, r := 16, edge := Color.TRANSPARENT, w := 0, pad := 10) -> StyleBoxFlat:
-	var b := StyleBoxFlat.new(); b.bg_color = c; b.set_corner_radius_all(r); b.border_color = edge; b.set_border_width_all(w); b.set_content_margin_all(pad); return b
-func _label(t: String, size: int, c := NAVY) -> Label: var l := Label.new(); l.text = t; l.add_theme_font_size_override("font_size", size); l.add_theme_color_override("font_color", c); return l
-func _button(t: String, f: Callable, c := TEAL) -> Button:
-	var b := Button.new(); b.text = t; b.focus_mode = Control.FOCUS_NONE; b.add_theme_font_size_override("font_size", 20); b.custom_minimum_size.y = 42
-	for k in [["normal", c], ["hover", c.lightened(.15)], ["pressed", c.darkened(.15)], ["disabled", Color(c, .35)]]: b.add_theme_stylebox_override(k[0], box(k[1], 14))
-	for k in ["font_color", "font_hover_color", "font_pressed_color"]: b.add_theme_color_override(k, Color.WHITE)
-	b.pressed.connect(f); return b
-func _panel(c: Color, pad := 14) -> PanelContainer:
-	var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", box(c, 22, Color.TRANSPARENT, 0, pad)); return p
+static func box(c: Color, edge := EDGE, w := 1) -> StyleBoxFlat: var b := StyleBoxFlat.new(); b.bg_color = c; b.border_color = edge; b.set_border_width_all(w); b.set_content_margin_all(4); return b
+func _label(t: String, size: int, r: Rect2, to: Control, c := Color.WHITE, al := HORIZONTAL_ALIGNMENT_CENTER) -> Label:
+	var l := Label.new(); l.text = t; l.add_theme_font_size_override("font_size", size); l.add_theme_color_override("font_color", c); l.horizontal_alignment = al; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; l.clip_text = true; l.mouse_filter = Control.MOUSE_FILTER_IGNORE; to.add_child(l); l.position = r.position; l.size = r.size; return l
+func _frame(r: Rect2, c := DARK, w := 2) -> Panel: var p := Panel.new(); p.add_theme_stylebox_override("panel", box(c, EDGE, w)); p.mouse_filter = Control.MOUSE_FILTER_IGNORE; _root.add_child(p); p.position = r.position; p.size = r.size; return p
+func _line(y: float, a: float, b: float): var l := ColorRect.new(); l.color = EDGE; l.mouse_filter = Control.MOUSE_FILTER_IGNORE; _root.add_child(l); l.position = Vector2(a, y); l.size = Vector2(b - a, 1)
+## A square you can click. mark: it is the one in use
+func _square(size: float, mark: bool, edge := EDGE) -> Button:
+	var b := Button.new(); b.focus_mode = Control.FOCUS_NONE; b.custom_minimum_size = Vector2(size, size); var c := Color(.04, .26, .17, .62) if mark else DARK; var e := GREEN if mark else Color(edge, .6)
+	for k in [["normal", c, e], ["hover", c.lightened(.16), GREEN if mark else Color.WHITE], ["pressed", c, e], ["disabled", Color(0, 0, 0, .25), Color(EDGE, .45)]]: b.add_theme_stylebox_override(k[0], box(k[1], k[2], 2 if mark else 1))
+	return b
+func _picture(p: Dictionary, r: Rect2, to: Control): var t := TextureRect.new(); t.texture = icon(p); t.material = _white; t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR; t.mouse_filter = Control.MOUSE_FILTER_IGNORE; to.add_child(t); t.position = r.position; t.size = r.size
 
 func _ready():
-	layer = 6; visible = false; process_mode = Node.PROCESS_MODE_ALWAYS; bag = world.weapons.bag
-	var dim := ColorRect.new(); dim.color = Color(.06, .07, .16, .62); dim.set_anchors_preset(Control.PRESET_FULL_RECT); add_child(dim)
-	var m := MarginContainer.new(); m.set_anchors_preset(Control.PRESET_FULL_RECT); for s in ["left", "right", "top", "bottom"]: m.add_theme_constant_override("margin_" + s, 34)
-	add_child(m); var all := VBoxContainer.new(); all.add_theme_constant_override("separation", 14); m.add_child(all); var top := HBoxContainer.new(); top.size_flags_vertical = Control.SIZE_EXPAND_FILL; top.add_theme_constant_override("separation", 14); all.add_child(top)
-	# your guns
-	var left := _panel(CREAM); left.custom_minimum_size.x = 290; top.add_child(left); var lv := VBoxContainer.new(); lv.add_theme_constant_override("separation", 8); left.add_child(lv); lv.add_child(_label("Guns", 28)); var ls := ScrollContainer.new(); ls.size_flags_vertical = Control.SIZE_EXPAND_FILL; ls.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; lv.add_child(ls)
-	_list = VBoxContainer.new(); _list.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _list.add_theme_constant_override("separation", 6); ls.add_child(_list); lv.add_child(_button("Make a random gun", _random, Color(.93, .52, .20)))
-	# the gun on the bench
-	var mid := _panel(NAVY); mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL; top.add_child(mid); var mv := VBoxContainer.new(); mid.add_child(mv); var hr := HBoxContainer.new(); mv.add_child(hr); var nv := VBoxContainer.new(); nv.add_theme_constant_override("separation", -6); nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL; hr.add_child(nv); _name = _label("", 34, CREAM); _name.clip_text = true; nv.add_child(_name); _sub = _label("", 19, SOFT); nv.add_child(_sub); _powers = VBoxContainer.new(); _powers.add_theme_constant_override("separation", -4); mv.add_child(_powers)
-	_use = _button("Use this gun", _wield); _use.size_flags_vertical = Control.SIZE_SHRINK_CENTER; hr.add_child(_use); var ap := _button("Take apart", _apart, Color(.52, .42, .62)); ap.size_flags_vertical = Control.SIZE_SHRINK_CENTER; hr.add_child(ap)
-	var vc := SubViewportContainer.new(); vc.stretch = true; vc.size_flags_vertical = Control.SIZE_EXPAND_FILL; vc.custom_minimum_size.y = 120; mv.add_child(vc); vc.gui_input.connect(_drag); vc.mouse_default_cursor_shape = Control.CURSOR_DRAG
-	_view = SubViewport.new(); _view.own_world_3d = true; _view.transparent_bg = true; _view.msaa_3d = Viewport.MSAA_4X; _view.render_target_update_mode = SubViewport.UPDATE_DISABLED; vc.add_child(_view); _cam = Camera3D.new(); _cam.fov = 28; _cam.near = .02; _view.add_child(_cam); _turn = Node3D.new(); _view.add_child(_turn)
-	for q in [[Vector3(-40, 35, 0), 1.5, Color(1, .93, .82)], [Vector3(-10, -140, 0), .7, Color(.6, .75, 1)]]: var d := DirectionalLight3D.new(); d.rotation_degrees = q[0]; d.light_energy = q[1]; d.light_color = q[2]; _view.add_child(d)
-	var we := WorldEnvironment.new(); var en := Environment.new(); en.background_mode = Environment.BG_COLOR; en.background_color = Color(0, 0, 0, 0); en.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; en.ambient_light_color = Color(.75, .78, 1); en.ambient_light_energy = .7; we.environment = en; _view.add_child(we)
-	_slots = HBoxContainer.new(); _slots.add_theme_constant_override("separation", 8); mv.add_child(_slots)
-	# what it does
-	var right := _panel(CREAM); right.custom_minimum_size.x = 330; top.add_child(right); var rv := VBoxContainer.new(); rv.add_theme_constant_override("separation", 3); right.add_child(rv); rv.add_child(_label("Stats", 28))
-	for q in ROWS:
-		var h := HBoxContainer.new(); rv.add_child(h); var a := _label(q[1], 18, Color(.36, .33, .44)); a.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h.add_child(a); var v := _label("", 20); h.add_child(v); var ch := _label("", 18); ch.custom_minimum_size.x = 62; ch.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; h.add_child(ch)
-		var bar := ProgressBar.new(); bar.show_percentage = false; bar.custom_minimum_size.y = 7; bar.max_value = q[4]; bar.step = .001; bar.add_theme_stylebox_override("background", box(SOFT, 4, Color.TRANSPARENT, 0, 0)); bar.add_theme_stylebox_override("fill", box(TEAL, 4, Color.TRANSPARENT, 0, 0)); rv.add_child(bar); _rows[q[0]] = [v, ch, bar]
-	# loose parts
-	var low := _panel(CREAM); low.custom_minimum_size.y = 250; all.add_child(low); var bv := VBoxContainer.new(); low.add_child(bv); var bh := HBoxContainer.new(); bv.add_child(bh); _head = _label("", 24); _head.size_flags_horizontal = Control.SIZE_EXPAND_FILL; bh.add_child(_head); _note = _label("", 20, Color(.80, .25, .20)); bh.add_child(_note)
-	var bs := ScrollContainer.new(); bs.size_flags_vertical = Control.SIZE_EXPAND_FILL; bs.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; bv.add_child(bs); _grid = HFlowContainer.new(); _grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _grid.add_theme_constant_override("h_separation", 8); _grid.add_theme_constant_override("v_separation", 8); bs.add_child(_grid)
+	layer = 6; visible = false; process_mode = Node.PROCESS_MODE_ALWAYS; bag = world.weapons.bag; _white = world.sh("stencil")
+	var dim := ColorRect.new(); dim.material = world.sh("blur"); dim.set_anchors_preset(Control.PRESET_FULL_RECT); add_child(dim)
+	_root = Control.new(); _root.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(_root); _root.size = SIZE
+	# along the top: what fits in the chosen place
+	var sc := ScrollContainer.new(); sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; _root.add_child(sc); sc.position = Vector2(80, 40); sc.size = Vector2(1382, CARD + 12); _row = HBoxContainer.new(); _row.add_theme_constant_override("separation", 9); sc.add_child(_row)
+	# the bench
+	_name = _label("", 27, Rect2(BENCH.position.x, 166, BENCH.size.x, 34), _root); _line(201, BENCH.position.x, BENCH.end.x); _frame(BENCH)
+	_view = SubViewport.new(); _view.own_world_3d = true; _view.transparent_bg = true; _view.msaa_3d = Viewport.MSAA_4X; _view.render_target_update_mode = SubViewport.UPDATE_DISABLED; add_child(_view); _turn = Node3D.new(); _view.add_child(_turn)
+	for q in [[Vector3(-38, -60, 0), 1.35, Color(1, .96, .90)], [Vector3(-12, -150, 0), .6, Color(.6, .78, 1)], [Vector3(35, 60, 0), .5, Color(.55, .75, .9)]]: var d := DirectionalLight3D.new(); d.rotation_degrees = q[0]; d.light_energy = q[1]; d.light_color = q[2]; _view.add_child(d)
+	var we := WorldEnvironment.new(); var en := Environment.new(); en.background_mode = Environment.BG_COLOR; en.background_color = Color(0, 0, 0, 0); en.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; en.ambient_light_color = Color(.80, .84, .95); en.ambient_light_energy = .55; we.environment = en; _view.add_child(we)
+	_mask = SubViewport.new(); _mask.transparent_bg = true; _mask.render_target_update_mode = SubViewport.UPDATE_DISABLED; add_child(_mask); _mask.world_3d = _view.find_world_3d(); _cam = _eye(_view, 1); _cam2 = _eye(_mask, 2)
+	for v in [_view, _mask]: var t := TextureRect.new(); t.texture = v.get_texture(); t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; t.mouse_filter = Control.MOUSE_FILTER_IGNORE; t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR; _root.add_child(t); t.position = BENCH.position; t.size = BENCH.size; if v == _mask: t.material = world.sh("outline")
+	_top = Control.new(); _root.add_child(_top); _top.position = BENCH.position; _top.size = BENCH.size; _top.draw.connect(_draw_top); _top.gui_input.connect(_mouse); _top.mouse_exited.connect(func(): _over = "")
+	# its numbers
+	_frame(SIDE, DARK, 1); _bars = Control.new(); _bars.mouse_filter = Control.MOUSE_FILTER_IGNORE; _root.add_child(_bars); _bars.position = SIDE.position; _bars.size = Vector2(SIDE.size.x, 24.0 * ROWS.size() + 24); _bars.draw.connect(_draw_bars)
+	_tell = RichTextLabel.new(); _tell.bbcode_enabled = true; _tell.mouse_filter = Control.MOUSE_FILTER_IGNORE; _tell.scroll_active = false; _tell.add_theme_font_size_override("normal_font_size", 16); _tell.add_theme_color_override("default_color", FAINT); _root.add_child(_tell); _tell.position = SIDE.position + Vector2(18, _bars.size.y + 4); _tell.size = Vector2(SIDE.size.x - 36, SIDE.size.y - _bars.size.y - 12)
+	# under it
+	var x := BENCH.position.x
+	for q in [["Take apart", _apart], ["Random gun", _random]]:
+		var b := Button.new(); b.text = q[0]; b.focus_mode = Control.FOCUS_NONE; b.add_theme_font_size_override("font_size", 16); b.pressed.connect(q[1]); _root.add_child(b); b.position = Vector2(x, 672); b.size = Vector2(120, 34); x += 130
+		for k in [["normal", DARK, EDGE], ["hover", Color(.2, .2, .22, .7), Color.WHITE], ["pressed", DARK, EDGE]]: b.add_theme_stylebox_override(k[0], box(k[1], k[2]))
+	_note = _label("", 18, Rect2(x + 10, 672, BENCH.end.x - x - 10, 34), _root, RED, HORIZONTAL_ALIGNMENT_LEFT)
+	_label("Your guns", 24, Rect2(SIDE.end.x - 300, 724, 300, 32), _root, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT); _line(758, SIDE.end.x - Bag.GUNS * (SMALL + 8) + 8, SIDE.end.x)
+	_guns = HBoxContainer.new(); _guns.add_theme_constant_override("separation", 8); _root.add_child(_guns); _guns.position = Vector2(SIDE.end.x - Bag.GUNS * (SMALL + 8) + 8, 766)
+## A camera that looks at the left side of the gun, muzzle to the left.
+func _eye(v: SubViewport, what: int) -> Camera3D: var c := Camera3D.new(); c.projection = Camera3D.PROJECTION_ORTHOGONAL; c.size = WIDE * BENCH.size.y / BENCH.size.x; c.near = .05; c.far = 6; c.cull_mask = what; v.add_child(c); c.transform = Transform3D(Basis(Vector3.UP, -PI / 2), MIDDLE + Vector3(-3, 0, 0)); return c
 
 func _process(dt):
 	if Input.is_action_just_pressed("bag") and not world.hud.menu.visible:
@@ -75,78 +95,108 @@ func _process(dt):
 		elif not world.player.dead: open()
 	if not visible: return
 	if world.player.dead: close(); return
-	_note_t -= dt; _note.visible = _note_t > 0
-	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): _spin += dt * .25
-	_turn.rotation = Vector3(_tilt, _spin, 0)
+	_root.position = (_root.get_viewport_rect().size - SIZE) * .5; _note_t -= dt; _note.visible = _note_t > 0; _out = move_toward(_out, 1, dt * 3.2)
+	if not _held.is_finite(): _swing *= exp(-7 * dt)
+	_turn.rotation = Vector3(0, _swing.x, _swing.y); _pull(); _top.queue_redraw()
 func open():
-	sel = bag.using; slot = ""; _dirty = false; visible = true; Inp.on = false; world.hud.draw_c.visible = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; _view.render_target_update_mode = SubViewport.UPDATE_ALWAYS; world.sfx.play("cloth", .5); refresh()
+	_dirty = false; visible = true; Inp.on = false; world.hud.draw_c.visible = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; world.sfx.play("cloth", .5); _out = 0; _swing = Vector2.ZERO; _held = Vector2.INF
+	var k := _root.get_viewport().get_final_transform().get_scale().y; for v in [_view, _mask]: v.size = Vector2i(BENCH.size * clampf(k, .5, 3)); v.render_target_update_mode = SubViewport.UPDATE_ALWAYS # as sharp as your screen
+	refresh()
 func close():
-	visible = false; Inp.on = true; world.hud.draw_c.visible = true; Input.mouse_mode = Input.MOUSE_MODE_CAPTURED; _view.render_target_update_mode = SubViewport.UPDATE_DISABLED; world.sfx.play("cloth", .4)
-	if _dirty: world.weapons.wear()
-func say(s: String): _note.text = s; _note_t = 3.5; if s != "": world.sfx.play("cloth", .3, .7)
-func _drag(e): if e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT: _spin += e.relative.x * .01; _tilt = clampf(_tilt + e.relative.y * .008, -.9, .9)
+	visible = false; Inp.on = true; world.hud.draw_c.visible = true; Input.mouse_mode = Input.MOUSE_MODE_CAPTURED; for v in [_view, _mask]: v.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	world.sfx.play("cloth", .4); if _dirty: world.weapons.wear()
+func say(s: String): _note.text = s; _note_t = 3.5; world.sfx.play("cloth", .3, .7)
 
-func gun() -> Dictionary: return bag.guns[sel]
 func refresh():
-	sel = clampi(sel, 0, bag.guns.size() - 1); _use.text = "In your hands" if sel == bag.using else "Use this gun"; _use.disabled = sel == bag.using
-	for c in _list.get_children(): c.queue_free()
-	for i in bag.guns.size():
-		var g: Dictionary = bag.guns[i]; var s := Guns.stats(g); var col: Color = Guns.TINT[Guns.grade(g)]; var b := Button.new(); b.focus_mode = Control.FOCUS_NONE; b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.clip_text = true; b.text = "%s%s\n%s, %.0f a second" % ["» " if i == bag.using else "", g.n, s.kind, s.dps]; b.add_theme_font_size_override("font_size", 18); b.add_theme_constant_override("line_spacing", -6)
-		for k in ["font_color", "font_hover_color", "font_pressed_color"]: b.add_theme_color_override(k, NAVY)
-		for k in [["normal", SOFT], ["hover", SOFT.lightened(.3)], ["pressed", SOFT]]: b.add_theme_stylebox_override(k[0], box(k[1] if i != sel else Color.WHITE, 12, col, 4))
-		b.pressed.connect(func(): sel = i; refresh()); _list.add_child(b)
-	var G := gun(); var q := Guns.grade(G); _name.text = G.n; _name.add_theme_color_override("font_color", (Guns.TINT[q] as Color).lightened(.35)); _sub.text = "%s %s" % [Guns.QUALITY[q], Guns.stats(G).kind]
-	for c in _powers.get_children(): c.queue_free()
-	for s in Guns.SLOTS: # what it does, in the colour of each effect
-		var p: Dictionary = G.p.get(s, {}); if p.is_empty() or p.x == "": continue
-		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 10); _powers.add_child(h); h.add_child(_label(Guns.FX[p.x].n, 18, (Guns.FX[p.x].c as Color).lightened(.25))); var d := _label(Guns.tells(p), 17, SOFT); d.clip_text = true; d.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h.add_child(d)
-	for c in _slots.get_children(): c.queue_free()
-	for s in Guns.SLOTS: _slots.add_child(_card(G.p.get(s, {}), s, true))
-	for c in _grid.get_children(): c.queue_free()
-	var show_ := bag.parts.filter(func(p): return slot == "" or p.s == slot); show_.sort_custom(func(a, b): return Guns.lift(a) + Guns.SLOTS.find(a.s) * -9 > Guns.lift(b) + Guns.SLOTS.find(b.s) * -9)
-	for p in show_: _grid.add_child(_card(p, p.s, false))
-	_head.text = "Loose parts  %d of %d" % [bag.parts.size(), Bag.ROOM] if slot == "" else "%ss that would fit  %d" % [Guns.TITLE[slot], show_.size()]
-	if show_.is_empty(): _grid.add_child(_label("Nothing here yet. Skeletons drop parts, camps leave whole guns, and you can take guns apart.", 20, Color(.45, .42, .50)))
+	var G := bag.gun(); _name.text = G.n; _name.add_theme_color_override("font_color", (Guns.TINT[Guns.grade(G)] as Color).lightened(.55)); for c in _row.get_children() + _guns.get_children(): c.queue_free()
+	if G.p.has(slot): _row.add_child(_card(G.p[slot], true))
+	var loose := _loose(slot); loose.sort_custom(func(a, b): return Guns.lift(a) > Guns.lift(b)); for p in loose: _row.add_child(_card(p, false))
+	if _row.get_children().all(func(c): return c.is_queued_for_deletion()): var l := Label.new(); l.text = "You have no %s yet. Skeletons drop them, and every camp leaves a whole gun." % (Guns.TITLE[slot] as String).to_lower(); l.add_theme_font_size_override("font_size", 20); l.add_theme_color_override("font_color", FAINT); l.custom_minimum_size.y = CARD; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; _row.add_child(l)
+	for i in Bag.GUNS:
+		var has := i < bag.guns.size(); var g: Dictionary = bag.guns[i] if has else {}; var b := _square(SMALL, has and i == bag.using, Guns.TINT[Guns.grade(g)] if has else EDGE); b.disabled = not has; _guns.add_child(b); if not has: continue
+		_picture(g.p.Chamber, Rect2(6, 6, SMALL - 12, SMALL - 12), b); b.tooltip_text = "%s\n%s" % [g.n, ", ".join(g.p.keys().map(func(s): return Guns.TITLE[s]))]; b.pressed.connect(func(): use(i))
 	numbers(); _show_model(G)
+func _loose(s: String) -> Array: return bag.parts.filter(func(p): return p.s == s)
+## A part you could put on, or the one that's on.
+func _card(p: Dictionary, on: bool) -> Button:
+	var b := _square(CARD, on, Guns.TINT[p.q]); var full := Rect2(4, 0, CARD - 8, 0); _label("%s %s" % [Guns.SPARK[p.g].line, (Guns.TITLE[p.s] as String).to_lower()], 16, Rect2(full.position + Vector2(0, 5), Vector2(full.size.x, 22)), b); _picture(p, Rect2(8, 24, CARD - 16, 44), b)
+	if p.x != "": _label(Guns.FX[p.x].n, 13, Rect2(full.position + Vector2(0, 64), Vector2(full.size.x, 18)), b, (Guns.FX[p.x].c as Color).lightened(.35))
+	_label("equipped" if on else Guns.QUALITY[p.q], 17, Rect2(full.position + Vector2(0, 83), Vector2(full.size.x, 24)), b, Color.WHITE if on else (Guns.TINT[p.q] as Color).lightened(.35))
+	b.mouse_entered.connect(func(): numbers(p, not on)); b.mouse_exited.connect(func(): numbers()); b.pressed.connect(func(): off(p.s) if on else put(p))
+	b.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_RIGHT and not on: toss(p)); return b
+
+# ---- the gun on the bench
 func _show_model(G: Dictionary):
 	if DisplayServer.get_name() == "headless": return
 	if _model: _model.queue_free()
-	_model = Gear.gun(world, false, Guns.look(G)); _turn.add_child(_model); var a := AABB(); for i in _model.get_children(): var b: AABB = i.transform * i.mesh.get_aabb(); a = b if a.size == Vector3.ZERO else a.merge(b)
-	_model.position = -a.get_center(); _cam.position = Vector3(0, 0, maxf(a.size.z * .5, .26) * 2.75 + .1)
-## A part as a button: its picture, its name, and the colour of its quality around it.
-func _card(p: Dictionary, s: String, fitted: bool) -> Button:
-	var b := Button.new(); b.focus_mode = Control.FOCUS_NONE; b.custom_minimum_size = Vector2(132, 104) if not fitted else Vector2(92, 108); if fitted: b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var col: Color = Guns.TINT[p.q] if not p.is_empty() else Color(.5, .5, .62); var fill := SOFT if not p.is_empty() else Color(.26, .29, .46); if fitted and slot == s: fill = Color.WHITE
-	for k in [["normal", fill], ["hover", fill.lightened(.35)], ["pressed", fill]]: b.add_theme_stylebox_override(k[0], box(k[1], 12, col, 4, 4))
-	if not p.is_empty(): var t := TextureRect.new(); t.texture = icon(p); t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; t.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(t); t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8); t.offset_bottom = -38
-	var l := _label(Guns.TITLE[s] if p.is_empty() else Guns.SPARK[p.g].line + " " + (Guns.TITLE[s] as String).to_lower(), 13, NAVY if not p.is_empty() or slot == s and fitted else CREAM)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.mouse_filter = Control.MOUSE_FILTER_IGNORE; l.clip_text = true; b.add_child(l); l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 5)
-	if not p.is_empty(): # under the name: its effect, in a dark version of its colour
-		l.offset_top -= 15; l.offset_bottom -= 15; var e := _label(Guns.FX[p.x].n if p.x != "" else Guns.QUALITY[p.q], 13, (Guns.FX[p.x].c as Color).darkened(.45) if p.x != "" else Color(.45, .42, .50)); e.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; e.mouse_filter = Control.MOUSE_FILTER_IGNORE; e.clip_text = true; b.add_child(e); e.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 5)
-		b.tooltip_text = Guns.part_name(p) + ("\n%s: %s" % [Guns.FX[p.x].n, Guns.tells(p)] if p.x != "" else "") + ("\nClick to see parts that fit here" + ("\nRight click to take it off" if s != "Chamber" else "") if fitted else "\nClick to put it on this gun\nRight click to throw it away")
-	if fitted: b.pressed.connect(func(): slot = "" if slot == s else s; refresh())
-	else:
-		b.pressed.connect(func(): put(p)); b.mouse_entered.connect(func(): numbers(p)); b.mouse_exited.connect(func(): numbers())
-	b.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_RIGHT: (off if fitted else toss).call(s if fitted else p)); return b
-## The numbers of this gun, and what they would become with another part.
-func numbers(p := {}):
-	var a := Guns.stats(gun()); var b := {}
-	if not p.is_empty(): var g := {"n": "", "p": gun().p.duplicate()}; g.p[p.s] = p; b = Guns.stats(g)
+	_model = Gear.gun(world, false, Guns.look(G)); _turn.add_child(_model); _model.position = -MIDDLE; _turn.position = MIDDLE
+	for s in Guns.SLOTS: # the shape of what is missing
+		if G.p.has(s): continue
+		var i := MeshInstance3D.new(); i.name = s; i.mesh = Gear.mesh_of(Guns.pool(s)[0], s); var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.albedo_color = Color(.012, .013, .016); i.material_override = m; _model.add_child(i)
+	for i in _model.get_children(): i.set_meta("home", i.position); i.set_meta("slot", _place(i.name)); i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_pull()
+static func _place(n: String) -> String: return n if n in Guns.SLOTS else "Barrel" if n == "Foregrip" else "Chamber"
+func _pull():
+	if _model == null: return
+	var u := 1 - pow(1 - _out, 3)
+	for i in _model.get_children(): i.position = (i.get_meta("home") as Vector3) + PULL.get(String(i.name), Vector3.ZERO) * u; i.layers = 3 if i.get_meta("slot") == slot else 1
+## Where every place is on the bench.
+func _rects() -> Dictionary:
+	var o := {}; if _model == null: return o
+	var k := BENCH.size.y / _view.size.y
+	for i in _model.get_children():
+		if not i.visible or String(i.name).begins_with("Cell") or String(i.name).begins_with("Light"): continue
+		var b: AABB = i.mesh.get_aabb(); for c in 8: var q := _cam.unproject_position(i.global_transform * b.get_endpoint(c)) * k; var s: String = i.get_meta("slot"); o[s] = (o[s] as Rect2).expand(q) if o.has(s) else Rect2(q, Vector2.ZERO)
+	return o
+func _at(p: Vector2) -> String:
+	var R := _rects(); for s in ["Sight", "Barrel", "Stock", "Chamber"]: if R.has(s) and (R[s] as Rect2).grow(8).has_point(p): return s
+	return ""
+func _mouse(e):
+	if e is InputEventMouseMotion:
+		_over = _at(e.position); _top.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if _over != "" else Control.CURSOR_ARROW
+		if _held.is_finite(): _swing += Vector2(e.relative.x * .008, e.relative.y * .005); _swing = Vector2(clampf(_swing.x, -1.3, 1.3), clampf(_swing.y, -.6, .6))
+	if e is InputEventMouseButton:
+		if e.button_index == MOUSE_BUTTON_LEFT and e.pressed: _held = e.position
+		elif e.button_index == MOUSE_BUTTON_LEFT: var still: bool = _held.is_finite() and _held.distance_to(e.position) < 6; _held = Vector2.INF; if still: pick(_at(e.position))
+		elif e.button_index == MOUSE_BUTTON_RIGHT and e.pressed: var s := _at(e.position); if s != "" and bag.gun().p.has(s): off(s)
+func pick(s: String): if s != "": slot = s; world.sfx.play("cloth", .3, 1.2); refresh()
+func _draw_top():
+	var f := _name.get_theme_font("font"); var R := _rects(); var put_ := func(t: String, at: Vector2, size: int, c: Color): _top.draw_string(f, at - Vector2(f.get_string_size(t, 0, -1, size).x * .5, 0), t, 0, -1, size, Color(c, c.a * _out))
+	for s in R:
+		var r: Rect2 = R[s]; var has: bool = bag.gun().p.has(s); var n := _loose(s).size(); var y := r.position.y - 14 if s in ["Sight", "Chamber"] else r.end.y + 24; var at := Vector2(r.get_center().x, y); if s == "Chamber": at.y = r.end.y + 24
+		if not has or s == _over or s == slot: put_.call(Guns.TITLE[s], at, 17, Color.WHITE if s == slot or s == _over else Color(.60, .61, .63))
+		if n > 0: put_.call("%d in your bag" % n, at + Vector2(0, 18 if s != "Sight" else -18), 14, GREEN)
+	put_.call("Click a part to change it, right click to take it off, drag to turn", Vector2(BENCH.size.x * .5, BENCH.size.y - 12), 14, Color(.55, .56, .58))
+
+# ---- its numbers
+## what: the part to tell about. change: also show what the gun would become with it
+func numbers(what := {}, change := false):
+	var G := bag.gun(); _now = Guns.stats(G); _then = {}; var t := ""
+	if change: var g := {"n": "", "p": G.p.duplicate()}; g.p[what.s] = what; _then = Guns.stats(g)
+	var line := func(p: Dictionary) -> String: return "[color=#%s]%s[/color]  %s\n" % [(Guns.FX[p.x].c as Color).lightened(.35).to_html(false), Guns.FX[p.x].n, Guns.tells(p)]
+	if not what.is_empty(): t = "[color=#%s]%s[/color]\n" % [(Guns.TINT[what.q] as Color).lightened(.35).to_html(false), Guns.part_name(what)] + (line.call(what) if what.x != "" else "") + ("Click to put it on, right click to throw it away" if change else "" if what.s == "Chamber" else "Click to take it off")
+	else: for s in Guns.SLOTS: if G.p.has(s) and G.p[s].x != "": t += line.call(G.p[s])
+	_tell.text = t; _bars.queue_redraw()
+func _draw_bars():
+	if _now.is_empty(): return
+	var f := _name.get_theme_font("font"); var y := 30.0
 	for q in ROWS:
-		var r: Array = _rows[q[0]]; r[0].text = q[2] % a[q[0]] + (" x%d" % a.pellets if q[0] == "damage" and a.pellets > 1 else ""); r[2].value = minf(a[q[0]], q[4]); r[1].text = ""; if b.is_empty(): continue
-		var d: float = b[q[0]] - a[q[0]]; if absf(d) < .006: continue
-		r[1].text = "%+.1f" % d if absf(d) >= .1 else "%+.2f" % d; r[1].add_theme_color_override("font_color", Color(.45, .42, .50) if q[3] == 0 else (Color(.10, .56, .30) if d * q[3] > 0 else Color(.80, .22, .20)))
-func put(p: Dictionary):
-	var e := bag.fit(gun(), p); if e != "": say(e); return
-	world.sfx.play("magin", .6); _dirty = _dirty or sel == bag.using; refresh()
-func off(s: String):
-	var e := bag.take_off(gun(), s); if e != "": say(e); return
-	world.sfx.play("magout", .6); _dirty = _dirty or sel == bag.using; refresh()
-func toss(p: Dictionary): bag.drop(p); refresh()
+		var a: float = _now[q[0]]; var b: float = _then.get(q[0], a); var new_ := absf(b - a) > .004; var c := Color.WHITE if not new_ else GREEN if (b - a) * q[3] > 0 else RED; var u := clampf(a / q[4], 0, 1) * 130; var v := clampf(b / q[4], 0, 1) * 130
+		_bars.draw_string(f, Vector2(0, y), q[1], HORIZONTAL_ALIGNMENT_RIGHT, 112, 16, Color(.90, .90, .90)); _bars.draw_rect(Rect2(122, y - 12, 130, 13), Color(1, 1, 1, .24)); _bars.draw_rect(Rect2(122, y - 12, minf(u, v), 13), Color.WHITE)
+		if new_: _bars.draw_rect(Rect2(122 + minf(u, v), y - 12, absf(u - v), 13), c)
+		_bars.draw_string(f, Vector2(260, y), q[2] % b + ("x%d" % _now.pellets if q[0] == "damage" and _now.pellets > 1 else ""), 0, -1, 16, c); y += 24
+
+# ---- changing things
+func put(p: Dictionary): var e := bag.fit(bag.gun(), p); _done(e, "magin")
+func off(s: String): _done(bag.take_off(bag.gun(), s), "magout")
+func toss(p: Dictionary): bag.drop(p); _done("", "cloth")
+func use(i: int): if i != bag.using: bag.using = i; bag.save(); _out = 0; _done("", "rack")
 func _random():
-	var g := Guns.random_gun(bag.r); if not bag.add_gun(g): say("You can carry %d guns. Take one apart first" % Bag.GUNS); return
-	sel = bag.guns.size() - 1; world.sfx.play("rack", .7); refresh()
-func _wield(): bag.using = sel; bag.save(); _dirty = true; world.sfx.play("rack", .7); refresh()
+	if bag.add_gun(Guns.random_gun(bag.r)): use(bag.guns.size() - 1)
+	else: say("You can carry %d guns. Take one apart first" % Bag.GUNS)
 func _apart():
-	var was := sel == bag.using; var e := bag.apart(sel); if e != "": say(e); return
-	_dirty = _dirty or was; world.sfx.play("magout", .7); refresh()
+	var e := bag.apart(bag.using); if e == "": _out = 0
+	_done(e, "magout")
+func _done(wrong: String, sound: String):
+	if wrong != "": say(wrong); return
+	_dirty = true; world.sfx.play(sound, .6); refresh()

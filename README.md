@@ -52,7 +52,7 @@ Open `project.godot` in Godot 4.8 and press F5.
 | `spring.gd` | A spring that moves the same at any frame rate. The lean in `avatar.gd` is the first thing on one |
 | `ease.gd` | Makes one animation flow into the next, for you, other players and skeletons |
 | `guns.gd` | Every number a gun part brings, random guns and their names. The place to tune guns |
-| `bag.gd`, `inventory.gd` | What you carry, and the screen E opens: editing guns, stats, loose parts |
+| `bag.gd`, `inventory.gd` | What you carry, and the screen E opens: the gun pulled apart, the parts that fit along the top, its numbers, and your other guns |
 | `bullet.gd` | Rounds that fly from the tip of the barrel to the crosshair |
 | `net.gd`, `avatar.gd` | Online play: the server, joining, and how other players look |
 | `town.gd`, `art/town.py` | The first town, and the script that builds its houses from the village pack |

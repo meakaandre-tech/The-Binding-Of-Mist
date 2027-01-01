@@ -164,7 +164,7 @@ func run() -> bool:
 	t.ok("Rockets, bombs and flames work", ways.size() == 3 and not false in ways.values(), ways)
 	clear_.call(); await at(); var up0 := p.global_position.y; var rk := Payload.fire(world, "missile", p.global_position + Vector3.UP * .1, Vector3.DOWN * 30, W); await t.f(25); t.ok("A rocket at your feet throws you up and does not hurt", p.global_position.y > up0 + 1.0 and p.hp > 99, "%.1f m, health %.0f" % [p.global_position.y - up0, p.hp]); await t.sec(1.5)
 	W.bag = keep; W.wear(); W.ammo = 20; await t.sec(.6); p.head.rotation.x = 0
-	Input.action_press("bag"); await t.f(4); Input.action_release("bag"); await t.f(4); var shut_: bool = world.pack.visible and not Inp.on; world.pack._random(); world.pack._wield(); var before_ := W.st; Input.action_press("bag"); await t.f(4); Input.action_release("bag"); await t.f(4)
+	Input.action_press("bag"); await t.f(4); Input.action_release("bag"); await t.f(4); var shut_: bool = world.pack.visible and not Inp.on; world.pack._random(); var before_ := W.st; Input.action_press("bag"); await t.f(4); Input.action_release("bag"); await t.f(4)
 	t.ok("E opens the bag, and the gun you pick there ends up in your hands", shut_ and not world.pack.visible and Inp.on and W.bag.using == W.bag.guns.size() - 1 and W.st != before_, [shut_, world.pack.visible, Inp.on, W.bag.using, W.bag.guns.size(), W.st.kind]); W.bag = full_bag(); world.pack.bag = W.bag; W.wear(); W.ammo = 20
 	await at(); await t.sec(.3); W.ammo = 20; var look0 := p.head.rotation.x; var yaw0 := p.rotation.y; t.dn("attack"); await t.sec(1.0); t.up("attack"); await t.sec(.8); t.ok("Shooting never drags your aim away", absf(p.head.rotation.x - look0) < .0001 and absf(p.rotation.y - yaw0) < .0001 and p.cam.rotation.length() < .001, "%d shots, %.4f off" % [20 - W.ammo, absf(p.head.rotation.x - look0) + p.cam.rotation.length()])
 	# blending: change the pose at once, and what is shown must not jump, then arrive. The second change comes in the middle of the first
@@ -196,6 +196,9 @@ func spark(): # our own guns: one of them in your hands from the start, loaded b
 		var d: Dictionary = db.parts[0]; var k: String = d.s; drops[k] = drops.get(k, 0) + 1
 		var dg := Guns.first(); if db.fit(dg, d) != "" or Guns.clean(d) != d or Guns.stats(dg).mag != 30: odd_.append(d)
 	t.ok("Skeletons drop parts at the set rate, and they fit your rifle", absf((4000 - none) / 4000.0 - Bag.PART_DROP) < .03 and ["Barrel", "Stock", "Sight"].all(func(k): return drops.get(k, 0) > 200) and not drops.has("Chamber") and odd_.is_empty(), drops)
+	var I: Inventory = world.pack; var ib := Bag.new(); I.bag = ib; W.bag = ib; var nb_ := Guns.part("Barrel", "mist_rifle", 2, 0.0, "twin"); ib.parts = [nb_, Guns.part("Barrel", "mist_rifle")]; W.wear(); I.open(); var c1 := I._row.get_children().filter(func(x): return not x.is_queued_for_deletion()).size(); I.pick("Barrel"); var c2 := I._row.get_children().filter(func(x): return not x.is_queued_for_deletion()).size(); I.numbers(nb_, true); var more: bool = I._then.range > I._now.range
+	I.put(nb_); var on_: bool = ib.gun().p.Barrel == nb_ and ib.parts.size() == 1; I.off("Chamber"); var kept_: bool = ib.gun().p.has("Chamber") and I._note.text != ""; I._random(); var two_: bool = ib.guns.size() == 2 and ib.using == 1; I.use(0); I.close(); await t.f(2); var held_: bool = world.own._gun.has_node("Barrel"); W.bag = b; I.bag = b; W.wear()
+	t.ok("The gun screen: pick a place, see what a part would do, put it on, change guns", c1 == 1 and c2 == 2 and more and on_ and kept_ and two_ and held_ and not I.visible and Inp.on, [c1, c2, more, on_, kept_, two_, held_])
 	# every cell counts on its own
 	var got := []; W.ammo = 0; W._shot_t = 0; await t.tap("reload"); var t0 := 0.0
 	for i in 600:
@@ -224,10 +227,19 @@ func spark(): # our own guns: one of them in your hands from the start, loaded b
 func lambda_(v: Vector3) -> String: return "(%.2f %.2f %.2f)" % [-v.x, v.y, v.z] # right, up, forward
 func shots(m: String):
 	p = world.player; world.hud.pause(false); world.hud.help.visible = false; c = FakeCamp.new(); world.add_child(c); var W: Weapons = world.weapons; var k: Camp = world.camps[1]; var cp := k.global_position
-	if m == "fightsparkbag": # its page in the inventory
-		RenderingServer.render_loop_enabled = false; get_viewport().disable_3d = true; W.bag.guns = [Guns.first(), Guns.rifle()]; W.bag.using = 0; W.bag.parts = [Guns.part("Barrel", "mist_rifle", 1, 0.0, "twin"), Guns.part("Stock", "mist_rifle", 2)]; W.wear(); world.pack.open(); world.pack.set_process(false); world.pack._turn.rotation = Vector3(.14, PI / 2 + .35, 0); await t.f(6)
-		RenderingServer.render_loop_enabled = true; for y in 3: await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/fightsparkbag.png"); get_tree().quit(); return
+	if m == "fightsparkbag": # the gun screen: the bare core, hovering over a part you could put on, and a finished gun
+		world.hud.help.visible = false; RenderingServer.render_loop_enabled = false; get_viewport().disable_3d = true; for g0 in world.grass: g0.visible = false
+		var I := world.pack as Inventory; var P := func(a, b_, c_, d_ := ""): return Guns.part(a, "mist_rifle", b_, c_, d_)
+		W.current = 1; var full := Guns.rifle(); full.n = "Burning Spark Rifle"; full.p.Chamber = P.call("Chamber", 3, .0, "ember"); full.p.Barrel = P.call("Barrel", 2, .0, "twin")
+		W.bag.guns = [Guns.first(), full, Guns.random_gun(W.bag.r)]; W.bag.using = 0; W.bag.parts = [P.call("Barrel", 1, .0, "twin"), P.call("Barrel", 0, .02), P.call("Barrel", 3, .01, "lance"), P.call("Stock", 2, .0, "leech"), P.call("Stock", 0, .0)]; W.wear(); await t.sec(.8)
+		for z in 4:
+			if z == 0: I.open()
+			if z == 1: I.pick("Barrel"); I.numbers(W.bag.parts[2], true)
+			if z == 2: I.use(1); I.pick("Chamber")
+			if z == 3: I.pick("Sight"); I._swing = Vector2(.7, -.2); I._held = Vector2.ZERO
+			await t.sec(.6); print("SCREEN ", z); get_viewport().disable_3d = false; RenderingServer.render_loop_enabled = true; for y in 2: await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("/tmp/gunscreen%d.png" % z); RenderingServer.render_loop_enabled = false; get_viewport().disable_3d = true
+		get_tree().quit(); return
 	if m.begins_with("fightspark"): # the spark rifle: held, aimed, fired, every moment of loading it, and from outside
 		RenderingServer.render_loop_enabled = false; get_viewport().disable_3d = true; for g0 in world.grass: g0.visible = false
 		W.bag.guns = [Guns.rifle() if "full" in m else Guns.first()]; W.bag.using = 0; W.current = 1; W.wear(); W.ammo = 30; world.hud.visible = false
@@ -246,21 +258,6 @@ func shots(m: String):
 			await pic.call(); var im: Image = get_viewport().get_texture().get_image(); im.resize(640, 360); im.convert(Image.FORMAT_RGB8); shots_.append(im); RenderingServer.render_loop_enabled = false; get_viewport().disable_3d = true
 		var img := Image.create(1920, 360 * ceili(shots_.size() / 3.0), false, Image.FORMAT_RGB8); for z in shots_.size(): img.blit_rect(shots_[z], Rect2i(0, 0, 640, 360), Vector2i(640 * (z % 3), 360 * (z / 3)))
 		img.save_png("/tmp/%s.png" % m); get_tree().quit(); return
-	if m == "fightbag": # the inventory, then a row of random guns in hand
-		RenderingServer.render_loop_enabled = false; get_viewport().disable_3d = true; for g0 in world.grass: g0.visible = false
-		var bg: Bag = W.bag; bg.r.seed = 21; for z in 7: bg.add_gun(Guns.random_gun(bg.r, .12))
-		for z in 34: bg.add_part(Guns.random_part(bg.r))
-		await t.sec(.5); world.pack.open(); world.pack.sel = 3; world.pack.refresh(); await t.f(4); RenderingServer.render_loop_enabled = true; get_viewport().disable_3d = false; for z in 3: await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/bag1.png"); print("bag1"); world.pack.slot = "Barrel"; world.pack.sel = 5; world.pack.refresh(); world.pack.numbers(bg.parts.filter(func(q): return q.s == "Barrel")[0]); await t.f(6); for z in 3: await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/bag2.png"); world.pack.close(); W.current = 1; world.hud.visible = false; var img := Image.create(1920, 1440, false, Image.FORMAT_RGB8); RenderingServer.render_loop_enabled = false; get_viewport().disable_3d = true; for g0 in world.grass: g0.visible = false
-		var side := Image.create(1920, 1440, false, Image.FORMAT_RGB8); side.fill(Color(.8, .8, .86)); var I := world.pack as Inventory; I.visible = true; I._view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-		for z in 12:
-			bg.guns = [Guns.random_gun(bg.r, .1)]; bg.using = 0; W.wear(); if z >= 8: t.dn("aim")
-			print("GUN ", z, " ", W.bag.gun().p.values().map(func(q): return q.s + ":" + q.g)); I.visible = false; I._show_model(bg.gun()); I._turn.rotation = Vector3(0, PI / 2, 0); await t.sec(.7); get_viewport().disable_3d = false; RenderingServer.render_loop_enabled = true; for y in 2: await RenderingServer.frame_post_draw
-			var im: Image = get_viewport().get_texture().get_image(); im.resize(640, 360); im.convert(Image.FORMAT_RGB8); img.blit_rect(im, Rect2i(0, 0, 640, 360), Vector2i(640 * (z % 3), 360 * (z / 3))); var sv: Image = I._view.get_texture().get_image(); sv.convert(Image.FORMAT_RGBA8); var k_ := 360.0 / sv.get_height(); sv.resize(int(sv.get_width() * k_), 360); side.convert(Image.FORMAT_RGBA8); side.blend_rect(sv, Rect2i((sv.get_width() - 640) / 2, 0, 640, 360), Vector2i(640 * (z % 3), 360 * (z / 3)))
-			RenderingServer.render_loop_enabled = false; get_viewport().disable_3d = true
-		side.save_png("/tmp/side.png")
-		img.save_png("/tmp/hands.png"); get_tree().quit(); return
 	if m.begins_with("fightkind"): # every attack of some kinds, a strip of moments each
 		world.hud.visible = false; W.visible = false; p.set_physics_process(false); var base := Vector3(4, 0, 30); base.y = world.hgt(4, 30); p.global_position = base; p.rotation.y = 0; p.head.rotation.x = -.05; p.head.position.y = 1.35; var img: Image = null; var row := 0
 		RenderingServer.render_loop_enabled = false; var list := []; for ch in m.trim_prefix("fightkind"): for a in Arsenal.KINDS[int(ch)].attacks.size(): list.append([int(ch), a])
