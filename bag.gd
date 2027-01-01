@@ -11,18 +11,22 @@ var saving := false
 var r := RandomNumberGenerator.new()
 func _init(): r.randomize()
 func gun() -> Dictionary: return guns[using]
-func save(): if saving: var f := FileAccess.open(FILE, FileAccess.WRITE); if f: f.store_string(JSON.stringify({"guns": guns, "parts": parts, "using": using, "v": 4}))
+func save(): if saving: var f := FileAccess.open(FILE, FileAccess.WRITE); if f: f.store_string(JSON.stringify({"guns": guns, "parts": parts, "using": using, "v": 5}))
 func load_save():
 	if not FileAccess.file_exists(FILE): return
 	var d = JSON.parse_string(FileAccess.get_file_as_string(FILE)); if not d is Dictionary: return
-	var g := []; var q := []; var used := 0
+	var g := []; var q := []; var used := 0; var old := int(d.get("v", 0)) < 5 # barrels used to come with a foregrip
 	for x in d.get("guns", []): # guns and parts that no longer exist fall away
 		if not x is Dictionary or not x.get("p") is Dictionary: continue
 		var p := {}; for s in x.p: var c := Guns.clean(x.p[s]); if not c.is_empty() and c.s == s: p[s] = c
 		if not p.has("Chamber"): continue
+		if old and p.has("Barrel"): p.Foregrip = Guns.part("Foregrip", p.Barrel.g, p.Barrel.q)
+		if p.has("Foregrip") and not p.has("Barrel"): q.append(p.Foregrip); p.erase("Foregrip")
 		if is_same(x, d.guns[clampi(int(d.get("using", 0)), 0, d.guns.size() - 1)]): used = g.size()
 		g.append({"n": str(x.get("n", "Gun")).left(40), "p": p})
-	for x in d.get("parts", []): var c := Guns.clean(x); if not c.is_empty(): q.append(c)
+	for x in d.get("parts", []):
+		var c := Guns.clean(x); if c.is_empty(): continue
+		q.append(c); if old and c.s == "Barrel": q.append(Guns.part("Foregrip", c.g, c.q))
 	parts = q.slice(0, ROOM); if g.is_empty(): return
 	guns = g.slice(0, GUNS); using = mini(used, guns.size() - 1)
 func add_part(p: Dictionary) -> bool:
@@ -34,13 +38,15 @@ func add_gun(g: Dictionary) -> bool:
 ## Put a loose part on a gun. What it replaces goes in the bag. Says what's wrong, or nothing.
 func fit(g: Dictionary, p: Dictionary) -> String:
 	if not p in parts: return "That part is gone"
+	if p.s == "Foregrip" and not g.p.has("Barrel"): return "A foregrip sits on a barrel. Put one on first"
 	_take(p); var old: Dictionary = g.p.get(p.s, {}); g.p[p.s] = p; if not old.is_empty(): parts.append(old)
 	save(); return ""
 func _take(p: Dictionary): for i in parts.size(): if is_same(parts[i], p): parts.remove_at(i); return
 func take_off(g: Dictionary, slot: String) -> String:
 	if slot == "Chamber": return "A gun can't do without its core. Swap it for another"
 	if not g.p.has(slot): return ""
-	parts.append(g.p[slot]); g.p.erase(slot); save(); return ""
+	parts.append(g.p[slot]); g.p.erase(slot); if slot == "Barrel" and g.p.has("Foregrip"): parts.append(g.p.Foregrip); g.p.erase("Foregrip") # it has nothing left to sit on
+	save(); return ""
 ## Old gear breaks down into its parts.
 func apart(i: int) -> String:
 	if guns.size() < 2: return "Keep at least one gun"

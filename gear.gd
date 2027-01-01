@@ -26,7 +26,9 @@ static func gun(world, view := false, parts := PARTS) -> Node3D:
 	for i in n.get_children():
 		for s in i.mesh.get_surface_count(): i.set_surface_override_material(s, from["spark_" + i.mesh.surface_get_material(s).resource_name])
 		if view: i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; i.extra_cull_margin = 16
-	n.set_meta("handle", [v3(J.handle.way).normalized(), v3(J.handle.mid)]); if parts.has("Foregrip"): n.set_meta("foregrip", [v3(_joins[parts.Foregrip].foregrip.way).normalized(), v3(_joins[parts.Foregrip].foregrip.mid)])
+	n.set_meta("handle", [v3(J.handle.way).normalized(), v3(J.handle.mid)])
+	if parts.has("Foregrip"): n.set_meta("foregrip", [v3(_joins[parts.Foregrip].foregrip.way).normalized(), v3(_joins[parts.Foregrip].foregrip.mid)])
+	elif parts.has("Barrel"): n.set_meta("foregrip", [Vector3(0, 0, 1), Vector3.ZERO]) # the hand under the barrel can only turn round it
 	n.set_meta("dead", from.spark_dead); n.set_meta("glow", from.spark_glow); return n
 static func mesh_of(g: String, s: String) -> Mesh: return _mesh["%s_%s" % [g, s]]
 ## Shows how much is left: full cells glow, and a spent one is dark. full: how many cells, 1.5 is one and a half
@@ -39,6 +41,7 @@ static func cells(n: Node3D, full: float):
 static func hold_of(n: Node3D, sk: Skeleton3D, which: String, look: int) -> Dictionary:
 	var parts: Dictionary = n.get_meta("parts"); var from: String = parts.Chamber
 	if which == "left" and parts.has("Foregrip"): from = parts.Foregrip
+	elif which == "left" and parts.has("Barrel"): from = parts.Barrel; which = "under"
 	elif which == "left": which = "both" # nothing in front to hold on to, so this hand goes round the other
 	var h: Dictionary = _joins[from].holds[which]["female" if look % 2 == 1 else "male"]; var s := "_r" if which == "right" else "_l"; var hand := sk.find_bone("hand" + s); var q := func(a: Array) -> Basis: return Basis(Quaternion(a[0], a[1], a[2], a[3]).normalized())
 	var out := {"at": Transform3D(q.call(h.turn) * sk.get_bone_global_rest(hand).basis, v3(h.at)), "bend": {}}; var R := {hand: sk.get_bone_global_rest(hand).basis}

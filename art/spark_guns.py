@@ -25,11 +25,14 @@ def hold(part,both): # both: {look: what H.search found}
         q=lambda m:(lambda k:[round(k.x,5),round(k.z,5),round(-k.y,5),round(k.w,5)])(Matrix(m.tolist()).to_quaternion())
         e[look]={'at':god(T),'turn':q(W),'fingers':{l[2]:q(l[0]) for L in pose.values() for l in L}}; print('  %-7s %-8s gap %.1f mm  through %.1f mm  palm %.1f mm'%(look,part,gap*1000,pen*1000,palm*1000),flush=True)
     return e
+def under(g,P,HD): _,r=H.solve((g,{k:v for k,v in P.items() if k not in('Clamp','Foregrip')},HD)); return hold('Barrel',{k:r[k]['left'][1] for k in r})
 def holds(g,O,HD):
     c=O[g+'_Chamber']; P={'Body':tris(c),'Grip':tris(c,[((0,0,-.045),(0,0,1)),((0,-.060,0),(0,1,0))])}
     for k in('Barrel','Stock'): P[k]=tris(O[g+'_'+k])
     if g+'_Foregrip' in O: f=O[g+'_Foregrip']; P['Clamp']=tris(f); P['Foregrip']=tris(f,[((0,0,-.066),(0,0,1))])
     _,r=H.solve((g,P,HD)); out={'right':hold('Chamber',{k:r[k]['right'][1] for k in r}),'left':hold('Foregrip' if 'Foregrip' in P else 'Barrel',{k:r[k]['left'][1] for k in r})}
+    # a barrel without a foregrip: the left hand carries it from below
+    out['under']=under(g,P,HD)
     # the core on its own: both hands on the handle, like a pistol
     _,r=H.solve(('pistol_bare',{'Chamber':P['Body'],'Grip':P['Grip']},HD)); out['both']=hold('Chamber',{k:r[k]['left'][1] for k in r})
     # a cell in the left hand: its cap between the thumb and the first two fingers, which point at the gun. Thumb up, palm towards you, so you see the cell

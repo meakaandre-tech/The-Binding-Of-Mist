@@ -128,7 +128,7 @@ func _ready():
 	for k in ["spark_body", "spark_glow", "spark_dead"]: view_mats[k] = (M[k] as ShaderMaterial).duplicate(); view_mats[k].set_shader_parameter("view", true)
 	for k in ["weapon"]: view_mats[k] = (M[k] as ShaderMaterial).duplicate(); view_mats[k].set_shader_parameter("view", true); view_mats[k].set_shader_parameter("lit", Color(.92, .92, .90)); view_mats[k].set_shader_parameter("shade", Color(.80, .80, .92))
 	player = Player.new() if Hero.OLD in OS.get_cmdline_user_args() else Hero.new(); add_child(player); net = Net.new(); net.name = "Net"; net.world = self; add_child(net)
-	_land(); _camp_spots(); foot.append_array(Town.footprints()); town = Town.new(); town.world = self; add_child(town); town.build(); nature = Nature.new(); nature.world = self; add_child(nature); nature.build(); _mist_and_light(); _grass()
+	_build()
 	hud = preload("res://hud.gd").new(); hud.world = self; add_child(hud)
 	sfx = Sfx.new(); sfx.world = self; add_child(sfx); fx = Fx.new(); fx.world = self; add_child(fx); fx.setup()
 	own = Avatar.new(); own.own = true; own.world = self; add_child(own); player.struck.connect(func(blow): own.act(Net.HURT, blow); net.act(Net.HURT, blow)); weapons = Weapons.new(); weapons.world = self; weapons.player = player; player.cam.add_child(weapons); view = View.new(); view.world = self; add_child(view); debug = DebugDraw.new(); debug.world = self; add_child(debug); player.died.connect(_on_died); pack = Inventory.new(); pack.world = self; add_child(pack); _make_camps()
@@ -140,6 +140,9 @@ func _ready():
 		if a.begins_with("test") or a.begins_with("shots") or a.begins_with("fight"):
 			var t = load("res://tests.gd").new(); t.world = self; t.mode = a; add_child(t)
 
+## Everything you can see of the land. wilds_world.gd puts an endless one in its place.
+func _build():
+	_land(); _camp_spots(); foot.append_array(Town.footprints()); town = Town.new(); town.world = self; add_child(town); town.build(); nature = Nature.new(); nature.world = self; add_child(nature); nature.build(); _mist_and_light(); _grass()
 func _keys(): return [["fwd", [KEY_W, KEY_UP]], ["back", [KEY_S, KEY_DOWN]], ["left", [KEY_A, KEY_LEFT]], ["right", [KEY_D, KEY_RIGHT]], ["jump", [KEY_SPACE]], ["dash", [KEY_SHIFT]], ["crouch", [KEY_CTRL, KEY_C]], ["grab", [KEY_F]], ["bag", [KEY_E, KEY_TAB]], ["bash", [KEY_V]], ["restart", [KEY_T]], ["reload", [KEY_R]], ["attack", [-1]], ["aim", [-2]], ["weapon1", [KEY_1]], ["weapon2", [KEY_2]], ["swap", [-4, -5, KEY_Q]], ["help", [KEY_H]], ["pause", [KEY_ESCAPE]], ["night", [KEY_N]], ["view", [KEY_F5]], ["debug", [KEY_F3]], ["oldrun", [KEY_F4]]]
 func _bind(n, ks):
 	if InputMap.has_action(n): return
