@@ -7,6 +7,8 @@ const TEAL := Color(.10, .70, .66)
 const ROWS := [["damage", "Damage", "%.0f", 1, 160.0], ["rate", "Shots a second", "%.1f", 1, 16.0], ["dps", "Damage a second", "%.0f", 1, 420.0], ["size", "Bullet size", "%.1f", 0, 5.0], ["mag", "Rounds", "%.0f", 1, 100.0], ["reload", "Reload, seconds", "%.2f", -1, 3.2], ["range", "Range, metres", "%.0f", 1, 100.0], ["spread", "Spread", "%.2f", -1, 5.0], ["steady", "Steadiness", "%.2f", 1, 1.8], ["melee", "Shove damage", "%.0f", 1, 80.0], ["weight", "Weight, kg", "%.1f", -1, 7.0]]
 static var _atlas: Texture2D
 static var _where: Dictionary
+static var _own: Texture2D       # the same for our own guns
+static var _own_at: Dictionary
 var world
 var bag: Bag
 var sel := 0                    # the gun being worked on
@@ -32,7 +34,8 @@ var _note_t := 0.0
 
 static func icon(p: Dictionary) -> AtlasTexture:
 	if _atlas == null: _atlas = load("res://tex/gun_icons.png"); _where = JSON.parse_string(FileAccess.get_file_as_string("res://tex/gun_icons.json"))
-	var a := AtlasTexture.new(); a.atlas = _atlas; var q: Array = _where["%s_%s" % [p.g, p.s]]; a.region = Rect2(q[0] * 128, q[1] * 96, 128, 96); return a
+	if _own == null: _own = load("res://tex/spark_icons.png"); _own_at = JSON.parse_string(FileAccess.get_file_as_string("res://tex/spark_icons.json"))
+	var mine := Guns.spark(p.g); var a := AtlasTexture.new(); a.atlas = _own if mine else _atlas; var q: Array = (_own_at if mine else _where)["%s_%s" % [p.g, p.s]]; a.region = Rect2(q[0] * 128, q[1] * 96, 128, 96); return a
 static func box(c: Color, r := 16, edge := Color.TRANSPARENT, w := 0, pad := 10) -> StyleBoxFlat:
 	var b := StyleBoxFlat.new(); b.bg_color = c; b.set_corner_radius_all(r); b.border_color = edge; b.set_border_width_all(w); b.set_content_margin_all(pad); return b
 func _label(t: String, size: int, c := NAVY) -> Label: var l := Label.new(); l.text = t; l.add_theme_font_size_override("font_size", size); l.add_theme_color_override("font_color", c); return l
@@ -106,6 +109,7 @@ func refresh():
 	for s in Guns.SLOTS: _slots.add_child(_card(G.p.get(s, {}), s, true))
 	for c in _grid.get_children(): c.queue_free()
 	var show_ := bag.parts.filter(func(p): return slot == "" or p.s == slot); show_.sort_custom(func(a, b): return Guns.lift(a) + Guns.SLOTS.find(a.s) * -9 > Guns.lift(b) + Guns.SLOTS.find(b.s) * -9)
+	if slot != "": show_ = show_.filter(func(p): return Guns.spark(p.g) == Guns.spark(G.p.Chamber.g)) # only what really fits
 	for p in show_: _grid.add_child(_card(p, p.s, false))
 	_head.text = "Loose parts  %d of %d" % [bag.parts.size(), Bag.ROOM] if slot == "" else "%ss that would fit  %d" % [Guns.TITLE[slot], show_.size()]
 	if show_.is_empty(): _grid.add_child(_label("Nothing here yet. Skeletons drop parts, camps leave whole guns, and you can take guns apart.", 20, Color(.45, .42, .50)))
@@ -120,7 +124,7 @@ func _card(p: Dictionary, s: String, fitted: bool) -> Button:
 	var b := Button.new(); b.focus_mode = Control.FOCUS_NONE; b.custom_minimum_size = Vector2(132, 104) if not fitted else Vector2(92, 108); if fitted: b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var col: Color = Guns.TINT[p.q] if not p.is_empty() else Color(.5, .5, .62); var fill := SOFT if not p.is_empty() else Color(.26, .29, .46); if fitted and slot == s: fill = Color.WHITE
 	for k in [["normal", fill], ["hover", fill.lightened(.35)], ["pressed", fill]]: b.add_theme_stylebox_override(k[0], box(k[1], 12, col, 4, 4))
-	var fused: bool = s == "Barrel" and fitted and gun().p.Chamber.g in Guns.FUSED
+	var fused: bool = s == "Barrel" and fitted and gun().p.Chamber.g in Guns.FUSED or s == "Grip" and fitted and Guns.spark(gun().p.Chamber.g)
 	if not p.is_empty(): var t := TextureRect.new(); t.texture = icon(p); t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; t.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(t); t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8); t.offset_bottom = -38
 	var l := _label(Guns.TITLE[s] if p.is_empty() else Guns.LINE[p.g] + " " + (Guns.TITLE[s] as String).to_lower(), 13, NAVY if not p.is_empty() or slot == s and fitted else CREAM); if fused: l.text = "Built in"
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.mouse_filter = Control.MOUSE_FILTER_IGNORE; l.clip_text = true; b.add_child(l); l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 5)
@@ -134,7 +138,7 @@ func _card(p: Dictionary, s: String, fitted: bool) -> Button:
 ## The numbers of this gun, and what they would become with another part.
 func numbers(p := {}):
 	var a := Guns.stats(gun()); var b := {}
-	if not p.is_empty() and not (p.s == "Barrel" and gun().p.Chamber.g in Guns.FUSED): var g := {"n": "", "p": gun().p.duplicate()}; g.p[p.s] = p; b = Guns.stats(g)
+	if not p.is_empty() and Guns.spark(p.g) == Guns.spark(gun().p.Chamber.g) and not (p.s == "Barrel" and gun().p.Chamber.g in Guns.FUSED): var g := {"n": "", "p": gun().p.duplicate()}; g.p[p.s] = p; b = Guns.stats(g)
 	for q in ROWS:
 		var r: Array = _rows[q[0]]; r[0].text = q[2] % a[q[0]] + (" x%d" % a.pellets if q[0] == "damage" and a.pellets > 1 else ""); r[2].value = minf(a[q[0]], q[4]); r[1].text = ""; if b.is_empty(): continue
 		var d: float = b[q[0]] - a[q[0]]; if absf(d) < .006: continue

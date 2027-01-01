@@ -155,7 +155,7 @@ func _draw_hud():
 	var fy := s.y * .5 + 60
 	for q in _feed: draw_c.draw_string_outline(font, Vector2(s.x * .5 + 60, fy), q[0], 0, -1, 24, 8, Color(.06, .03, .07, .8 * minf(1, q[1]))); draw_c.draw_string(font, Vector2(s.x * .5 + 60, fy), q[0], 0, -1, 24, Color(1, .97, .90, minf(1, q[1]))); fy += 30
 	# weapon pill
-	var wr := Rect2(s.x - 268, s.y - 162, 240, 58); _pill(wr, cream); var wt := "Sword" if W.current == 0 else ("Reloading" if W.reload_t > 0 else "%d / %d" % [W.ammo, W.st.mag]); draw_c.draw_string(font, wr.position + Vector2(120 - font.get_string_size(wt, 0, -1, 32).x * .5, 40), wt, 0, -1, 32, navy)
+	var wr := Rect2(s.x - 268, s.y - 162, 240, 58); _pill(wr, cream); var wt := "Sword" if W.current == 0 else ("Reloading" if W.reload_t > 0 and W.st.cells == 0 else "%d / %d" % [W.ammo, W.st.mag]); draw_c.draw_string(font, wr.position + Vector2(120 - font.get_string_size(wt, 0, -1, 32).x * .5, 40), wt, 0, -1, 32, navy)
 	# speed pill
 	var v := "%.0f" % p.velocity.length(); var sq := Rect2(s.x - 188, s.y - 88, 160, 58); _pill(sq, cream); var w := font.get_string_size(v, 0, -1, 38).x
 	draw_c.draw_string(font, sq.position + Vector2(64 - w * .5, 43), v, 0, -1, 38, navy); draw_c.draw_string(font, sq.position + Vector2(98, 41), "m/s", 0, -1, 24, Color(.55, .52, .56))
