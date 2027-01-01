@@ -43,6 +43,7 @@ G={
 'subfusil_10':('smg_10',dict(b=.25,s=-.68,g=None,own={10:'g'})),
 }
 STRAY={'rifle_1':('m',-.13),'pistol_1':('g',-.18),'pistol_3':('g',-.155),'smg_6':('g',-.165)} # loose bits left on the core that belong to another part: whatever lies wholly under this height (metres below the bore)
+TRIM={'rifle_1':-.118,'rifle_2':-.118,'rifle_3':-.105,'sniper_2':-.128,'smg_5':-.098,'smg_9':-.100} # magazines live in handles and stocks, so the long wells under these cores are cut off here
 NAME=dict(c='Chamber',b='Barrel',g='Grip',s='Stock',m='Magazine',i='Sight',f='Foregrip')
 def area(bm): return sum(f.calc_area() for f in bm.faces)
 def half(bm,co,no,keep_out): # the piece on one side of a plane, with the hole closed
@@ -151,6 +152,15 @@ for f in sorted(glob.glob(SRC+'*/*.fbx')):
         x,top=STRAY[name]; keep=[]
         for b in parts['c']:
             for I in islands(b): (parts[x] if max(v.co.z for v in I.verts)<bore+top/K else keep).append(I)
+        parts['c']=keep
+    if name in TRIM:
+        low=bore+TRIM[name]/K; keep=[]
+        for b in parts['c']:
+            for I in islands(b):
+                z=[v.co.z for v in I.verts]
+                if name=='rifle_2' and max(z)<low: [setattr(v.co,'z',v.co.z+.058/K) for v in I.verts]; keep.append(I) # its trigger guard moves up with it
+                elif max(z)>low+.02/K and min(z)<low: keep.append(half(I,V((0,0,low)),V((0,0,-1)),False))
+                elif max(z)>low: keep.append(I)
         parts['c']=keep
     def face(bs,y): P=[v.co for b in bs for v in b.verts if abs(v.co.y-y)<.012]; return (min(p.z for p in P)+max(p.z for p in P))/2 if P else 0
     if parts['b']: J['Barrel']=(mx,R['b'],bore)

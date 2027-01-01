@@ -4,7 +4,7 @@ const CREAM := Color(.96, .90, .80)
 const NAVY := Color(.17, .20, .36)
 const SOFT := Color(.88, .80, .68)
 const TEAL := Color(.10, .70, .66)
-const ROWS := [["damage", "Damage", "%.0f", 1, 160.0], ["rate", "Shots a second", "%.1f", 1, 16.0], ["dps", "Damage a second", "%.0f", 1, 420.0], ["size", "Bullet size", "%.1f", 0, 5.0], ["mag", "Magazine", "%.0f", 1, 100.0], ["reload", "Reload, seconds", "%.2f", -1, 3.2], ["range", "Range, metres", "%.0f", 1, 100.0], ["spread", "Spread", "%.2f", -1, 5.0], ["steady", "Steadiness", "%.2f", 1, 1.8], ["melee", "Shove damage", "%.0f", 1, 80.0], ["weight", "Weight, kg", "%.1f", -1, 7.0]]
+const ROWS := [["damage", "Damage", "%.0f", 1, 160.0], ["rate", "Shots a second", "%.1f", 1, 16.0], ["dps", "Damage a second", "%.0f", 1, 420.0], ["size", "Bullet size", "%.1f", 0, 5.0], ["mag", "Rounds", "%.0f", 1, 100.0], ["reload", "Reload, seconds", "%.2f", -1, 3.2], ["range", "Range, metres", "%.0f", 1, 100.0], ["spread", "Spread", "%.2f", -1, 5.0], ["steady", "Steadiness", "%.2f", 1, 1.8], ["melee", "Shove damage", "%.0f", 1, 80.0], ["weight", "Weight, kg", "%.1f", -1, 7.0]]
 static var _atlas: Texture2D
 static var _where: Dictionary
 var world
@@ -18,6 +18,7 @@ var _grid: HFlowContainer
 var _name: Label
 var _sub: Label
 var _note: Label
+var _powers: VBoxContainer
 var _head: Label
 var _rows := {}
 var _use: Button
@@ -52,7 +53,7 @@ func _ready():
 	var left := _panel(CREAM); left.custom_minimum_size.x = 290; top.add_child(left); var lv := VBoxContainer.new(); lv.add_theme_constant_override("separation", 8); left.add_child(lv); lv.add_child(_label("Guns", 28)); var ls := ScrollContainer.new(); ls.size_flags_vertical = Control.SIZE_EXPAND_FILL; ls.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; lv.add_child(ls)
 	_list = VBoxContainer.new(); _list.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _list.add_theme_constant_override("separation", 6); ls.add_child(_list); lv.add_child(_button("Make a random gun", _random, Color(.93, .52, .20)))
 	# the gun on the bench
-	var mid := _panel(NAVY); mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL; top.add_child(mid); var mv := VBoxContainer.new(); mid.add_child(mv); var hr := HBoxContainer.new(); mv.add_child(hr); var nv := VBoxContainer.new(); nv.add_theme_constant_override("separation", -6); nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL; hr.add_child(nv); _name = _label("", 34, CREAM); _name.clip_text = true; nv.add_child(_name); _sub = _label("", 19, SOFT); nv.add_child(_sub)
+	var mid := _panel(NAVY); mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL; top.add_child(mid); var mv := VBoxContainer.new(); mid.add_child(mv); var hr := HBoxContainer.new(); mv.add_child(hr); var nv := VBoxContainer.new(); nv.add_theme_constant_override("separation", -6); nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL; hr.add_child(nv); _name = _label("", 34, CREAM); _name.clip_text = true; nv.add_child(_name); _sub = _label("", 19, SOFT); nv.add_child(_sub); _powers = VBoxContainer.new(); _powers.add_theme_constant_override("separation", -4); mv.add_child(_powers)
 	_use = _button("Use this gun", _wield); _use.size_flags_vertical = Control.SIZE_SHRINK_CENTER; hr.add_child(_use); var ap := _button("Take apart", _apart, Color(.52, .42, .62)); ap.size_flags_vertical = Control.SIZE_SHRINK_CENTER; hr.add_child(ap)
 	var vc := SubViewportContainer.new(); vc.stretch = true; vc.size_flags_vertical = Control.SIZE_EXPAND_FILL; vc.custom_minimum_size.y = 120; mv.add_child(vc); vc.gui_input.connect(_drag); vc.mouse_default_cursor_shape = Control.CURSOR_DRAG
 	_view = SubViewport.new(); _view.own_world_3d = true; _view.transparent_bg = true; _view.msaa_3d = Viewport.MSAA_4X; _view.render_target_update_mode = SubViewport.UPDATE_DISABLED; vc.add_child(_view); _cam = Camera3D.new(); _cam.fov = 28; _cam.near = .02; _view.add_child(_cam); _turn = Node3D.new(); _view.add_child(_turn)
@@ -95,6 +96,10 @@ func refresh():
 		for k in [["normal", SOFT], ["hover", SOFT.lightened(.3)], ["pressed", SOFT]]: b.add_theme_stylebox_override(k[0], box(k[1] if i != sel else Color.WHITE, 12, col, 4))
 		b.pressed.connect(func(): sel = i; refresh()); _list.add_child(b)
 	var G := gun(); var q := Guns.grade(G); _name.text = G.n; _name.add_theme_color_override("font_color", (Guns.TINT[q] as Color).lightened(.35)); _sub.text = "%s %s" % [Guns.QUALITY[q], Guns.stats(G).kind]
+	for c in _powers.get_children(): c.queue_free()
+	for s in Guns.SLOTS: # what it does, in the colour of each effect
+		var p: Dictionary = G.p.get(s, {}); if p.is_empty() or p.x == "": continue
+		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 10); _powers.add_child(h); h.add_child(_label(Guns.FX[p.x].n, 18, (Guns.FX[p.x].c as Color).lightened(.25))); var d := _label(Guns.tells(p), 17, SOFT); d.clip_text = true; d.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h.add_child(d)
 	for c in _slots.get_children(): c.queue_free()
 	for s in Guns.SLOTS: _slots.add_child(_card(G.p.get(s, {}), s, true))
 	for c in _grid.get_children(): c.queue_free()
@@ -110,14 +115,16 @@ func _show_model(G: Dictionary):
 	_model.position = -a.get_center(); _cam.position = Vector3(0, 0, maxf(a.size.z * .5, .26) * 2.75 + .1)
 ## A part as a button: its picture, its name, and the colour of its quality around it.
 func _card(p: Dictionary, s: String, fitted: bool) -> Button:
-	var b := Button.new(); b.focus_mode = Control.FOCUS_NONE; b.custom_minimum_size = Vector2(118, 104) if not fitted else Vector2(92, 108); if fitted: b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var b := Button.new(); b.focus_mode = Control.FOCUS_NONE; b.custom_minimum_size = Vector2(132, 104) if not fitted else Vector2(92, 108); if fitted: b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var col: Color = Guns.TINT[p.q] if not p.is_empty() else Color(.5, .5, .62); var fill := SOFT if not p.is_empty() else Color(.26, .29, .46); if fitted and slot == s: fill = Color.WHITE
 	for k in [["normal", fill], ["hover", fill.lightened(.35)], ["pressed", fill]]: b.add_theme_stylebox_override(k[0], box(k[1], 12, col, 4, 4))
 	var fused: bool = s == "Barrel" and fitted and gun().p.Chamber.g in Guns.FUSED
-	if not p.is_empty(): var t := TextureRect.new(); t.texture = icon(p); t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; t.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(t); t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8); t.offset_bottom = -28
-	var l := _label(Guns.TITLE[s] if fitted else Guns.KIND[Guns.family(p.g)] + " " + (Guns.TITLE[s] as String).to_lower(), 14, NAVY if not p.is_empty() or slot == s and fitted else CREAM); if fused: l.text = "Built in"
+	if not p.is_empty(): var t := TextureRect.new(); t.texture = icon(p); t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; t.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(t); t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8); t.offset_bottom = -38
+	var l := _label(Guns.TITLE[s] if p.is_empty() else Guns.LINE[p.g] + " " + (Guns.TITLE[s] as String).to_lower(), 13, NAVY if not p.is_empty() or slot == s and fitted else CREAM); if fused: l.text = "Built in"
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.mouse_filter = Control.MOUSE_FILTER_IGNORE; l.clip_text = true; b.add_child(l); l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 5)
-	if not p.is_empty(): b.tooltip_text = Guns.part_name(p) + ("\nClick to see parts that fit here" + ("\nRight click to take it off" if s in ["Stock", "Sight"] else "") if fitted else "\nClick to put it on this gun\nRight click to throw it away")
+	if not p.is_empty(): # under the name: its effect, in a dark version of its colour
+		l.offset_top -= 15; l.offset_bottom -= 15; var e := _label(Guns.FX[p.x].n if p.x != "" else Guns.QUALITY[p.q], 13, (Guns.FX[p.x].c as Color).darkened(.45) if p.x != "" else Color(.45, .42, .50)); e.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; e.mouse_filter = Control.MOUSE_FILTER_IGNORE; e.clip_text = true; b.add_child(e); e.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 5)
+		b.tooltip_text = Guns.part_name(p) + ("\n%s: %s" % [Guns.FX[p.x].n, Guns.tells(p)] if p.x != "" else "") + ("\nHolds a second magazine" if s == "Stock" and p.g in Guns.FED else "") + ("\nClick to see parts that fit here" + ("\nRight click to take it off" if s in ["Stock", "Sight"] else "") if fitted else "\nClick to put it on this gun\nRight click to throw it away")
 	if fitted: b.pressed.connect(func(): slot = "" if slot == s else s; refresh())
 	else:
 		b.pressed.connect(func(): put(p)); b.mouse_entered.connect(func(): numbers(p)); b.mouse_exited.connect(func(): numbers())

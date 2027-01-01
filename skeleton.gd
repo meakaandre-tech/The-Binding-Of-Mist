@@ -55,6 +55,8 @@ var _clip := ""
 var _when := 0.0
 var _ease: Ease
 var _rage := 0.0
+var _slow := 0.0               # chilled: how much slower it runs, and for how long
+var _slow_t := 0.0
 var _string: Array[MeshInstance3D] = []
 var _nock: MeshInstance3D
 var _gem: MeshInstance3D
@@ -82,23 +84,27 @@ func alert():
 	if state != G.IDLE: return
 	_go(G.NOTICE, randf_range(1.3, 1.7) if asleep else randf_range(.55, .95)); _cool = randf_range(.1, .8)
 
-func hit(dmg: float, push: Vector3, big: bool, by := 0):
+## kind: 0 a real hit, 1 burning, 2 lightning, 3 a blast. Only real hits stop what it is doing. slow: how much slower it gets for 2 seconds
+func hit(dmg: float, push: Vector3, big: bool, by := 0, kind := 0, slow := 0.0):
 	if dead: return
-	if remote: feel(big); hp -= dmg; world.net.send_hit(gid, dmg, push, big); return # shown at once, but the server decides
-	hp -= dmg; var tough: bool = K.get("tough", false) and state in [G.WINDUP, G.STRIKE] and not big # big ones swing right through a light hit
+	if remote: feel(big, kind, slow); hp -= dmg; world.net.send_hit(gid, dmg, push, big, kind, slow); return # shown at once, but the server decides
+	hp -= dmg; var tough: bool = K.get("tough", false) and state in [G.WINDUP, G.STRIKE] and not big or kind > 0 # big ones swing right through a light hit
 	if not tough: velocity = push
-	camp.alert(); feel(big)
-	if world.net.mode == Net.SERVER: world.net.tell_hit(self, push, big, by)
+	camp.alert(); feel(big, kind, slow)
+	if world.net.mode == Net.SERVER: world.net.tell_hit(self, push, big, by, kind, slow)
 	if hp <= 0: die(push)
 	elif not tough: world.sfx.at("rattle", centre(), .5); _go(G.STAGGER, .75 if big else .34); asleep = false
-func feel(big: bool): hurt_at = _clock; _flash = 1; _freeze = .11 if big else .055; world.sfx.at("crunch" if big else "thock", centre(), .9); world.fx.chips(centre(), Vector3.UP * .5, world.mats.bone, 6 if big else 3, 4)
+func feel(big: bool, kind := 0, slow := 0.0):
+	if slow > 0: _slow = clampf(slow, 0, .7); _slow_t = 2.0; world.fx.chips(centre(), Vector3.UP * .3, world.fx.hue("chill"), 2, 2.5)
+	if kind > 0: hurt_at = _clock; _flash = maxf(_flash, .5); world.fx.chips(centre() + Vector3(randfn(0, .15), randf_range(-.4, .3), randfn(0, .15)), Vector3.UP * 1.2, world.fx.hue(["", "ember", "storm", "boom"][kind]), 4, 2.6, Vector3(.5, 1.3, .5)); return
+	hurt_at = _clock; _flash = 1; _freeze = .11 if big else .055; world.sfx.at("crunch" if big else "thock", centre(), .9); world.fx.chips(centre(), Vector3.UP * .5, world.mats.bone, 6 if big else 3, 4)
 func die(push: Vector3):
 	if dead: return
 	hp = 0; dead = true; _drop_token(); state = G.DEAD; _t = 0; velocity = Vector3.ZERO; collision_layer = 0; world.sfx.at("bones", centre(), .95); camp.lost(self); _fall_apart(push)
 
 # ---- thinking. Only the server does this
 func _physics_process(dt):
-	_clock += dt; _flash = maxf(0, _flash - dt * 7); _t += dt
+	_clock += dt; _slow_t -= dt; _flash = maxf(0, _flash - dt * 7); _t += dt
 	if state == G.DEAD:
 		_tumble(dt); if _t > 2.7: world.fx.puff(_bits[0].p if not _bits.is_empty() else centre(), 7, 1.0, 2.5); queue_free()
 		return
@@ -153,6 +159,7 @@ func _physics_process(dt):
 		for g in camp.members:
 			if g != self and is_instance_valid(g) and not g.dead: var a: Vector3 = global_position - g.global_position; a.y = 0; if a.length() < 1.25 and a.length() > .01: want += a.normalized() * (1.25 - a.length()) * 7
 		if asleep: want = Vector3.ZERO
+		if _slow_t > 0: want *= 1 - _slow
 		if want.length() > 2:
 			var o := global_position + Vector3.UP * .5; var w := want.normalized(); var h := _ray(o, o + w * 1.6)
 			if not h.is_empty() and h.normal.y < .6: want = (w - h.normal * w.dot(h.normal)).normalized() * want.length() * .9 + h.normal * 1.5

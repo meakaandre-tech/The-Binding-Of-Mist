@@ -26,7 +26,16 @@ func setup():
 		for k in 2: var m := MeshInstance3D.new(); m.mesh = ms[k]; m.material_override = [sp, wh][k]; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; root.add_child(m); ns.append(m)
 		var l := OmniLight3D.new(); l.light_color = Color(.4, 1, .95); l.omni_range = 5; root.add_child(l); bursts.append({"n": root, "ring": ns[0], "star": ns[1], "l": l, "t": 9.0, "s": 1.0})
 	var tm := StandardMaterial3D.new(); tm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; tm.albedo_color = Color(.55, 1.9, 1.7); cold = tm; hot = tm.duplicate(); hot.albedo_color = Color(2.2, 1.6, .75)
-	for i in 8: var m := MeshInstance3D.new(); m.mesh = Kit.cyl(.022, 1.0, .005, 8); m.material_override = tm; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.visible = false; add_child(m); trail.append({"n": m, "t": 9.0})
+	for i in 24: var m := MeshInstance3D.new(); m.mesh = Kit.cyl(.022, 1.0, .005, 8); m.material_override = tm; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.visible = false; add_child(m); trail.append({"n": m, "t": 9.0})
+static var _hues := {}
+## The glowing material of an effect's colour, see FX in guns.gd.
+func hue(k: String) -> Material:
+	if not _hues.has(k): var c: Color = Guns.FX[k].c; var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.albedo_color = Color(c.r * 2.1, c.g * 2.1, c.b * 2.1); _hues[k] = m
+	return _hues[k]
+func blast(p: Vector3): puff(p, 5, 1.1, 3.0); chips(p, Vector3.UP * .6, hue("boom"), 12, 6.5); burst(p, 1.1)
+func bolt(a: Vector3, b: Vector3): # lightning: a few crooked pieces
+	var last := a
+	for i in range(1, 5): var q := a.lerp(b, i / 4.0) + (Vector3(randfn(0, .14), randfn(0, .14), randfn(0, .14)) if i < 4 else Vector3.ZERO); tracer(last, q); last = q
 func _oldest(a: Array) -> Dictionary:
 	var b: Dictionary = a[0]
 	for x in a: if x.t > b.t: b = x
@@ -40,7 +49,7 @@ func puff(p: Vector3, n := 6, s := 1.0, sp := 3.0):
 func ring(p: Vector3, n := 10):
 	for i in n: var b := _oldest(puffs); var a := TAU * i / n; var d := Vector3(cos(a), .12, sin(a)); b.t = 0.0; b.n.visible = true; b.n.global_position = p + d * .35; b.s = randf_range(.30, .55); b.v = d * randf_range(4.0, 6.0); b.n.scale = Vector3.ONE * .01
 func tracer(a: Vector3, b: Vector3, bullet := false):
-	var t := _oldest(trail); t.t = 0.0; var d := b - a; if d.length() < .5: return
+	var t := _oldest(trail); t.t = 0.0; var d := b - a; if d.length() < .1: return
 	t.n.visible = true; t.n.material_override = hot if bullet else cold; t.n.global_transform = Transform3D(Kit.X(Vector3.ZERO, d).basis.scaled_local(Vector3(1, d.length(), 1)), (a + b) * .5)
 func _process(dt):
 	for b in bits:

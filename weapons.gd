@@ -27,6 +27,11 @@ var st := Guns.stats(Guns.first())  # the numbers of the gun in hand, see guns.g
 var _bash := 0.0                # a shove with the gun
 var _bashed := false
 var reload_t := 0.0
+var _fires := {}                # who is burning because of you: how much is still to come
+var _fire_t := 0.0
+var _steam := 0.0               # Full Steam: how far the gun has worked itself up
+var _rush := 0.0                # Wild Hunt: seconds left
+var _fx_t := 0.0
 var arms: Arms
 var _swing := {}                # the attack being played
 var _st := 0.0
@@ -105,7 +110,8 @@ func _physics_process(dt):
 	if Inp.tap("weapon1"): select(0)
 	if Inp.tap("weapon2"): select(1)
 	if Inp.tap("swap"): select(1 - current)
-	player.heft = clampf(1 - (st.weight - 3.2) * .03, .87, 1.05) if current == 1 else 1.0 # heavy guns slow you down
+	player.heft = clampf(1 - (st.weight - 3.2) * .03, .87, 1.05) if current == 1 else 1.0; _rush -= dt; if _rush > 0: player.heft *= 1 + st.fx.get("chase", 0.0) # heavy guns slow you down
+	_burn(dt); _fx_t -= dt; _steam = move_toward(_steam, 1.0 if current == 1 and _ready_t < .25 and reload_t <= 0 and Inp.held("attack") else 0.0, dt * (.45 if Inp.held("attack") else 1.5))
 	if current == 0: _melee(dt)
 	else: _gun(dt)
 
@@ -208,25 +214,58 @@ func barrel() -> Array:
 func _off_by() -> float: var b := barrel(); return rad_to_deg((b[1] as Vector3).angle_to(player.cam.global_transform * Vector3(0, 0, -_far) - b[0]))
 
 func _fire():
-	_shot_t = 1.0 / st.rate; ammo -= 1; _ready_t = 0
+	_shot_t = 1.0 / (st.rate * (1 + st.fx.get("steam", 0.0) * _steam)); ammo -= 1; _ready_t = 0; var two: bool = randf() < st.fx.get("twin", 0.0); var harder: float = 1 + (st.fx.get("last", 0.0) if ammo < st.mag / 3.0 else 0.0)
 	# the round leaves the tip of the barrel and flies to whatever is under the crosshair. The gun is held so that this is where the barrel points
 	var c := player.cam.global_transform; var o: Vector3 = c.origin; var ahead := -c.basis.z; var seen_ := Bullet.meets(world, o, o + ahead * st.range); var at: Vector3 = seen_.get("at", o + ahead * st.range); var from: Vector3 = barrel()[0]
 	if o.distance_to(at) < o.distance_to(from) + .4: from = o + ahead * .25 # nose to nose
 	var fly := from.distance_to(at) / Bullet.SPEED; var f := (at + Vector3.UP * .5 * Bullet.FALL * fly * fly - from).normalized()
 	var shut := _ray(o, from); if not shut.is_empty(): from = shut.position - (from - o).normalized() * .05 # the barrel is poking into a wall
 	var u := f.cross(Vector3.UP).normalized(); var ended := from
-	for i in st.pellets:
-		var w := tan(deg_to_rad(spread())) * sqrt(randf()); var t := randf() * TAU; var g := (f + (u * cos(t) + u.cross(f) * sin(t)) * w).normalized(); var b := Bullet.fire(world, from, g); b.dmg = st.damage; b.far = st.range
+	for i in st.pellets * (2 if two else 1):
+		var w := tan(deg_to_rad(spread())) * sqrt(randf()); var t := randf() * TAU; var g := (f + (u * cos(t) + u.cross(f) * sin(t)) * w).normalized(); var b := Bullet.fire(world, from, g); b.dmg = st.damage; b.far = st.range; b.boost = harder; b.fx = st.fx
 		if i == 0: ended = Bullet.meets(world, from, from + g * st.range).get("at", from + g * st.range)
 	var heavy: float = clampf(sqrt(st.damage * st.pellets / SHOT) / st.steady, .5, 2.4); world.sfx.play("shot", clampf(.34 + .08 * heavy, .3, .6), clampf(1.25 - .25 * heavy, .62, 1.2)); world.net.act(Net.SHOT, ended); bloom = minf(bloom + SPREAD.shot * clampf(heavy, .4, 1.6), SPREAD.most)
 	_muzzle.visible = true; _muzzle.position = player.cam.global_transform.affine_inverse() * muzzle(); _muzzle.rotation.z = randf() * TAU; _muzzle.scale = Vector3.ONE * randf_range(.45, .75); _kick_v += 52.0 * heavy; _flash.light_color = Color(1, .72, .36); _flash.light_energy = 3.0
 	if ammo <= 0: reload_t = st.reload
 
+## A round hits someone: the damage, and whatever else the gun does.
+func land(g: Skeleton, dmg: float, push: Vector3, at: Vector3, fx: Dictionary):
+	var near := []; if fx.has("storm") or fx.has("boom"): near = get_tree().get_nodes_in_group("enemy").filter(func(x): return x != g and not x.dead and x.centre().distance_to(at) < 7.0); near.sort_custom(func(a, b): return a.centre().distance_squared_to(at) < b.centre().distance_squared_to(at))
+	_harm(g, dmg, push, false, 0, fx.get("chill", 0.0)); var show_ := _fx_t <= 0; if show_: _fx_t = .07
+	if fx.has("ember") and not g.dead: _fires[g] = _fires.get(g, 0.0) + dmg * fx.ember
+	if fx.has("storm"):
+		var from := at
+		for x in near.slice(0, 2):
+			if show_: world.fx.bolt(from, x.centre()); world.sfx.at("zap", x.centre(), .5, 1.3)
+			_harm(x, dmg * fx.storm, Vector3.ZERO, false, 2); from = x.centre()
+	if fx.has("boom"):
+		if show_: world.fx.blast(at); world.sfx.at("thud", at, .7, .8)
+		for x in near: var d: Vector3 = x.centre() - at; if d.length() < 2.8: _harm(x, dmg * fx.boom, d.normalized() * 5 + Vector3.UP * 2, false, 3)
+func _harm(g: Skeleton, dmg: float, push: Vector3, big: bool, kind := 0, slow := 0.0):
+	if g.dead or g.hp <= 0: return
+	g.hit(dmg, push, big, 0, kind, slow); if g.hp <= 0: _killed()
+func _killed():
+	var F: Dictionary = st.fx; if F.is_empty() or current != 1: return
+	if F.has("leech") and not player.dead: player.hp = minf(Player.HP_MAX, player.hp + F.leech)
+	if F.has("chase"): _rush = 4.0
+	if F.has("feast"):
+		if reload_t > 0 and reload_t > st.reload * .75: reload_t = 0 # it was only just empty
+		if reload_t <= 0: ammo = mini(st.mag, ammo + ceili(st.mag * F.feast))
+func _burn(dt):
+	_fire_t -= dt; if _fire_t > 0 or _fires.is_empty(): return
+	_fire_t = .4
+	for g in _fires.keys():
+		if not is_instance_valid(g) or g.dead: _fires.erase(g); continue
+		var d: float = minf(_fires[g], maxf(_fires[g] * .28, 3.0)); _fires[g] -= d; _harm(g, d, Vector3.ZERO, false, 1); if _fires[g] < .1: _fires.erase(g)
+
 func _shove():
 	var o: Vector3 = player.cam.global_position; var f: Vector3 = -player.cam.global_basis.z; var got := false
 	for g in get_tree().get_nodes_in_group("enemy"):
 		var d: Vector3 = g.centre() - o; if g.dead or d.length() > 2.7 or d.normalized().dot(f) < .55 or not _see(o, g.centre()): continue
-		g.hit(st.melee, f * Vector3(1, 0, 1) * 9 + Vector3.UP * 2, st.melee > 40); world.fx.burst(g.centre(), .8); got = true
+		_harm(g, st.melee, f * Vector3(1, 0, 1) * 9 + Vector3.UP * 2, st.melee > 40); world.fx.burst(g.centre(), .8); got = true
+	if st.fx.has("quake"):
+		world.fx.ring(player.global_position + f * Vector3(1, 0, 1) * .8 + Vector3.UP * .2, 14); world.sfx.at("thud", player.global_position, .9, .6); _shake = maxf(_shake, .024)
+		for g in get_tree().get_nodes_in_group("enemy"): var d: Vector3 = g.global_position - player.global_position; if not g.dead and d.length() < 5.5: _harm(g, st.fx.quake, Vector3(d.x, 0, d.z).normalized() * 13 + Vector3.UP * 4, true); got = true
 	if got: world.hud.mark(false); _shake = maxf(_shake, .012)
 	else: var h := _ray(o, o + f * 2.0); if not h.is_empty(): world.impact(h, 3, 3.0)
 func muzzle() -> Vector3: return barrel()[0]

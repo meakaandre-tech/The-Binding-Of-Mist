@@ -2,14 +2,14 @@ class_name Net extends Node
 ## Playing online. One game is the server and runs the enemies; everyone moves their own character.
 ## Start one with Host in the menu, or without a window: binding-of-mist --headless -- server
 
-const VERSION := 5              # goes up whenever old and new games can't play together
+const VERSION := 6              # goes up whenever old and new games can't play together
 const PORT := 24500
 const MAX := 16
 const SEND := 4                 # physics ticks between player updates: 30 a second
 const SNAP := 6                 # and between enemy updates: 20 a second
 const BEHIND := .10             # others are shown this far in the past, so movement stays smooth
-const MOST_HIT := 330.0          # the hardest single hit anyone can claim
-const MOST_RATE := 1300.0       # and the most damage a second
+const MOST_HIT := 650.0          # the hardest single hit anyone can claim
+const MOST_RATE := 2200.0       # and the most damage a second
 const BACK := 90.0              # a cleared camp comes back after this long
 
 enum { OFF, SERVER, CLIENT }
@@ -213,17 +213,17 @@ func _process(_dt):
 	var t := _clock.there() - BEHIND
 	for id in _tracks: var g := foe(id); if g: var e: Array = _tracks[id].at(t); if not e.is_empty(): g.show_state(e[1], e[2], e[3], e[5][0] & 15, e[5][1], e[5][2], e[5][0] >> 4)
 
-func send_hit(id: int, dmg: float, push: Vector3, big: bool): _out(func(): _hit.rpc_id(1, id, dmg, push, big))
-@rpc("any_peer", "reliable") func _hit(gid: int, dmg: float, push: Vector3, big: bool):
+func send_hit(id: int, dmg: float, push: Vector3, big: bool, kind := 0, slow := 0.0): _out(func(): _hit.rpc_id(1, id, dmg, push, big, kind, slow))
+@rpc("any_peer", "reliable") func _hit(gid: int, dmg: float, push: Vector3, big: bool, kind := 0, slow := 0.0):
 	var id := multiplayer.get_remote_sender_id(); if mode != SERVER or not avatars.has(id): return
 	var g := foe(gid); if g == null or g.dead: return
 	var a: Avatar = avatars[id]; dmg = clampf(dmg, 0, MOST_HIT) if is_finite(dmg) else 0.0
 	if a.dead or not push.is_finite() or a.newest().distance_to(g.global_position) > Guns.reach(a.gear) + 6 or _claim[id] < dmg: return
-	_claim[id] -= dmg; g.hit(dmg, push.limit_length(22), big, id)
-func tell_hit(g: Skeleton, push: Vector3, big: bool, by: int): if g.gid >= 0: for k in avatars: _out(_was_hit.rpc_id.bind(k, g.gid, g.hp, push, big, by if by > 0 else 1))
-@rpc("authority", "reliable") func _was_hit(gid: int, hp: float, push: Vector3, big: bool, by: int):
+	_claim[id] -= dmg; g.hit(dmg, push.limit_length(22), big, id, clampi(kind, 0, 3), clampf(slow, 0, .6) if is_finite(slow) else 0.0)
+func tell_hit(g: Skeleton, push: Vector3, big: bool, by: int, kind := 0, slow := 0.0): if g.gid >= 0: for k in avatars: _out(_was_hit.rpc_id.bind(k, g.gid, g.hp, push, big, by if by > 0 else 1, kind, slow))
+@rpc("authority", "reliable") func _was_hit(gid: int, hp: float, push: Vector3, big: bool, by: int, kind := 0, slow := 0.0):
 	var g := foe(gid); if g == null or g.dead: return
-	g.hp = hp; if by != multiplayer.get_unique_id(): g.feel(big)
+	g.hp = hp; if by != multiplayer.get_unique_id(): g.feel(big, kind, slow)
 	if hp <= 0: _tracks.erase(gid); g.die(push)
 
 func hurt_player(id: int, dmg: float, from: Vector3, push := 1.0): _out(_hurt.rpc_id.bind(id, dmg, from, push))
