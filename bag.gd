@@ -2,6 +2,8 @@ class_name Bag extends RefCounted
 ## What you carry: guns, loose parts, and which gun is in your hands.
 const ROOM := 60                # loose parts
 const GUNS := 12
+const PART_DROP := .45          # how often a skeleton drops a part
+const SPARK_DROP := .5          # how many of those are for our own guns, the ones that run on spark
 const FILE := "user://gear.json"
 var guns: Array = [Guns.first()]
 var parts: Array = []
@@ -61,5 +63,5 @@ func drop(p: Dictionary): _take(p); save()
 ## What a fallen skeleton leaves you. camp: the last one of a camp always leaves a whole gun.
 func loot(camp: bool) -> String:
 	if camp: var g := Guns.random_gun(r, .10); return "Found a gun: %s" % g.n if add_gun(g) else ("Found parts of a gun" if add_part(g.p.Chamber) else "Your bag is full")
-	if r.randf() < .45: var p := Guns.random_part(r); return "Found: " + Guns.part_name(p) if add_part(p) else "Your bag is full"
+	if r.randf() < PART_DROP: var p := Guns.random_spark(r) if r.randf() < SPARK_DROP else Guns.random_part(r); return "Found: " + Guns.part_name(p) if add_part(p) else "Your bag is full"
 	return ""

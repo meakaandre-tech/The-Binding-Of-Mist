@@ -148,6 +148,10 @@ static func random_part(r: RandomNumberGenerator, slot := "", kind := "", q := -
 	if slot == "": slot = SLOTS[r.randi() % SLOTS.size()]
 	var from := pool(slot).filter(func(g): return kind == "" or family(g) == kind); if from.is_empty(): from = pool(slot)
 	q = roll_quality(r) if q < 0 else q; var all := can_have(slot); return part(slot, from[r.randi() % from.size()], q, snappedf(r.randf_range(-.04, .06), .01), all[r.randi() % all.size()] if r.randf() < ODDS[q] else "")
+## A barrel, stock or sight for our own guns.
+static func random_spark(r: RandomNumberGenerator) -> Dictionary:
+	var all := []; for g in SPARK: for s in SLOTS: if s != "Chamber" and SPARK[g].has(s): all.append([s, g])
+	var a: Array = all[r.randi() % all.size()]; var q := roll_quality(r); var can := can_have(a[0]); return part(a[0], a[1], q, snappedf(r.randf_range(-.04, .06), .01), can[r.randi() % can.size()] if r.randf() < ODDS[q] else "")
 static func random_gun(r: RandomNumberGenerator, luck := 0.0) -> Dictionary:
 	var x := r.randf(); var kind := "smg" if x < .30 else "rifle" if x < .55 else "pistol" if x < .72 else "shotgun" if x < .85 else "sniper" if x < .95 else "flamethrower"; var q := roll_quality(r, luck); var p := {}
 	for s in SLOTS:

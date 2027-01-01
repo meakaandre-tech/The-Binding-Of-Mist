@@ -206,6 +206,12 @@ func spark(): # our own guns: one of them in your hands from the start, loaded b
 	var n: Node3D = world.own._gun; var H := ["right", "left", "magazine"].map(func(w): return Gear.hold_of(n, world.own._sk, w, 0)); t.ok("It has its cells, a place for both hands, and shoots from its own front", not n.has_node("Barrel") and not n.has_node("Stock") and absf((n.get_meta("muzzle") as Vector3).z + .145) < .01 and ["Chamber", "Cell0", "Cell1", "Cell2", "CellHand"].all(func(k): return n.has_node(k)) and not n.get_node("CellHand").visible and H.all(func(h): return h.has("at") and h.bend.size() == 15))
 	await at(); W.ammo = 30; var g := gob(O + F * 8); p.head.rotation.x = -atan2(p.cam.global_position.y - (O.y + 1.15), 8.0); t.dn("aim"); await t.sec(.4); await t.tap("attack"); t.up("aim"); await t.f(20); t.ok("It shoots what you aim at", g.hp < 80 - 30 and W.ammo == 29, "%.0f left, %d shots" % [g.hp, W.ammo])
 	var R := Guns.stats(Guns.rifle()); var rn := Gear.gun(world, false, Guns.look(Guns.rifle())); t.ok("With a barrel, stock and sight on it, it gets better", R.range == 44 and R.spread < S.spread and R.melee > S.melee and R.steady > S.steady and rn.has_node("Foregrip") and (rn.get_meta("muzzle") as Vector3).z < -.4, "%.0f m, %.1f kg" % [R.range, R.weight]); rn.free()
+	var drops := {}; var none := 0; var db := Bag.new(); db.r.seed = 5; var odd_ := []
+	for i in 4000:
+		db.parts = []; db.loot(false); if db.parts.is_empty(): none += 1; continue
+		var d: Dictionary = db.parts[0]; var k: String = d.s if Guns.spark(d.g) else "old"; drops[k] = drops.get(k, 0) + 1
+		if k != "old": var dg := Guns.first(); if db.fit(dg, d) != "" or Guns.clean(d) != d or Guns.stats(dg).mag != 30: odd_.append(d)
+	t.ok("Skeletons drop parts at the set rate, spark ones too, and they fit your rifle", absf((4000 - none) / 4000.0 - Bag.PART_DROP) < .03 and absf(1 - drops.old / float(4000 - none) - Bag.SPARK_DROP) < .05 and ["Barrel", "Stock", "Sight"].all(func(k): return drops.get(k, 0) > 200) and not drops.has("Chamber") and odd_.is_empty(), drops)
 	# every cell counts on its own
 	var got := []; W.ammo = 0; W._shot_t = 0; await t.tap("reload"); var t0 := 0.0
 	for i in 600:
