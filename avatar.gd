@@ -2,8 +2,8 @@ class_name Avatar extends Node3D
 ## Another player, as you see them. Bodies and moves are Quaternius's, dressed by art/people.py.
 const SKINS := [[Color(1.0, .96, .92), Color(.62, .50, .66)], [Color(.62, 1.02, .55), Color(.22, .46, .42)], [Color(.62, .86, 1.10), Color(.26, .34, .66)], [Color(.78, .60, .50), Color(.36, .24, .36)], [Color(1.10, .66, .60), Color(.56, .22, .38)], [Color(.80, .72, 1.05), Color(.36, .28, .64)]]
 const OUTFITS := ["peasant", "ranger"]
-const LOCO := ["Idle_Loop", "Jog_Fwd_Loop", "Sprint_Loop", "Crouch_Idle_Loop", "Crouch_Fwd_Loop", "Jump_Loop", "Slide_Loop", "NinjaJump_Idle_Loop", "Death01", "Walk_Loop", Stride.NAME]
-const ARMS := ["Sword_Idle", "Sword_Regular_A", "Sword_Regular_B", "Sword_Regular_C", "Pistol_Reload"]
+const LOCO := ["Idle_Loop", "Jog_Fwd_Loop", "Sprint_Loop", "Crouch_Idle_Loop", "Crouch_Fwd_Loop", "Jump_Loop", "Slide_Loop", "NinjaJump_Idle_Loop", "Death01", "Walk_Loop", Stride.NAME, Stride.STILL]
+const ARMS := ["Sword_Idle", "Sword_Hold", "Sword_Regular_A", "Sword_Regular_B", "Sword_Regular_C", "Pistol_Reload"]
 const PACE := {"Jog_Fwd_Loop": 5.2, "Sprint_Loop": 8.2, "Crouch_Fwd_Loop": 1.9, "Walk_Loop": 1.6} # how fast each one looks right, in m/s
 
 # Leaning into every change of speed, so the feet stay under the weight. Turn these to taste
@@ -54,7 +54,7 @@ var _flags := 2
 var _step := 0.0
 var _air := 0.0                 # how long since the feet touched something. Small bumps don't count as jumping
 var _turn := 0.0
-static var rolling := true      # run on the two poses in stride.gd. F4 goes back to the finished animations, to compare
+static var rolling := true      # stand and run the way stride.gd does. F4 goes back to the finished animations, to compare
 var wheel := 0.0                # how far round the stride is, 0 to 1
 var _way := 0.0                 # the way the hips point
 var _tilt := Spring.new(LEAN_SPRING.x, LEAN_SPRING.y)
@@ -129,7 +129,7 @@ func outside(on: bool):
 ## Legs play one move while the arms hold, swing, aim or reload over the top of it.
 func _build_tree(sk: Skeleton3D):
 	var ap := AnimationPlayer.new(); sk.get_parent().add_child(ap); ap.add_animation_library("", moves()); ap.root_node = ap.get_path_to(sk.get_parent())
-	if not _lib.has_animation(Stride.NAME): _lib.add_animation(Stride.NAME, Stride.build(sk, _lib))
+	if not _lib.has_animation(Stride.NAME): _lib.add_animation(Stride.NAME, Stride.build(sk, _lib)); _lib.add_animation(Stride.STILL, Stride.stand(sk, _lib))
 	var bt := AnimationNodeBlendTree.new(); var clip := func(n: String) -> AnimationNodeAnimation: var a := AnimationNodeAnimation.new(); a.animation = n; return a
 	var pick := func(nm: String, list: Array):
 		var tr := AnimationNodeTransition.new(); tr.xfade_time = 0.0; tr.input_count = list.size(); bt.add_node(nm, tr)
@@ -190,8 +190,9 @@ func pose(dt: float, yaw: float):
 	elif low: go = "Crouch_Fwd_Loop" if sp > .5 else "Crouch_Idle_Loop"
 	elif sp > (7.4 if _loco == "Sprint_Loop" else 7.9): go = "Sprint_Loop"
 	elif sp > (2.3 if _loco in ["Jog_Fwd_Loop", "Sprint_Loop"] else 2.8): go = "Jog_Fwd_Loop"
-	elif sp > (.25 if _loco != "Idle_Loop" else .5): go = "Walk_Loop"
+	elif sp > (.25 if _loco not in ["Idle_Loop", Stride.STILL] else .5): go = "Walk_Loop"
 	if go in ["Sprint_Loop", "Jog_Fwd_Loop", "Walk_Loop"] and state == Player.S.NORMAL and rolls(): go = Stride.NAME if sp > (1.0 if _loco == Stride.NAME else 1.5) else "Idle_Loop"
+	if go == "Idle_Loop" and rolls(): go = Stride.STILL
 	var lie := dead or state == Player.S.SLIDE and not gun and _swing > .55; var mix := "%s %s %s %s" % [go, gun, _flags & 16, lie]
 	if mix != _mix: if _mix != "": _ease.cut(.18 if go == "Jump_Loop" or _loco == "Jump_Loop" else .28)
 	_mix = mix
@@ -200,7 +201,7 @@ func pose(dt: float, yaw: float):
 	if go == Stride.NAME: wheel = fposmod(wheel + back * sp * dt / Stride.length(sp), 1.0); _tree.set("parameters/wheel/seek_request", wheel)
 	_tree.set("parameters/pace/scale", back * clampf(sp / PACE[go], .5, 1.7) if PACE.has(go) else 1.0)
 	# what the arms do
-	var arm := "Sword_Idle"; var beat := 1.0
+	var arm := "Sword_Hold" if rolls() else "Sword_Idle"; var beat := 1.0
 	if gun: arm = "Pistol_Reload"; beat = 1.67 / Weapons.RELOAD
 	elif _swing < .55: arm = "Sword_Regular_C" if _heavy else ("Sword_Regular_B" if _left else "Sword_Regular_A"); beat = 1.6 if _heavy else 1.0
 	if arm != _arm or (_swing <= dt * 1.5 and not gun):

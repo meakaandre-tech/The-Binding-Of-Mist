@@ -24,7 +24,7 @@ static func family(g: String) -> String: return g.get_slice("_", 0)
 static func pool(slot: String) -> Array:
 	if _has.is_empty():
 		var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://models/gun_parts.json")); for s in SLOTS: _has[s] = []
-		for g in d: for s in SLOTS: if d[g].parts.has(s) and not (g == "shotgun_1" and s == "Stock"): _has[s].append(g) # that stock is a grip as well
+		for g in d: for s in SLOTS: if d[g].parts.has(s) and not (s == "Stock" and g in ["shotgun_1", "rifle_5"]): _has[s].append(g) # one is a grip as well, the other a shield as tall as the gun
 	return _has[slot]
 static func part(slot: String, g: String, q := 0, luck := 0.0) -> Dictionary: return {"s": slot, "g": g, "q": q, "r": luck}
 static func first() -> Dictionary:

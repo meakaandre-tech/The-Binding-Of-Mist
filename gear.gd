@@ -6,34 +6,37 @@ const BLADE_SIZE := .84
 const PARTS := {"Chamber": "smg_6", "Barrel": "smg_6", "Grip": "smg_6", "Stock": "smg_6", "Magazine": "smg_6", "Sight": "smg_6", "Foregrip": "smg_6"}
 static var _joins: Dictionary   # where parts meet, the muzzle and the middle of the sight, from art/gun_parts.py
 static var _holds: Dictionary   # where hands go on each part and how the fingers bend, from art/holds.py
+static var _fit: Dictionary     # where every part sits on every core, from art/gun_fit.py
 static var _mesh := {}
+const STEEL := Vector2(0.965, 0.675)   # a dark patch of the guns' palette
 static func v3(a: Array) -> Vector3: return Vector3(a[0], a[1], a[2])
 
 static func sword(world, view := false) -> Node3D:
 	var n := Node3D.new(); n.name = "Sword"; var i := MeshInstance3D.new(); i.mesh = Arsenal.mesh(BLADE); i.scale = Vector3.ONE * BLADE_SIZE; n.add_child(i); _paint(n, world.view_mats.weapon if view else world.mats.weapon, view); return n
 static func gun(world, view := false, parts := PARTS) -> Node3D:
 	if _mesh.is_empty():
-		_joins = JSON.parse_string(FileAccess.get_file_as_string("res://models/gun_parts.json")); _holds = JSON.parse_string(FileAccess.get_file_as_string("res://models/gun_holds.json"))
+		_joins = JSON.parse_string(FileAccess.get_file_as_string("res://models/gun_parts.json")); _holds = JSON.parse_string(FileAccess.get_file_as_string("res://models/gun_holds.json")); _fit = JSON.parse_string(FileAccess.get_file_as_string("res://models/gun_fit.json"))
 		var s: Node = load("res://models/gun_parts.glb").instantiate(); for i in s.find_children("*", "MeshInstance3D", true, false): _mesh[String(i.name)] = i.mesh
 		s.free()
-	var n := Node3D.new(); n.name = "GunHeld"; var at := {"Chamber": Vector3.ZERO}; var J: Dictionary = _joins[parts.Chamber].joins
+	var n := Node3D.new(); n.name = "GunHeld"; var at := {"Chamber": Vector3.ZERO}; var seats: Dictionary = _fit.fit[parts.Chamber]
 	for k in ["Chamber", "Barrel", "Grip", "Stock", "Magazine", "Sight", "Foregrip"]:
 		if not parts.has(k): continue
-		var own: Dictionary = _joins[parts[k]].joins
-		if k == "Foregrip" and at.has("Barrel"): at[k] = at.Barrel + v3(own.Foregrip) - v3(own.Barrel) # it hangs under the barrel it was made for
-		elif k != "Chamber": at[k] = v3(J[k]) if J.has(k) else _seat(parts.Chamber, k, v3(own[k]))
-		var i := MeshInstance3D.new(); i.name = k; i.mesh = _mesh["%s_%s" % [parts[k], k]]; n.add_child(i); i.position = at[k]
+		var from: String = parts[k]; var i := MeshInstance3D.new(); i.name = k; i.mesh = _mesh["%s_%s" % [from, k]]; n.add_child(i)
+		if k == "Foregrip": var own: Dictionary = _joins[from].joins; at[k] = (at.Barrel if at.has("Barrel") else Vector3.ZERO) + v3(own.Foregrip) - v3(own.Barrel) # it hangs under the barrel it was made for
+		elif k == "Magazine" and parts.Chamber in _fit.in_grip and parts.has("Grip") and not (from == parts.Chamber and parts.Grip == from): # up through the bottom of the handle, slimmed down to fit inside
+			var f: Array = _fit.feet[parts.Grip]; var m: Array = _fit.mags[from]; i.scale = Vector3(minf(1, f[3] * .86 / m[3]), 1, minf(1, f[5] * .8 / m[5])); var g: Vector3 = at.Grip; at[k] = Vector3(0, g.y + f[1] + .03 - m[1] - m[4] * .5, g.z + f[2] - m[2] * i.scale.z)
+		elif k == "Magazine" and _fit.wells.has(parts.Chamber) and from != parts.Chamber: # into a core with a deep well of its own, so it shows out of the bottom
+			var f: Array = _fit.wells[parts.Chamber]; var m: Array = _fit.mags[from]; i.scale = Vector3(minf(1, f[2] * .86 / m[3]), 1, minf(1, f[3] * .8 / m[5])); at[k] = Vector3(0, f[0] - maxf(minf(.055, m[4] * .5), m[4] - f[4] + .01) - m[1] + m[4] * .5, f[1] - m[2] * i.scale.z)
+		elif k != "Chamber":
+			var q: Array = seats[k][from]; at[k] = v3(q)
+			if from != parts.Chamber: var c := MeshInstance3D.new(); c.name = "Fitting" + k; c.mesh = _fitting(Vector3(q[6], q[7], q[8])); n.add_child(c); c.position = Vector3(q[3], q[4], q[5]) # the collar, rail or well that joins them
+		i.position = at[k]
 	var tip: String = "Barrel" if at.has("Barrel") else "Chamber"; n.set_meta("at", at); n.set_meta("parts", parts); n.set_meta("muzzle", at[tip] + v3(_joins[parts[tip]].muzzle))
 	n.set_meta("eye", at.Sight + v3(_joins[parts.Sight].eye) if at.has("Sight") else Vector3(0, (_mesh["%s_Chamber" % parts.Chamber] as Mesh).get_aabb().end.y + .02, 0)); _paint(n, world.view_mats.gun if view else world.mats.gun, view); return n
-## Where a part goes on a core that was never made for one: against the matching side of it.
-static func _seat(core: String, k: String, own: Vector3) -> Vector3:
-	var b: AABB = (_mesh["%s_Chamber" % core] as Mesh).get_aabb(); var c := b.get_center()
-	match k:
-		"Stock": return Vector3(0, own.y, b.end.z - .01)
-		"Sight": return Vector3(0, b.end.y - .004, clampf(own.z, b.position.z + .05, b.end.z - .05))
-		"Grip": return Vector3(0, -.03, clampf(c.z + .05, b.position.z, b.end.z - .03))
-		"Magazine": return Vector3(0, -.035, c.z - .05)
-	return own
+## A small block of dark steel with bevelled edges, painted from the same palette as the guns.
+static func _fitting(s: Vector3) -> Mesh:
+	var src := Kit.rbox(s, minf(.003, s[s.min_axis_index()] * .3)).surface_get_arrays(0); var a := []; a.resize(Mesh.ARRAY_MAX); for k in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_INDEX]: a[k] = src[k]
+	var uv := PackedVector2Array(); uv.resize(src[Mesh.ARRAY_VERTEX].size()); uv.fill(STEEL); a[Mesh.ARRAY_TEX_UV] = uv; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); return m
 ## A hold of this gun: "right" is the trigger hand, "left" the other one, "magazine" the hand that brings a new magazine.
 ## at: the hand bone in the gun's space. bend: how every finger joint turns
 static func hold_of(n: Node3D, sk: Skeleton3D, which: String, look: int) -> Dictionary:

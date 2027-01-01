@@ -42,6 +42,7 @@ G={
 'subfusil_9':('smg_9',dict(b=.12,s=-.865,g=None,own={6:'g'})),
 'subfusil_10':('smg_10',dict(b=.25,s=-.68,g=None,own={10:'g'})),
 }
+STRAY={'rifle_1':('m',-.13),'pistol_1':('g',-.18),'pistol_3':('g',-.155),'smg_6':('g',-.165)} # loose bits left on the core that belong to another part: whatever lies wholly under this height (metres below the bore)
 NAME=dict(c='Chamber',b='Barrel',g='Grip',s='Stock',m='Magazine',i='Sight',f='Foregrip')
 def area(bm): return sum(f.calc_area() for f in bm.faces)
 def half(bm,co,no,keep_out): # the piece on one side of a plane, with the hole closed
@@ -146,6 +147,11 @@ for f in sorted(glob.glob(SRC+'*/*.fbx')):
     # where things join
     lo,hi=box(parts['c']+parts['b']); J={}
     muz=[v.co for b in parts['b']+parts['c'] for v in b.verts if v.co.y>hi[1]-.02]; bore=(min(c.z for c in muz)+max(c.z for c in muz))/2; mx=(min(c.x for c in muz)+max(c.x for c in muz))/2
+    if name in STRAY:
+        x,top=STRAY[name]; keep=[]
+        for b in parts['c']:
+            for I in islands(b): (parts[x] if max(v.co.z for v in I.verts)<bore+top/K else keep).append(I)
+        parts['c']=keep
     def face(bs,y): P=[v.co for b in bs for v in b.verts if abs(v.co.y-y)<.012]; return (min(p.z for p in P)+max(p.z for p in P))/2 if P else 0
     if parts['b']: J['Barrel']=(mx,R['b'],bore)
     if parts['s']: J['Stock']=(mx,R['s'],face(parts['s'],R['s']))
