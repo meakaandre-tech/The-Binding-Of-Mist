@@ -77,10 +77,10 @@ var _dead_t := 0.0
 var _drop := 0.0
 var _moving := 0.0
 var _slip := {}                 # shoulders rolled forward to reach
-var _limp := Limp.new()
-var _limp_w := 0.0              # how limp the body is: all of it in a slide, and for a moment after
-var _kick := 0.0
-var _seen := {}                 # where every part was in the last frame
+var _slid := 0.0                # 1 when lying down in a slide
+var _armed := 0.0               # 1 with a gun in hand, 0 with a sword
+var _backing := 0.0             # 1 when walking backwards
+var _death := ""
 var _hq := Quaternion.IDENTITY
 var _pace := 0.0                # your speed as the body shows it: it takes a moment to settle
 var _wall_w := 0.0
@@ -115,11 +115,12 @@ func _blend(a: Array[Quaternion], b: Array[Quaternion], w: float) -> Array[Quate
 	if w >= .998: return b
 	var o := a.duplicate(); for i in P.bones: o[i] = a[i].slerp(b[i], w)
 	return o
-## Where the wheel has got to between four poses. Cubic: speed never jumps, even at a pose.
+## Where the wheel has got to between its poses. Cubic: speed never jumps, even at a pose.
 func _cycle(set_: Array, u: float) -> Dictionary:
-	var i := int(u * 4) % 4; var t := u * 4 - floorf(u * 4); var a: Dictionary = set_[(i + 3) % 4]; var b: Dictionary = set_[i]; var c: Dictionary = set_[(i + 1) % 4]; var d: Dictionary = set_[(i + 2) % 4]
+	var n := set_.size(); var i := int(u * n) % n; var t := u * n - floorf(u * n); var a: Dictionary = set_[(i + n - 1) % n]; var b: Dictionary = set_[i]; var c: Dictionary = set_[(i + 1) % n]; var d: Dictionary = set_[(i + 2) % n]
 	var o: Array[Quaternion] = (b.q as Array[Quaternion]).duplicate(); for k in P.bones: o[k] = (b.q[k] as Quaternion).spherical_cubic_interpolate(c.q[k], a.q[k], d.q[k], t)
 	return {"q": o, "hips": (b.hips as Vector3).cubic_interpolate(c.hips, a.hips, d.hips, t)}
+func _gait(way: String, run: float) -> Dictionary: var fast: Array = P.all["run" + way]; return _cycle(fast, wheel) if run > .99 else _mix(_cycle(P.all["walk" + way], wheel), _cycle(fast, wheel), run)
 func _mix(a: Dictionary, b: Dictionary, w: float) -> Dictionary: return {"q": _blend(a.q, b.q, w), "hips": (a.hips as Vector3).lerp(b.hips, clampf(w, 0, 1))}
 
 static func stride(sp: float, crouch: float) -> float:
@@ -133,17 +134,18 @@ func bump(p: Vector3, r := Vector3.ZERO): _gp.vel += p; _gr.vel += r
 
 func update(dt: float):
 	dt = clampf(dt, .0001, .1); rotation = Vector3(0, yaw, 0); position = Vector3.ZERO; var flat := Vector3(speed.x, 0, speed.z); var sp := flat.length(); var local := ry(-yaw) * flat; var v := Vector3(-local.x, 0, -local.z) # the skeleton looks the other way
-	_slip.clear(); _events(dt); var on_wall := wall != Vector3.ZERO and not ground and sp > 3; _wall_w = move_toward(_wall_w, 1.0 if on_wall else 0.0, dt * 6)
+	_slip.clear(); _events(dt); _armed = move_toward(_armed, 1.0 if gun_on else 0.0, dt * 6); var on_wall := wall != Vector3.ZERO and not ground and sp > 3; _wall_w = move_toward(_wall_w, 1.0 if on_wall else 0.0, dt * 6)
 	var sliding := state == Player.S.SLIDE; _air = move_toward(_air, 0.0 if ground or on_wall else 1.0, dt * (9.0 if ground else 7.0)); var crouch := clampf((Hero.TALL - leg) / .40, 0, 1); _moving = lerpf(_moving, clampf(sp / 1.3, 0, 1), ease_(12, dt))
+	_slid = move_toward(_slid, 1.0 if sliding else 0.0, dt * (6.5 if sliding else 4.5)); var lie := smoothstep(0, 1, _slid)
 	# 1 ---- the wheel: rolls with the ground, backwards when you walk backwards
 	var to := atan2(v.x, v.z) if sp > .4 else 0.0; _back = absf(to) > (1.5 if _back else 1.95) if sp > .4 else _back; if _back and sp > .4: to = wrapf(to + PI, -PI, PI)
 	if sliding: _back = false; to = atan2(v.x, v.z) # feet first, whichever way you look
 	_way = lerp_angle(_way, to, ease_(13, dt)); _turn = wrapf(lerp_angle(_turn, _way, ease_(9, dt)), -PI, PI) if sliding else lerpf(_turn, clampf(_way * .55, -.85, .85), ease_(13, dt)); if ground or on_wall: wheel = fposmod(wheel + (-1.0 if _back else 1.0) * sp * dt / stride(sp, crouch), 1.0)
-	_pace = lerpf(_pace, sp, ease_(11, dt)); var run := smoothstep(WALK_AT, RUN_AT, _pace); var going: Dictionary = _cycle(P.all.run, wheel) if run > .99 else _mix(_cycle(P.all.walk, wheel), _cycle(P.all.run, wheel), run)
+	_pace = lerpf(_pace, sp, ease_(11, dt)); var run := smoothstep(WALK_AT, RUN_AT, _pace); _backing = move_toward(_backing, 1.0 if _back else 0.0, dt * 7); var going := _gait("", run) if _backing < 1 else _gait("_back", run); if _backing > 0 and _backing < 1: going = _mix(going, _gait("_back", run), _backing)
 	if crouch > .01: going = _mix(going, _cycle(P.all.crawl, wheel), crouch)
-	var pose := _mix(_mix(P.all.stand, P.all.crouch, crouch), going, _moving)
+	var pose := _mix(_mix(_mix(P.all.stand, P.all.stand_gun, _armed), P.all.crouch, crouch), going, _moving)
 	if _air > 0: pose = _mix(pose, _mix(P.all.rise, P.all.fall, smoothstep(3.0, -5.0, speed.y)), _air * _air * (3 - 2 * _air))
-	if sliding: pose = _mix(pose, P.all.slide, 1.0)
+	if lie > 0: pose = _mix(pose, P.all.slide, lie)
 	_q = pose.q.duplicate(); _hq = _hq.slerp(_q[_id.pelvis], ease_(13, dt)).normalized(); _q[_id.pelvis] = _hq # the back is heavy: it never snaps
 	# 2 ---- the hips: on the legs, bouncing as gravity allows, leaning into every push
 	var half := .5 * stride(sp, crouch) / maxf(sp, .5); var hop := GRAVITY * pow(half * .5, 2) / 8 # height of a hop that lasts half a step: twice as quick is a quarter as high
@@ -152,30 +154,25 @@ func update(dt: float):
 	if on_wall: want += wall * WALL_LEAN
 	if want.length() > .0001: want *= LEAN_MOST * tanh(want.length() / LEAN_MOST) / want.length()
 	var tilt := _lean.step(want, dt) * (.35 if inside else 1.0); var t := ry(-yaw) * tilt; t = Vector3(-t.x, 0, -t.z); var lean := Basis(Vector3.UP.cross(t).normalized(), t.length()) if t.length() > .0005 else Basis()
-	var hips: int = _id.pelvis; var high := leg - .035 * _moving * (1 - _air) + bounce - _drop; if sliding: high = .16; lean = _slope()
+	var hips: int = _id.pelvis; var high := leg - lerpf(.035, .055, run) * _moving * (1 - _air) + bounce - _drop; 
+	if lie > 0: lean = Basis(lean.get_rotation_quaternion().slerp(_slope(), lie)); high = lerpf(high, (P.all.slide.hips as Vector3).y + .08 + _below, lie)
 	_G[0] = Transform3D(Basis(_q[0]), P.at[0]); _G[hips] = Transform3D(lean * ry(_turn * (1 - _air)) * _G[0].basis * Basis(_q[hips]), Vector3(0, high, -.045)); _q[hips] = (_G[0].basis.inverse() * _G[hips].basis).get_rotation_quaternion()
 	if dead: _die(dt); return
-	_dead_t = 0
+	_dead_t = 0; _death = ""
 	# 3 ---- the back unwinds what the hips turned, bends with your look, and the head looks where you look
-	var hands := "gun" if gun_on else "sword"; for n in ["spine_02", "spine_03", "neck_01"]: _q[_id[n]] = (_q[_id[n]] as Quaternion).slerp(P.all.sword.q[_id[n]], (.30 if gun_on else .60) if sliding else .85) # upright, whatever the legs do
-	var wind := clampf(_turn, -.9, .9); var straight := Quaternion.IDENTITY if sliding else lean.get_rotation_quaternion().inverse().slerp(Quaternion.IDENTITY, .55 if not gun_on else .15) # the chest gives back most of the lean
+	var hands := "gun" if gun_on else "sword"; for n in ["spine_02", "spine_03", "neck_01"]: _q[_id[n]] = (_q[_id[n]] as Quaternion).slerp((P.all.sword.q[_id[n]] as Quaternion).slerp(P.all.gun.q[_id[n]], _armed), lerpf(.85, .30, lie)) # upright, whatever the legs do
+	var wind := clampf(_turn, -.9, .9); var straight := lean.get_rotation_quaternion().inverse().slerp(Quaternion.IDENTITY, lerpf(.55 if not gun_on else .15, 1, lie)) # the chest gives back most of the lean
 	var bend := -pitch * (.25 if inside else 1.0); _back_bone("spine_01", ry(-wind * .35 * (1 - _air)) * rx(bend * .12)); _back_bone("spine_02", ry(-wind * .35 * (1 - _air)) * rx(bend * .20) * Basis(straight)); _back_bone("spine_03", ry(-wind * .30 * (1 - _air)) * rx(bend * .22)); _back_bone("neck_01", rx(-pitch * .18))
 	_back_bone("Head", Basis()); var look := rx(-pitch * .92) * Basis(sk.get_bone_global_rest(_id.Head).basis.get_rotation_quaternion()); var H: int = _id.Head; _G[H].basis = Basis(_G[H].basis.get_rotation_quaternion().slerp(look.get_rotation_quaternion(), .9)); _q[H] = (_G[P.up[H]].basis.inverse() * _G[H].basis).get_rotation_quaternion()
 	# the gun and the arms go wherever the head goes. Through your own eyes it is the other way round: your head has to be where the camera is, so the body moves
 	var brow: Vector3 = _G[H].origin + rx(-pitch) * Vector3(0, .09, .09)
-	if inside: var clear_ := .07 + .26 * smoothstep(.1, 1.1, -pitch); var up_ := clampf(eye - brow.y, 0, .45) * _limp_w; position = ry(yaw) * Vector3(brow.x, 0, brow.z + clear_) + Vector3.UP * up_; brow = Vector3(brow.x, eye - up_, brow.z + clear_)
+	if inside: var clear_ := .07 + .26 * smoothstep(.1, 1.1, -pitch); var up_ := clampf(eye - brow.y, 0, .45) * lie; position = ry(yaw) * Vector3(brow.x, 0, brow.z + clear_) + Vector3.UP * up_; brow = Vector3(brow.x, eye - up_, brow.z + clear_)
 	_eye_at = brow
-	_loosen(dt, pose, sliding, flat)
 	# 4 ---- the feet
-	_feet(dt, pose, lean, t, sp, sliding)
+	_feet(dt, pose, lean, t, sp, lie)
 	# 5 ---- the arms, and 6 the gun
 	if hands == "sword": _sword(dt)
 	else: _swing_w = 0; _gun(dt, sp)
-	if _limp_w > 0 and hands == "sword":
-		for x in ["l", "r"]:
-			var w := _limp_w * (1 - _swing_w) * (1.0 if x == "l" else 0.0 if inside else .30); if w <= 0: continue
-			_arm(x); var l := _hang(x, "upperarm_", "lowerarm_", "hand_", "elbow_", "hand_", _G[_id["hand_" + x]]); var el: Vector3 = (_G[_id["lowerarm_" + x]].origin - _G[_id["upperarm_" + x]].origin).normalized(); _reach("upperarm_" + x, "lowerarm_" + x, "hand_" + x, _G[_id["hand_" + x]].interpolate_with(l[0], w), el.lerp(l[1], w))
-	_remember()
 	# 7 ---- softness: an arm that hangs free trails behind and swings
 	for b in _soft:
 		var s: Spring = _soft[b]; var q: Quaternion = _q[b]
@@ -210,9 +207,9 @@ func _reach(a: String, b: String, c: String, to: Transform3D, pole: Vector3, str
 	_G[i].basis = b1.orthonormalized(); _q[i] = (_G[P.up[i]].basis.inverse() * _G[i].basis).get_rotation_quaternion(); _bone(j); var q2 := Quaternion((_G[j].basis * P.at[k]).normalized(), (end - _G[j].origin).normalized()); _G[j].basis = (Basis(q2) * _G[j].basis).orthonormalized(); _q[j] = (_G[i].basis.inverse() * _G[j].basis).get_rotation_quaternion()
 	_bone(k); _G[k].basis = to.basis.orthonormalized(); _q[k] = (_G[j].basis.inverse() * _G[k].basis).get_rotation_quaternion()
 
-func _feet(dt: float, pose: Dictionary, lean: Basis, t: Vector3, sp: float, sliding: bool):
+func _feet(dt: float, pose: Dictionary, lean: Basis, t: Vector3, sp: float, lie: float):
 	var W := sk.global_transform; var hips: Transform3D = _G[_id.pelvis]; var still := sp < .35 and ground; var body := hips; var h0: Vector3 = pose.hips; var flat_hips := Transform3D(Basis(pose.q[_id.pelvis]), Vector3.ZERO); var need := 0.0; var free := maxf(_air, _wall_w)
-	if sliding: free = 1
+	free = maxf(free, lie)
 	var sp_ := get_world_3d().direct_space_state if is_inside_tree() else null
 	for s in ["l", "r"]:
 		var F: Foot = feet[s]; var th: int = _id["thigh_" + s]; var cf: int = _id["calf_" + s]; var ft: int = _id["foot_" + s]
@@ -220,10 +217,12 @@ func _feet(dt: float, pose: Dictionary, lean: Basis, t: Vector3, sp: float, slid
 		var turn := lerp_angle(_turn, _way, .5) * (1 - _air); var on := Transform3D(ry(turn) * f.basis, ry(_turn) * Vector3(f.origin.x, 0, 0) + ry(_way) * Vector3(0, 0, f.origin.z - hips.origin.z * .0) + Vector3(0, f.origin.y, hips.origin.z)); on.origin -= Vector3(t.x, 0, t.z) * leg * .45
 		var hang := hips * (Transform3D(root.basis * Basis(pose.q[_id.pelvis]), Vector3(0, h0.y, 0)).affine_inverse() * f)
 		var to := Transform3D(on.basis.get_rotation_quaternion().slerp(hang.basis.get_rotation_quaternion(), free), on.origin.lerp(hang.origin, free)); var down := clampf(1 - (f.origin.y - .06) / .10, 0, 1) * (1 - free)
-		if (free < .5 or ground and not sliding) and sp_:
+		if (free < .5 or ground and lie <= 0) and sp_:
 			var w := W * to.origin; var base := W.origin.y; var q := PhysicsRayQueryParameters3D.create(Vector3(w.x, base + .55, w.z), Vector3(w.x, base - .60, w.z), 1); var hit := sp_.intersect_ray(q); var g: float = hit.position.y - base if not hit.is_empty() and hit.normal.y > .5 else 0.0
 			F.rise = lerpf(F.rise, g, ease_(30, dt)); to.origin.y = maxf(to.origin.y + F.rise * (1 - free), F.rise + .05)
 			if not hit.is_empty() and hit.normal.y > .5: var n: Vector3 = W.basis.inverse() * (hit.normal as Vector3); var fit := Quaternion(Vector3.UP, n.normalized()); to.basis = Basis(Quaternion.IDENTITY.slerp(fit, down)) * to.basis
+		if lie > 0 and sp_: # lying down, each heel rests on whatever is under it
+			var w := W * to.origin; var hit := sp_.intersect_ray(PhysicsRayQueryParameters3D.create(w + Vector3.UP * .7, w + Vector3.DOWN * .9, 1)); if not hit.is_empty(): to.origin.y = lerpf(to.origin.y, hit.position.y - W.origin.y + maxf(f.origin.y, .07), lie)
 		# planting: a foot that is down stays exactly where it landed until it lifts
 		var w := W * to.origin; var goal := w; var was := F.at; if was.distance_to(w) > 1.6: was = w; F.held = false; F.off = Vector3.ZERO; F.step = 1
 		var other: Foot = feet["r" if s == "l" else "l"]; var twist := wrapf(yaw - F.spot_yaw, -PI, PI)
@@ -237,7 +236,8 @@ func _feet(dt: float, pose: Dictionary, lean: Basis, t: Vector3, sp: float, slid
 			else: goal = F.spot
 		elif down > .65 and ground and free < .3 and not F.done:
 			if not F.held: F.held = true; F.spot = was + F.off * 0; F.spot.y = w.y; F.spot_yaw = yaw; F.off = was - F.spot
-			if Vector2(F.spot.x - w.x, F.spot.z - w.z).length() > .34: F.held = false; F.done = true; F.off = was - w
+			var leg_: float = (_len["thigh_" + s][0] + _len["thigh_" + s][1]) * .985; var top := W * (hips * P.at[th]) # a leg at full stretch lets go of the ground: that is the push-off
+			if Vector2(F.spot.x - w.x, F.spot.z - w.z).length() > .34 or top.distance_to(Vector3(F.spot.x, lerpf(F.spot.y, w.y, .5), F.spot.z)) > leg_: F.held = false; F.done = true; F.off = was - w
 			else: goal = Vector3(F.spot.x, lerpf(F.spot.y, w.y, .5), F.spot.z)
 		elif F.held: F.held = false; F.off = was - w
 		if down < .3 or still: F.done = false
@@ -245,8 +245,7 @@ func _feet(dt: float, pose: Dictionary, lean: Basis, t: Vector3, sp: float, slid
 		# never through the knee's reach: the hips come down instead
 		_bone(th); var d := to.origin - _G[th].origin; var longest: float = (_len["thigh_" + s][0] + _len["thigh_" + s][1]) * .985; var side := Vector2(d.x, d.z).length()
 		if F.held and side < longest: need = maxf(need, _G[th].origin.y - (to.origin.y + sqrt(longest * longest - side * side)))
-		var knee := (lean * ry(lerpf(_turn, _way, .4) * (1 - _air)) * Vector3(.10 if s == "l" else -.10, .12, 1)); if sliding: knee = Vector3(0, 1, .2)
-		if _limp_w > 0: var l := _hang(s, "thigh_", "calf_", "foot_", "knee_", "foot_", to); to = to.interpolate_with(l[0], _limp_w); knee = knee.normalized().lerp(l[1], _limp_w)
+		var knee := (lean * ry(lerpf(_turn, _way, .4) * (1 - _air)) * Vector3(.10 if s == "l" else -.10, .12, 1)); knee = knee.normalized().lerp(Vector3(0, 1, .2), lie)
 		_reach("thigh_" + s, "calf_" + s, "foot_" + s, to, knee); _bone(_id["ball_" + s])
 	_drop = clampf(lerpf(_drop, _drop + need, ease_(22, dt)) if need > 0 else lerpf(_drop, 0, ease_(7, dt)), 0, .22)
 
@@ -255,7 +254,7 @@ func _arm(s: String): for n in ["clavicle_", "upperarm_", "lowerarm_", "hand_"]:
 func _sword(dt: float):
 	var hold_: Array[Quaternion] = P.all.sword.q; var loose := _moving * (1 - _air) * .75
 	for n in ["clavicle_r", "upperarm_r", "lowerarm_r", "hand_r"]: var b: int = _id[n]; _q[b] = hold_[b].slerp(_q[b], loose * .22)
-	for n in ["clavicle_l", "upperarm_l", "lowerarm_l", "hand_l"]: var b: int = _id[n]; _q[b] = hold_[b].slerp(_q[b], maxf(loose, _air * .6))
+	for n in ["clavicle_l", "upperarm_l", "lowerarm_l", "hand_l"]: var b: int = _id[n]; _q[b] = hold_[b].slerp(_q[b], maxf(maxf(loose, _air * .6), _slid))
 	# swings come from the library: how someone cuts is a performance, not physics
 	if swing[0] != "": _last_swing = swing.duplicate()
 	_swing_w = move_toward(_swing_w, 1.0 if swing[0] != "" else 0.0, dt * (14.0 if swing[0] != "" else 4.5)); if _swing_w <= 0: return
@@ -277,7 +276,7 @@ func _gun(dt: float, sp: float):
 	b = b * Basis.from_euler(Vector3(_gr.at.x, _gr.at.y, _gr.at.z)); var G := Transform3D(b.orthonormalized(), s - b * e)
 	# both hands must reach: the shoulders roll forward a little, and if that isn't enough the gun comes closer. Never the hands off the gun
 	var give := .22 if inside else .05
-	for n in ["clavicle_r", "clavicle_l"]: _q[_id[n]] = P.all.sword.q[_id[n]]; _bone(_id[n])
+	for n in ["clavicle_r", "clavicle_l"]: _q[_id[n]] = P.all.gun.q[_id[n]]; _bone(_id[n])
 	var L: Dictionary = _left(); var holds := {"r": hold.right_hold, "l": L}
 	for i in 3: for x in ["r", "l"]:
 		if holds[x].is_empty(): continue
@@ -317,38 +316,13 @@ func _grip(hands: String):
 	_fingers = hands
 
 func _die(dt: float):
-	_dead_t += dt; var c := P.clip("Death01", _dead_t); for b in P.bones: sk.set_bone_pose_rotation(b, c.q[b])
+	_dead_t += dt; if _death == "": _death = P.deaths.pick_random()
+	var c := P.clip(_death, _dead_t); for b in P.bones: sk.set_bone_pose_rotation(b, c.q[b])
 	sk.set_bone_pose_position(_id.pelvis, _G[0].affine_inverse() * c.hips);
 
-# ---- sliding ----
-const PARTS := {"chest": "spine_03", "head": "Head", "knee_l": "calf_l", "knee_r": "calf_r", "foot_l": "foot_l", "foot_r": "foot_r", "elbow_l": "lowerarm_l", "elbow_r": "lowerarm_r", "hand_l": "hand_l", "hand_r": "hand_r"}
-func _remember(): var W := sk.global_transform; for k in PARTS: _seen[k] = W * _G[_id[PARTS[k]]].origin
-func _floor(p: Vector3) -> float:
-	var o := global_position.y; var h := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(p.x, o + .9, p.z), Vector3(p.x, o - 1.2, p.z), 1)); return h.position.y if not h.is_empty() else o
-func _slope() -> Basis:
+## The ground under you, so you lie along a hill and not through it.
+func _slope() -> Quaternion:
 	var o := global_position; var h := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(o + Vector3.UP * .6, o + Vector3.DOWN * .8, 1)); var n: Vector3 = sk.global_basis.orthonormalized().inverse() * (h.normal as Vector3) if not h.is_empty() and h.normal.y > .5 else Vector3.UP
-	_lie = _lie.slerp(n, .15).normalized(); return Basis(Quaternion(Vector3.UP, _lie))
+	_below = lerpf(_below, clampf(h.position.y - o.y, -.5, .3) if not h.is_empty() else 0.0, .4); _lie = _lie.slerp(n, .15).normalized(); return Quaternion(Vector3.UP, _lie)
 var _lie := Vector3.UP
-
-## Works out where the loose parts are, and lets the back follow the chest.
-func _loosen(dt: float, pose: Dictionary, sliding: bool, flat: Vector3):
-	if not sliding and _limp_w <= 0 or _seen.is_empty(): return
-	var W := sk.global_transform; var hips: Transform3D = _G[_id.pelvis]; if sliding and _limp_w <= 0: _limp.start(_seen, speed)
-	_limp_w = move_toward(_limp_w, 1.0 if sliding else 0.0, dt * (14.0 if sliding else 4.5)); var to := {"chest": W * _G[_id.spine_03].origin, "head": W * _G[_id.Head].origin}
-	# what the muscles try for: lying back, legs kicking in turn
-	_kick += dt * TAU * (.8 + flat.length() * .035); var ahead := flat.normalized(); var lift := clampf(flat.length() / 9.0, .25, 1)
-	for s in ["l", "r"]:
-		for n in ["thigh_", "calf_", "foot_"]: _bone(_id[n + s])
-		_arm(s); var up_ := maxf(0, sin(_kick + (0.0 if s == "l" else PI))) * lift; to["knee_" + s] = W * _G[_id["calf_" + s]].origin + Vector3.UP * .17 * up_; to["foot_" + s] = W * _G[_id["foot_" + s]].origin + Vector3.UP * .34 * up_ - ahead * .10 * up_
-		to["elbow_" + s] = W * _G[_id["lowerarm_" + s]].origin; to["hand_" + s] = W * _G[_id["hand_" + s]].origin
-	_limp.step(to, speed, _floor, dt); var h := W * hips.origin; _limp.tie("chest", h, h.distance_to(to.chest)); _limp.tie("head", _limp.at.chest, (to.head as Vector3).distance_to(to.chest))
-	var w := _limp_w * (.35 if gun_on or inside else .9); var q := Quaternion.IDENTITY.slerp(Quaternion((_G[_id.spine_03].origin - hips.origin).normalized(), (W.affine_inverse() * (_limp.at.chest as Vector3) - hips.origin).normalized()), w); var at_head := _G[_id.Head].basis
-	_G[_id.spine_01].basis = Basis(q) * _G[_id.spine_01].basis; _q[_id.spine_01] = (hips.basis.inverse() * _G[_id.spine_01].basis).get_rotation_quaternion(); for n in ["spine_02", "spine_03", "neck_01", "Head"]: _bone(_id[n])
-	var H: int = _id.Head; if not inside: _eye_at += _G[H].origin - W.affine_inverse() * (to.head as Vector3)
-	_G[H].basis = at_head; _q[H] = (_G[P.up[H]].basis.inverse() * at_head).get_rotation_quaternion()
-
-## One loose limb: [where its end is, which way its middle joint points]
-func _hang(s: String, a: String, b: String, c: String, mid: String, end: String, was: Transform3D) -> Array:
-	var W := sk.global_transform; var I := W.affine_inverse(); var i: int = _id[a + s]; _bone(i); var o := _G[i].origin; _limp.tie(mid + s, W * o, _len[a + s][0]); _limp.tie(end + s, _limp.at[mid + s], _len[a + s][1])
-	var m: Vector3 = I * (_limp.at[mid + s] as Vector3); var e: Vector3 = I * (_limp.at[end + s] as Vector3); var j: int = _id[b + s]; _bone(j); _bone(_id[c + s]); var q := Quaternion((_G[_id[c + s]].origin - _G[j].origin).normalized(), (e - m).normalized())
-	return [Transform3D((Basis(q) * _G[_id[c + s]].basis).orthonormalized(), e), (m - o).normalized()]
+var _below := 0.0               # the ground, against where the body is

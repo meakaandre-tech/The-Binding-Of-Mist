@@ -65,6 +65,7 @@ var _tilt := Spring.new(LEAN_SPRING.x, LEAN_SPRING.y)
 var _usual := Vector3.ZERO      # the speed a moment ago, smoothed
 var push := Vector3.ZERO        # acceleration along the ground, smoothed
 
+const SOLDIER := "res://models/soldier.res" # not in git: its maker doesn't allow sharing the files. See art/soldier.gd
 static func moves() -> AnimationLibrary: # only the parts that move, and loops that loop
 	if _lib: return _lib
 	_lib = AnimationLibrary.new()
@@ -81,7 +82,9 @@ static func moves() -> AnimationLibrary: # only the parts that move, and loops t
 		s.free()
 	var g0 := _lib.get_animation("Sword_Regular_A"); var g := Animation.new(); g.length = 1.0; g.loop_mode = Animation.LOOP_LINEAR # the guard that the sword moves start and end in
 	for i in g0.get_track_count(): var j := g.add_track(g0.track_get_type(i)); g.track_set_path(j, g0.track_get_path(i)); g.track_insert_key(j, 0.0, g0.track_get_key_value(i, 0))
-	_lib.add_animation("Sword_Guard", g); return _lib
+	_lib.add_animation("Sword_Guard", g)
+	if ResourceLoader.exists(SOLDIER): var more: AnimationLibrary = load(SOLDIER); for n in more.get_animation_list(): _lib.add_animation(n, more.get_animation(n))
+	return _lib
 
 static func outfit(look: int) -> int: return (look / 2) % OUTFITS.size()
 static func body(look: int) -> Node3D: return load("res://models/%s%s.glb" % ["female" if look % 2 == 1 else "male", ["", "_ranger"][outfit(look)]]).instantiate()

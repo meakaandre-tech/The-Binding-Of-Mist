@@ -1,7 +1,9 @@
 class_name Poses
-## The still poses the new body is made of, after David Rosen's: standing, crouching, two each for walking, running, crouch-walking
-## and jumping, and one for sliding. All are single frames borrowed from the library's animations,
-## straightened up where they slouch. Everything between them is worked out by puppet.gd.
+## The still poses the new body is made of, after David Rosen's. Walking, running, both backwards, standing, holding a gun and dying
+## come from Kevin Iglesias' soldier (art/soldier.gd); crouching, jumping, sliding and the sword from the library. Everything between them is
+## worked out by puppet.gd. Without models/soldier.res, which can't be shared, it makes do with the library alone.
+
+const KEYS := 8                 # stills to one turn of the wheel
 
 var sk: Skeleton3D
 var bones: Array[int] = []      # every bone that is posed: all but the fingers
@@ -10,6 +12,7 @@ var at: PackedVector3Array      # where each bone sits on its parent
 var rest: Array[Quaternion] = []
 var all := {}                   # name: {"q": how each bone turns, "hips": where the hips are}
 var _lib: AnimationLibrary
+var deaths := ["Death01"]
 var _tracks := {}
 
 func _init(s: Skeleton3D, lib: AnimationLibrary):
@@ -23,10 +26,25 @@ func _init(s: Skeleton3D, lib: AnimationLibrary):
 			["run_pass", "Sprint_Loop", .11, .895, .25, "l"], ["run_reach", "Sprint_Loop", .36, .945, .25, ""],
 			["crawl_pass", "Crouch_Fwd_Loop", .25, .55, .6, "l"], ["crawl_reach", "Crouch_Fwd_Loop", .5, .52, .6, ""],
 			["rise", "Jump_Loop", 0.0, .87, .3, ""], ["fall", "Jump_Land", 0.0, .93, .5, ""]]: _take(p)
-	_stance()
+	_stance("stand", "Idle_Loop", .72, .5); all["stand_gun"] = all.stand
 	for g in ["walk", "run", "crawl"]: all[g] = [all[g + "_pass"], all[g + "_reach"], _mirror(all[g + "_pass"]), _mirror(all[g + "_reach"])]
-	all["slide"] = clip("Slide_Loop", 0.0) # you lie down in it, loosely: see limp.gd
-	all["sword"] = clip("Sword_Hold", 0.0)
+	for g in ["walk", "run"]: all[g + "_back"] = all[g]
+	all["slide"] = clip("Slide_Loop", 0.0); all["sword"] = clip("Sword_Hold", 0.0); all["gun"] = all.sword
+	if _lib.has_animation("Soldier_Run"):
+		all["walk"] = _gait("Soldier_Walk", 1, .5, 0); all["run"] = _gait("Soldier_Run", 1, .25, .45); all["walk_back"] = _gait("Soldier_Walk_Back", -1, .5, 0); all["run_back"] = _gait("Soldier_Run_Back", -1, .5, .45)
+		_stance("stand", "Soldier_Idle", .8, .8); _stance("stand_gun", "Soldier_Stand", .8, .6); all["gun"] = clip("Soldier_Rifle", 0.0); deaths = ["Soldier_Death_1", "Soldier_Death_2", "Soldier_Death_3"]
+
+## A whole turn of the wheel from one animation. It starts with the left foot down, right under the body, so that every gait is in step with the others.
+## way: -1 for walking backwards, when the wheel turns back. lean: how much of its own lean to keep.
+## quick: how much faster a foot goes by while it is down. The animation is a jog, and the faster you run the less time a foot has on the ground.
+func _gait(n: String, way: int, lean: float, quick: float) -> Array:
+	var a := _lib.get_animation(n); var h := sk.find_bone("pelvis"); var f := sk.find_bone("foot_l"); var calm: Quaternion = Gear.fk(sk, "Soldier_Idle", 0.0)[h].basis.orthonormalized().get_rotation_quaternion(); var best := INF; var from := 0.0; var out := []
+	for i in 40: var P := Gear.fk(sk, n, a.length * i / 40); var d := absf(P[f].origin.z - P[h].origin.z) + 6 * maxf(0, P[f].origin.y - .08); if d < best: best = d; from = i / 40.0
+	for i in KEYS:
+		var P := Gear.fk(sk, n, a.length * fposmod(from + way * (i / float(KEYS) + quick * sin(TAU * 2 * i / KEYS) / (TAU * 2)), 1)); var feet := {}; for s in ["l", "r"]: feet[s] = P[sk.find_bone("foot_" + s)].origin
+		Stride._hips(sk, P, calm.slerp(P[h].basis.orthonormalized().get_rotation_quaternion(), lean)); for s in ["l", "r"]: Stride._leg(sk, P, s, feet[s])
+		out.append(_pack(P))
+	return out
 
 func _take(p: Array):
 	var a := _lib.get_animation(p[1]); var P := Gear.fk(sk, p[1], a.length * p[2]); var h := sk.find_bone("pelvis"); var calm: Quaternion = Gear.fk(sk, "Idle_Loop", 0.0)[h].basis.orthonormalized().get_rotation_quaternion()
@@ -36,11 +54,11 @@ func _take(p: Array):
 	if p[0] == "crouch": for s in ["l", "r"]: Stride._leg(sk, P, s, feet[s])
 	all[p[0]] = _pack(P)
 
-## Standing: feet closer together than the library's wide stance, legs nearly straight.
-func _stance():
-	var P := Gear.fk(sk, "Idle_Loop", 0.0); var h := sk.find_bone("pelvis"); Stride._raise(P, .948 - P[h].origin.y); var c: Vector3 = P[h].origin
-	for s in ["l", "r"]: var f: Vector3 = P[sk.find_bone("foot_" + s)].origin; Stride._leg(sk, P, s, Vector3(c.x + (f.x - c.x) * .72, .06, c.z + (f.z - c.z) * .5))
-	all["stand"] = _pack(P)
+## Standing on nearly straight legs, feet a little closer together than in the animation.
+func _stance(name_: String, n: String, wide: float, deep: float):
+	var P := Gear.fk(sk, n, 0.0); var h := sk.find_bone("pelvis"); Stride._raise(P, .948 - P[h].origin.y); var c: Vector3 = P[h].origin
+	for s in ["l", "r"]: var f: Vector3 = P[sk.find_bone("foot_" + s)].origin; Stride._leg(sk, P, s, Vector3(c.x + (f.x - c.x) * wide, .06, c.z + (f.z - c.z) * deep))
+	all[name_] = _pack(P)
 
 func _pack(P: Array) -> Dictionary:
 	var q: Array[Quaternion] = []; q.assign(rest)
