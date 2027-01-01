@@ -65,6 +65,7 @@ jobs:
           /opt/godot/godot --headless --path . --export-release Linux "$PWD/build/binding-of-mist.x86_64"
           test -s build/binding-of-mist.x86_64
           if [ -f models/soldier.res ]; then grep -qa "models/soldier.res" build/binding-of-mist.x86_64; fi
+          if [ -f models/hands.res ]; then grep -qa "models/hands.res" build/binding-of-mist.x86_64; fi
 
       - name: Package
         run: |

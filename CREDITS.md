@@ -2,7 +2,7 @@
 
 Models, animations and music made by other people. Every pack used in the game is listed here with a link to its creator.
 
-**In the game now:** Universal Base Characters, Modular Character Outfits - Fantasy (colours brightened), Universal Animation Library 1 and 2, Medieval Village MegaKit, Stylized Nature MegaKit and Poly Desert (both recoloured to match the grass), PSX Low Poly Skeleton (given a rig and new attack animations) and Low Poly Weapon Pack. The guns are our own. The rest have been chosen and are still being added.
+**In the game now:** Universal Base Characters, Modular Character Outfits - Fantasy (colours brightened), Universal Animation Library 1 and 2, Medieval Village MegaKit, Stylized Nature MegaKit and Poly Desert (both recoloured to match the grass), PSX Low Poly Skeleton (given a rig and new attack animations) and Low Poly Weapon Pack. The guns are our own. Hands on guns move like iStep's First Person Hands. The rest have been chosen and are still being added.
 
 ## Characters and animation
 
@@ -14,6 +14,7 @@ Models, animations and music made by other people. Every pack used in the game i
 | [Universal Animation Library 2](https://quaternius.itch.io/universal-animation-library-2) | Quaternius | CC0 |
 | Bestiary - Dungeon Monsters Kit | [Quaternius](https://quaternius.com) | Quaternius Asset License: fine in a finished game, but the model files must not be shared, so they can't go in this repository |
 | [Human Soldier Animations FREE](https://kevdev.itch.io/human-soldier-animations-free) (walking, running, standing, holding a rifle, dying) | Kevin Iglesias | Unity Asset Store licence: free in any finished game, also one that is sold, but the files must not be resold or shared, so they can't go in this repository |
+| [First Person Hands](https://istep94.itch.io) (how the hands hold, carry and load guns, moved onto our own bodies) | iStep | Free in any game, also one that is sold, but the files must not be resold or shared, so they can't go in this repository |
 | [PSX Low Poly Skeleton](https://puszke.itch.io/psx-low-poly-skeleton) | Puck (puszke) | CC0 |
 
 ## World

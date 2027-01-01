@@ -6,3 +6,4 @@ build/
 *.blend1
 __pycache__/
 models/soldier.res
+models/hands.res

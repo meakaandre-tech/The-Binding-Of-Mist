@@ -13,6 +13,7 @@ const HEAD := 1.6
 const RANGE := 44.0             # rounds are spent after this
 const RATE := 8.0               # shots a second
 const BASH := .55
+const SWAP := 2.4               # how fast weapons change hands: 1 over the seconds it takes
 # How far rounds stray from where the barrel points, in degrees. The crosshair opens to exactly this
 const SPREAD := {"still": .75, "aimed": .10, "moving": 1.1, "air": 1.3, "low": .7, "shot": .30, "most": 1.7, "settle": 5.0}
 
@@ -211,7 +212,7 @@ func _load_cells(dt: float) -> bool:
 	if past.call(.05): ammo = load_from * st.shots; world.sfx.play("magout", .5, 1.25)
 	for i in load_n:
 		var t := Guns.CELL_START + i * Guns.CELL_EACH
-		if past.call(t + .22 * Guns.CELL_EACH): world.sfx.play("cloth", .3)
+		if past.call(t + .08 * Guns.CELL_EACH): world.sfx.play("cloth", .3)
 		if past.call(t + Guns.CELL_IN * Guns.CELL_EACH): ammo = (load_from + i + 1) * st.shots; world.sfx.play("magin", .7, 1.15 + .12 * (load_from + i)) # each one a little higher, so you hear it filling up
 	if reload_t > 0 and ammo > 0 and was > .05 and Inp.tap("attack"): reload_t = 0; return true
 	return false
@@ -321,7 +322,7 @@ func _moment() -> float:
 
 func _process(dt):
 	for i in 2: _kick_v += (-400.0 * _kick - 36.0 * _kick_v) * dt * .5; _kick += _kick_v * dt * .5 # recoil is a spring: it jumps back and always returns to the same place
-	_flash.light_energy = lerpf(_flash.light_energy, 0, 1 - exp(-30 * dt)); _swap = move_toward(_swap, 0, dt * 3.6 * st.swap); shown = current if _swap < .5 else shown; _shake = lerpf(_shake, 0, 1 - exp(-11 * dt)); _view = _view.lerp(Vector3.ZERO, 1 - exp(-13 * dt)); player.cam.rotation = _view + Vector3(.0055 * _kick * (1 - .4 * aim), 0, 0); _ready_t += dt
+	_flash.light_energy = lerpf(_flash.light_energy, 0, 1 - exp(-30 * dt)); _swap = move_toward(_swap, 0, dt * SWAP * st.swap); shown = current if _swap < .5 else shown; _shake = lerpf(_shake, 0, 1 - exp(-11 * dt)); _view = _view.lerp(Vector3.ZERO, 1 - exp(-13 * dt)); player.cam.rotation = _view + Vector3(.0055 * _kick * (1 - .4 * aim), 0, 0); _ready_t += dt
 	player.cam.h_offset = randfn(0, 1) * _shake; player.cam.v_offset = randfn(0, 1) * _shake; player.zoom = lerpf(1.0, st.zoom, aim * aim * (3 - 2 * aim))
 	_muzzle.visible = _muzzle.visible and _ready_t < .045
 	var eye_ := player.cam.global_transform; var seen_ := Bullet.meets(world, eye_.origin, eye_ * Vector3(0, 0, -maxf(st.range, RANGE))); var far: float = clampf(eye_.origin.distance_to(seen_.at), 3.0, RANGE) if not seen_.is_empty() else RANGE; _far = 1 / lerpf(1 / _far, 1 / far, 1 - exp(-18 * dt))

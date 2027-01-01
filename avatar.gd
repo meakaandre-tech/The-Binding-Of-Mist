@@ -200,7 +200,7 @@ func _process(dt):
 	visible = true; var was := hp; global_position = e[1]; velocity = e[2]; pitch = e[4]; state = e[5][0]; _flags = e[5][1]; hp = e[5][2]; dead = _flags & 1
 	if hp < was - 1: _flash = 1
 	var gun_ := _flags & 8 > 0; if gun_ != _in_hand and _switch <= 0: _switch = 1.0
-	_switch = move_toward(_switch, 0, dt * 3.6); if _switch < .5: _in_hand = gun_
+	_switch = move_toward(_switch, 0, dt * Weapons.SWAP); if _switch < .5: _in_hand = gun_
 	_let_go(_in_hand)
 	_flash = maxf(0, _flash - dt * 6); _swing += dt; if DisplayServer.get_name() != "headless": pose(dt, e[3])
 
@@ -217,14 +217,14 @@ func _lean(dt: float, flat: Vector3, ground: bool) -> Basis:
 ## Your own body: shows exactly what your mass, your eyes and your weapon are doing.
 func _mirror(dt: float, p: Player, W: Weapons):
 	var h := p as Hero; var q := puppet; global_position = h.soft_pos; _rig.basis = Basis(); q.speed = h.velocity; q.leg = h.soft_leg(); q.ground = h.on_ground; q.push = h.push; q.yaw = h.rotation.y; q.pitch = pitch; q.eye = h._eye; q.state = h.state; q.dead = dead
-	q.gun_on = W.shown == 1; q.aim = W.aim; q.sprint = h.sprinting and h.state == Player.S.NORMAL and h.hspeed() > 7 and W._ready_t > .45; q.load_t = W.loading(); q.load_from = W.load_from; q.load_n = W.load_n; q.full = float(W.ammo) / W.st.shots; q.far = W._far; q.inside = not world.view.on; q.heavy = clampf(W.st.weight / 3.2, .5, 2.5); q.away = pow(sin(PI * W._swap), 1.5); q.swing = W.move_now(); q.wall = h._wall() if not h.on_ground and h.state == Player.S.NORMAL else Vector3.ZERO
+	q.gun_on = W.shown == 1; q.aim = W.aim; q.sprint = h.sprinting and h.state == Player.S.NORMAL and h.hspeed() > 7 and W._ready_t > .45; q.load_t = W.loading(); q.load_from = W.load_from; q.load_n = W.load_n; q.full = float(W.ammo) / W.st.shots; q.far = W._far; q.inside = not world.view.on; q.heavy = clampf(W.st.weight / 3.2, .5, 2.5); q.away = pow(sin(PI * W._swap), 1.5); q.swap = W._swap; q.swing = W.move_now(); q.wall = h._wall() if not h.on_ground and h.state == Player.S.NORMAL else Vector3.ZERO
 	q.update(dt); _sword.visible = not q.gun_on and not dead; _gun.visible = q.gun_on and not dead; stow.update(dt, q.gun_on)
 
 ## Someone else's body: the same, from what the network says. Their legs and their push have to be guessed.
 func _show(dt: float, yaw: float):
 	var q := puppet; var flat := Vector3(velocity.x, 0, velocity.z); push = push.lerp((flat - _usual) / maxf(dt, .001), 1 - exp(-12 * dt)).limit_length(140); _usual = flat; var was := q.ground; _mesh.set_instance_shader_parameter("flash", _flash); _rig.basis = Basis()
 	q.ground = _flags & 2 > 0; var want := Hero.SLIDING if state == Player.S.SLIDE else Hero.CROUCHED if _flags & 4 else Hero.TALL; if q.ground and not was: _squash.vel.x += clampf(q._fell * .55, -9, 0)
-	q.leg = maxf(Hero.SHORTEST, _squash.step(Vector3(want, 0, 0), dt).x); q.speed = velocity; q.push = push; q.yaw = yaw; q.pitch = pitch; q.eye = q.leg + .67; q.state = state; q.dead = dead; q.gun_on = _in_hand; q.away = pow(sin(PI * _switch), 1.5); q.sprint = flat.length() > 7.6 and _flags & 2 > 0 and state == Player.S.NORMAL
+	q.leg = maxf(Hero.SHORTEST, _squash.step(Vector3(want, 0, 0), dt).x); q.speed = velocity; q.push = push; q.yaw = yaw; q.pitch = pitch; q.eye = q.leg + .67; q.state = state; q.dead = dead; q.gun_on = _in_hand; q.away = pow(sin(PI * _switch), 1.5); q.swap = _switch; q.sprint = flat.length() > 7.6 and _flags & 2 > 0 and state == Player.S.NORMAL
 	_reload = _reload + dt if _flags & 16 else -1.0; q.load_from = 0; q.load_n = Guns.SPARK[gear.Chamber].cells; q.full = q.load_n; q.load_t = minf(_reload, Guns.cell_time(q.load_n) - .01) if _reload >= 0 else -1.0 # how many are left isn't sent, so it fills all of them, and stops when they do
 	var clip := "Sword_Regular_C" if _heavy else ("Sword_Regular_B" if _left else "Sword_Regular_A"); q.swing = [clip, _swing * (1.6 if _heavy else 1.0)] if _swing < .6 and not q.gun_on else ["", 0.0]
 	q.update(dt); _sword.visible = not q.gun_on and not dead; _gun.visible = q.gun_on and not dead; stow.update(dt, q.gun_on); _tag.visible = not dead

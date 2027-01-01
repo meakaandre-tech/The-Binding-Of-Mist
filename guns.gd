@@ -18,10 +18,10 @@ const LIGHT := 1.14
 const NO_SIGHT := [.84, 1.35, 0.0]
 const WITH_FOREGRIP := ["mist_rifle"] # barrels that bring one
 # loading a cell by hand, in seconds: letting go and throwing out the spent ones, every cell, and back to the gun. CELL_IN: when it is home, as a share of EACH
-const CELL_START := .30
+const CELL_START := .40
 const CELL_EACH := .60
-const CELL_END := .28
-const CELL_IN := .88
+const CELL_END := .36
+const CELL_IN := .62
 const MOST_RANGE := 110.0
 # what a part can do besides its numbers. d: what it says, v: how strong at each quality, c: its colour, w: what it calls the gun
 const FX := {
