@@ -122,6 +122,8 @@ func run() -> bool:
 			var n_ := Gear.gun(world, false, Guns.look(g_))
 			for which in ["right", "left", "magazine"]: var H_ := Gear.hold_of(n_, W.arms.sk, which, z % 2); if H_.is_empty() or H_.bend.size() != 15 or (H_.at as Transform3D).origin.length() > .9: odd.append([g_.n, which, Guns.look(g_)])
 			n_.free()
+	var miss := []; for c_ in Guns.pool("Chamber"): for s_ in Guns.SLOTS: if s_ != "Chamber" and not (s_ == "Barrel" and c_ in Guns.FUSED): for g2 in Guns.pool(s_): if not Gear._fit.fit[c_][s_].has(g2): miss.append([c_, s_, g2])
+	t.ok("Every part has its own seat on every core", miss.is_empty(), miss.slice(0, 3))
 	t.ok("Random guns make sense, and hands fit every mix of parts", odd.is_empty() and fam.size() == 6, "%s %s" % [fam, odd.slice(0, 3)]); print("      ranges: ", Array(lo.keys()).map(func(k_): return "%s %.1f-%.1f" % [k_, lo[k_], hi[k_]]))
 	var f0 := Guns.stats(Guns.first()); t.ok("The first gun is the one you know", f0.damage == 34 and f0.rate == 8 and f0.mag == 20 and f0.reload == 1.5 and f0.range == 44 and absf(f0.weight - 3.2) < .01, f0)
 	var bg := Bag.new(); var m0 := bg.gun(); var np := Guns.part("Magazine", "rifle_1", 3); bg.add_part(np); var e1 := bg.fit(m0, np); var big: bool = Guns.stats(m0).mag > 20 and bg.parts.size() == 1 and bg.parts[0].g == "smg_6"

@@ -34,7 +34,7 @@ func setup(w, look: int, parts := Gear.PARTS):
 static func _stance(g: Node3D) -> Vector3:
 	var at: Dictionary = g.get_meta("at"); var back: float = (at.get("Grip", Vector3.ZERO) as Vector3).z - .02; var top := 0.0; var wide := 0.0
 	for i in g.get_children():
-		if i.name in ["Sight", "Magazine", "Grip"]: continue
+		if i.name in ["Sight", "Magazine", "Grip"] or (i.name as String).begins_with("Fitting"): continue
 		var b: AABB = i.transform * i.mesh.get_aabb(); if b.end.z > back: top = maxf(top, b.end.y); wide = maxf(wide, b.end.x)
 	return Vector3(clampf((wide - .042) * 1.3, 0, .05), -clampf((top - .04) * 1.5, 0, .09), 0) + (Vector3.ZERO if at.has("Stock") else Vector3(-.015, .01, .17))
 
