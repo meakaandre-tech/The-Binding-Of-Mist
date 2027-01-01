@@ -217,7 +217,7 @@ func _lean(dt: float, flat: Vector3, ground: bool) -> Basis:
 ## Your own body: shows exactly what your mass, your eyes and your weapon are doing.
 func _mirror(dt: float, p: Player, W: Weapons):
 	var h := p as Hero; var q := puppet; global_position = h.soft_pos; _rig.basis = Basis(); q.speed = h.velocity; q.leg = h.soft_leg(); q.ground = h.on_ground; q.push = h.push; q.yaw = h.rotation.y; q.pitch = pitch; q.eye = h._eye; q.state = h.state; q.dead = dead
-	q.gun_on = W.shown == 1; q.aim = W.aim; q.sprint = h.sprinting and h.state == Player.S.NORMAL and h.hspeed() > 7 and W._ready_t > .45; q.load_t = W.loading(); q.load_from = W.load_from; q.load_n = W.load_n; q.full = float(W.ammo) / W.st.shots; q.far = W._far; q.inside = not world.view.on; q.heavy = clampf(W.st.weight / 3.2, .5, 2.5); q.away = pow(sin(PI * W._swap), 1.5); q.swap = W._swap; q.swing = W.move_now(); q.wall = h._wall() if not h.on_ground and h.state == Player.S.NORMAL else Vector3.ZERO
+	q.gun_on = W.shown == 1; q.aim = W.aim; q.firing = W.firing(); q.sprint = h.sprinting and h.state == Player.S.NORMAL and h.hspeed() > 7 and W._ready_t > .45; q.load_t = W.loading(); q.load_from = W.load_from; q.load_n = W.load_n; q.full = float(W.ammo) / W.st.shots; q.far = W._far; q.inside = not world.view.on; q.heavy = clampf(W.st.weight / 3.2, .5, 2.5); q.away = pow(sin(PI * W._swap), 1.5); q.swap = W._swap; q.swing = W.move_now(); q.wall = h._wall() if not h.on_ground and h.state == Player.S.NORMAL else Vector3.ZERO
 	q.racked = stow.hangs(q.gun_on); q.update(dt); _sword.visible = not q.gun_on and not dead; _gun.visible = q.gun_on and not dead; stow.update(dt, q.gun_on)
 
 ## Someone else's body: the same, from what the network says. Their legs and their push have to be guessed.

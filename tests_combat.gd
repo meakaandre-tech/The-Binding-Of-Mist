@@ -188,6 +188,15 @@ func spark(): # our own guns: one of them in your hands from the start, loaded b
 	var W: Weapons = world.weapons; var F := Vector3(0, 0, -1); var b := Bag.new(); W.bag = b; world.pack.bag = b; W.current = 1; W.wear(); W.ammo = W.st.mag; W.reload_t = 0; var S := W.st
 	t.ok("You start with the bare spark rifle and nothing else", b.guns.size() == 1 and b.parts.is_empty() and b.gun().p.keys() == ["Chamber"] and b.gun().p.Chamber.g == "mist_rifle" and S.cells == 3 and S.shots == 10 and S.mag == 30 and S.damage == 34 and S.rate == 8 and S.range == 28 and S.kind == "Rifle", "%.0f damage, %.1f kg, %.2f s to fill" % [S.damage, S.weight, S.reload])
 	var n: Node3D = world.own._gun; var H := ["right", "left", "magazine"].map(func(w): return Gear.hold_of(n, world.own._sk, w, 0)); t.ok("It has its cells, a place for both hands, and shoots from its own front", not n.has_node("Barrel") and not n.has_node("Stock") and absf((n.get_meta("muzzle") as Vector3).z + .145) < .01 and ["Chamber", "Cell0", "Cell1", "Cell2", "CellHand"].all(func(k): return n.has_node(k)) and not n.get_node("CellHand").visible and H.all(func(h): return h.has("at") and h.bend.size() == 15))
+	var q_: Puppet = world.own.puppet
+	if q_: # somebody else's shot arrives the same way: nobody holds a button down there, only shot() is called
+		var tr: Node3D = q_.gun.get_node("Trigger"); var held := [q_.gun_on, q_.sprint, q_.load_t, q_.away, q_.firing]; q_.gun_on = true; q_.sprint = false; q_.load_t = -1; q_.away = 0; q_.firing = false; q_._blocked = 0; q_._squeeze = 0
+		for i in 30: q_._finger(1 / 60.0)
+		var rests := tr.rotation.x; q_.shot(1); q_._finger(1 / 60.0); var pulls := tr.rotation.x
+		for i in 30: q_._finger(1 / 60.0)
+		var back := tr.rotation.x; q_.sprint = true
+		for i in 30: q_._finger(1 / 60.0)
+		t.ok("The trigger goes back with the shot, on the same frame, and nobody touches it while sprinting", pulls < rests - .1 and is_equal_approx(back, rests) and absf(tr.rotation.x) < .001, [rests, pulls, back, tr.rotation.x]); q_.gun_on = held[0]; q_.sprint = held[1]; q_.load_t = held[2]; q_.away = held[3]; q_.firing = held[4]
 	await at(); W.ammo = 30; var g := gob(O + F * 8); p.head.rotation.x = -atan2(p.cam.global_position.y - (O.y + 1.15), 8.0); t.dn("aim"); await t.sec(.4); await t.tap("attack"); t.up("aim"); await t.f(20); t.ok("It shoots what you aim at", g.hp < 80 - 30 and W.ammo == 29, "%.0f left, %d shots" % [g.hp, W.ammo])
 	var R := Guns.stats(Guns.rifle()); var rn := Gear.gun(world, false, Guns.look(Guns.rifle())); t.ok("With a barrel, stock and sight on it, it gets better", R.range == 44 and R.spread < S.spread and R.melee > S.melee and R.steady > S.steady and rn.has_node("Foregrip") and (rn.get_meta("muzzle") as Vector3).z < -.4, "%.0f m, %.1f kg" % [R.range, R.weight]); rn.free()
 	var drops := {}; var none := 0; var db := Bag.new(); db.r.seed = 5; var odd_ := []

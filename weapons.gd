@@ -201,6 +201,8 @@ func _gun(dt):
 		_ready_t = minf(_ready_t, .3); _raise += dt; if _raise > .20 or _off_by() < 5.0: _fire() # out of a sprint the gun has to come up first
 	elif not Inp.held("attack"): _raise = 0
 
+## You are holding the trigger back.
+func firing() -> bool: return shown == 1 and Inp.held("attack") and ammo > 0 and reload_t <= 0 and _swap < .3
 ## Starts loading. It only takes the cells that aren't full any more.
 func reload():
 	load_from = ammo / st.shots; load_n = st.cells - load_from; reload_t = Guns.cell_time(load_n) / st.swap if load_n > 0 else 0.0

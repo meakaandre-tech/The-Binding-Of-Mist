@@ -43,6 +43,7 @@ func _slab(size: Vector3, at: Vector3):
 func _routine(W: Weapons):
 	var o := Vector3(0, Y + .05, 30); await t.at(o); W.reload_t = 0; W.ammo = W.st.mag; await t.sec(.8); await _take("ready")
 	t.dn("aim"); await t.sec(.7); await _take("aiming"); t.up("aim"); await t.sec(.4)
+	t.dn("attack"); await t.sec(.3); await _take("shooting"); t.up("attack"); await t.sec(.5)
 	t.dn("fwd"); await t.sec(.9); await _stride(); await _take("walking"); await t.at(o)
 	await t.sprint(); await t.sec(1.1); await _stride(); await _take("sprinting"); await t.at(o)
 	p.head.rotation.x = 1.5; await t.sec(.7); await _take("looking up"); p.head.rotation.x = -1.5; await t.sec(.7); await _take("looking down"); p.head.rotation.x = 0

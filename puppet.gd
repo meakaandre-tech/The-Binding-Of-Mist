@@ -153,6 +153,7 @@ static func stride(sp: float, crouch: float) -> float:
 
 ## A shot: the gun jumps back and up, and a little to one side.
 func shot(force: float):
+	_squeeze = SQUEEZE; _pull = maxf(_pull, .6)
 	_gp.vel += Vector3(0, .25, -2.1) * force / sqrt(heavy) * (1 - .35 * aim); _gr.vel += Vector3(randf_range(3.2, 4.4), randf_range(-1.1, 1.1), randf_range(-1.2, 1.2)) * force / sqrt(heavy) * (1 - .55 * aim)
 func bump(p: Vector3, r := Vector3.ZERO): _gp.vel += p; _gr.vel += r
 
@@ -250,6 +251,7 @@ func _reach(a: String, b: String, c: String, to: Transform3D, pole: Vector3, str
 
 ## Where this hand goes and which way its elbow points, so that the wrist bends as little as it can. loose: 1 when nothing has to be fired
 func _settle(x: String, G: Transform3D, at: Transform3D, pole: Vector3, loose: float, dt: float) -> Array:
+	if x == "r": loose *= 1 - _on # not while the finger is on the trigger
 	var post: Array = gun.get_meta("handle" if x == "r" or not gun.has_meta("foregrip") else "foregrip"); var far_ := lerpf(SLIDE.x if x == "l" else SNUG, SLIDE.y, smoothstep(0, 1, loose)); if x == "l": far_ *= 1 - smoothstep(0, .25, _load_w)
 	var o := _G[_id["upperarm_" + x]].origin; var l0: float = _len["upperarm_" + x][0]; var l1: float = _len["upperarm_" + x][1]; var h := _id["hand_" + x] as int; var inv := sk.get_bone_global_rest(h).basis.orthonormalized().inverse(); var s := 1.0 if x == "l" else -1.0; var shared := x == "l" and not gun.has_meta("foregrip") # both hands on one handle turn together
 	var put := func(v: Vector2) -> Transform3D: var b := Basis(post[0], v.x); return G * Transform3D(b, (post[1] as Vector3) - b * (post[1] as Vector3)) * at
@@ -262,7 +264,7 @@ func _settle(x: String, G: Transform3D, at: Transform3D, pole: Vector3, loose: f
 	if dt > 0:
 		var gx: float = 0.0 if shared else cost.call(a + Vector2(.04, 0)) - cost.call(a - Vector2(.04, 0)); var gy: float = cost.call(a + Vector2(0, .04)) - cost.call(a - Vector2(0, .04)); var g := Vector2(gx, gy) / .08
 		a -= (g * EASY * (1 + 2 * _load_go) * minf(dt, .03)).limit_length(.16)
-		a = Vector2(a.x if shared else clampf(a.x, -far_, far_ if x == "l" else maxf(far_ - SNUG, .02)), clampf(a.y, -.35 if x == "r" else -1.45, -.7 if shared and _load_go <= 0 and load_t < 0 and away <= .02 else ELBOW))
+		a = Vector2(a.x if shared else clampf(a.x, -far_ if x == "l" else -lerpf(far_, minf(far_, .02), _on), far_ if x == "l" else .02), clampf(a.y, -.35 if x == "r" else -1.45, -.7 if shared and _load_go <= 0 and load_t < 0 and away <= .02 else ELBOW))
 	if x == "l" and dt > 0: # loading, the elbow swings out with the hand, and back to where it was before
 		var back := (load_t - Guns.CELL_START - Guns.CELL_EACH * load_n) / Guns.CELL_END if load_t >= 0 else -1.0
 		if _load_go <= 0: _elbow = a.y; _elbow_back = 0
@@ -369,7 +371,7 @@ func _gun(dt: float, sp: float):
 	var mode := READY; if away > .02: mode = AWAY if inside else AWAY_SEEN
 	elif load_t >= 0: mode = LOADING
 	elif sprint: mode = RUNNING_SEEN if inside else RUNNING
-	var near := _near_wall(); var a := aim * aim * (3 - 2 * aim); var at := (mode[0] as Vector3).lerp(AIM[0], a if mode == READY else 0.0).lerp(AT_WALL[0], near); var turn := (mode[1] as Vector3).lerp(AT_WALL[1], near)
+	var near := _near_wall(); _blocked = near; var a := aim * aim * (3 - 2 * aim); var at := (mode[0] as Vector3).lerp(AIM[0], a if mode == READY else 0.0).lerp(AT_WALL[0], near); var turn := (mode[1] as Vector3).lerp(AT_WALL[1], near)
 	if mode == READY and not (gun.get_meta("at") as Dictionary).has("Stock"): at.z += lerpf(ARMS_OUT.x, ARMS_OUT.y, a) * (1 - near)
 	if mode == RUNNING or mode == RUNNING_SEEN or mode == AWAY_SEEN: var r := Basis.from_euler(mode[1]) * ((gun.get_meta("eye") as Vector3) - (hold.right_hold.at as Transform3D).origin); at = ((mode[0] as Vector3) + Vector3(r.x, r.y, -r.z)).lerp(AT_WALL[0], near)
 	if mode == READY: at += CHEEK * _cheek() * (1 - near)
@@ -426,6 +428,21 @@ var _elbow := 0.0                # the left one, holding the gun
 var _elbow_from := 0.0
 var _elbow_back := 0.0
 const ELBOW_OUT := 1.1          # where it is most comfortable with a cell in the hand
+# The trigger finger rests on the trigger when you could shoot, pulls it with every shot, and lies along the gun the rest of the time
+const SQUEEZE := .16             # a shot holds the trigger this long, so automatic fire keeps it back
+var firing := false              # you are holding the button down and it shoots
+var _on := 0.0
+var _pull := 0.0
+var _squeeze := 0.0
+func _finger(dt: float):
+	_squeeze -= dt; var want := gun_on and not dead and load_t < 0 and away <= .02 and _fetch <= 0 and not sprint and _blocked < .3
+	_on = move_toward(_on, 1.0 if want else 0.0, dt / (.12 if want else .06)); _pull = move_toward(_pull, 1.0 if want and (firing or _squeeze > 0) else 0.0, dt / (.03 if firing or _squeeze > 0 else .09))
+	var o := smoothstep(0, 1, _on); Gear.pull(gun, o, _pull * o); var R: Dictionary = hold.right_hold; if not R.has("on"): return
+	var round_ := smoothstep(.35, .9, absf((_slide.r as Vector2).x)) # with the hand turned round the handle to run, the gun isn't beside the finger any more: it holds on like the next one
+	for b in R.on:
+		var n := sk.get_bone_name(b); var m := sk.find_bone(n.replace("index", "middle")); var like: Quaternion = Quaternion(sk.get_bone_rest(b).basis.orthonormalized()) * Quaternion(sk.get_bone_rest(m).basis.orthonormalized()).inverse() * (R.bend[m] as Quaternion)
+		sk.set_bone_pose_rotation(b, (R.side[b] as Quaternion).slerp(like, round_).slerp(R.on[b], o).slerp(R.pull[b], _pull * o))
+var _blocked := 0.0              # by a wall in front
 var _left_now := {}              # what the left hand does this frame
 
 ## Loading by hand. The spent cells jump out, then the left hand takes one cell after another from your belt and pushes it into the side.
@@ -467,7 +484,7 @@ var _home := -1
 func _grip(hands: String):
 	if hands == "gun":
 		for h in [hold.right_hold, _left_now]: if not h.is_empty(): for b in h.bend: sk.set_bone_pose_rotation(b, h.bend[b])
-		var off_ := smoothstep(.35, .8, absf((_slide.r as Vector2).x)); if off_ > 0: for n in ["index_01_r", "index_02_r", "index_03_r"]: var b := sk.find_bone(n); sk.set_bone_pose_rotation(b, (hold.right_hold.bend[b] as Quaternion).slerp(Quaternion(sk.get_bone_rest(b).basis.orthonormalized()), off_ * .8)) # the finger comes off the trigger
+		_finger(get_process_delta_time())
 
 	elif _fingers != hands: var c := P.clip("Sword_Hold", 0.0); for b in sk.get_bone_count(): if b not in P.bones and not "leaf" in sk.get_bone_name(b): sk.set_bone_pose_rotation(b, c.q[b])
 	_fingers = hands

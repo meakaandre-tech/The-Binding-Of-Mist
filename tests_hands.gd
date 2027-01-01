@@ -17,6 +17,19 @@ func run():
 		var r := {"who": "%s %s %s" % ["rifle" if full else "core", "female" if girl else "male", "outside" if outside else "inside"], "gun": _gun(), "hands": {}, "times": []}
 		for s in ["l", "r"]: r.hands[s] = _pick(s)
 		_note(r, "ready"); t.dn("aim"); await t.sec(.7); _note(r, "aiming"); t.up("aim"); await t.sec(.6)
+		t.dn("attack")
+		for i in 12:
+			await get_tree().process_frame; _note(r, "shooting")
+		t.up("attack")
+		for i in 12:
+			await get_tree().process_frame; _note(r, "letting go of the trigger")
+		await t.sprint()
+		for i in 70:
+			await get_tree().process_frame; if i % 3 == 0: _note(r, "sprinting" if i > 30 else "into a sprint")
+		t.clear()
+		for i in 40:
+			await get_tree().process_frame; if i % 2 == 0: _note(r, "out of a sprint")
+		await t.at(o); await t.sec(.5)
 		W.ammo = 0; await t.sec(.3); W.reload(); var n := Guns.cell_time(W.load_n); var end := 0
 		while end < 20: # a third of a second more, for the hand to settle
 			await get_tree().process_frame; if W.reload_t <= 0: end += 1
@@ -29,7 +42,7 @@ func run():
 func _gun() -> Array:
 	var a := []
 	for i in world.own._gun.get_children():
-		if i is MeshInstance3D and not "Cell" in i.name and not "Light" in i.name:
+		if i is MeshInstance3D and not "Cell" in i.name and not "Light" in i.name and i.name != "Trigger":
 			for v in (i as MeshInstance3D).mesh.get_faces(): v += i.position; a.append_array([snappedf(v.x, .00001), snappedf(v.y, .00001), snappedf(v.z, .00001)])
 	return a
 ## Which corners of the body's skin belong to this hand.
@@ -51,7 +64,9 @@ func _pick(s: String) -> Dictionary:
 func _note(r: Dictionary, when: String):
 	var m: MeshInstance3D = world.own._mesh; var sk: Skeleton3D = world.own._sk; var q: Puppet = world.own.puppet; var to: Transform3D = world.own._gun.global_transform.affine_inverse() * sk.global_transform; var M := []
 	for i in m.skin.get_bind_count(): var b := sk.find_bone(m.skin.get_bind_name(i)) if m.skin.get_bind_name(i) != "" else m.skin.get_bind_bone(i); M.append(to * sk.get_bone_global_pose(b) * m.skin.get_bind_pose(i))
-	var o := {"t": when, "slid": [q._slide.l.x, q._slide.l.y, q._slide.r.x, q._slide.r.y]}
+	var trig: Node3D = world.own._gun.get_node_or_null("Trigger"); var T := []
+	if trig: for v in (trig as MeshInstance3D).mesh.get_faces(): v = trig.transform * v; T.append_array([v.x, v.y, v.z])
+	var o := {"t": when, "trigger": T, "slid": [q._slide.l.x, q._slide.l.y, q._slide.r.x, q._slide.r.y]}
 	for s in ["l", "r"]:
 		var a := []
 		for v in r.hands[s].v:

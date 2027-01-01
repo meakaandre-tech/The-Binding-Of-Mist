@@ -18,6 +18,7 @@ static func gun(world, view := false, parts := PARTS) -> Node3D:
 		s.free()
 	var n := Node3D.new(); n.name = "GunHeld"; var at := {}; var J: Dictionary = _joins[parts.Chamber]; var put := func(name_: String, m: String, where: Vector3): var i := MeshInstance3D.new(); i.name = name_; i.mesh = _mesh[m]; n.add_child(i); i.position = where
 	for k in ["Chamber", "Barrel", "Stock", "Sight", "Foregrip"]: if parts.has(k): put.call(k, "%s_%s" % [parts[k], k], Vector3.ZERO); n.get_node(k).set_meta("g", parts[k]); at[k] = Vector3.ZERO
+	if J.has("trigger"): put.call("Trigger", "%s_Trigger" % parts.Chamber, Vector3.ZERO); n.get_node("Trigger").set_meta("g", parts.Chamber); pull(n, 0, 0)
 	at.Grip = Vector3(0, -.023, .095); var seats: Array = J.seats.map(func(a): return v3(a)); n.set_meta("seats", seats) # Grip: the top of the handle
 	for i in seats.size(): put.call("Cell%d" % i, CELL, seats[i]); put.call("Light%d" % i, "spark_Light", Vector3(0, J.light, seats[i].z))
 	put.call("CellHand", CELL, seats[0]); n.get_node("CellHand").visible = false
@@ -30,6 +31,10 @@ static func gun(world, view := false, parts := PARTS) -> Node3D:
 	if parts.has("Foregrip"): n.set_meta("foregrip", [v3(_joins[parts.Foregrip].foregrip.way).normalized(), v3(_joins[parts.Foregrip].foregrip.mid)])
 	elif parts.has("Barrel"): n.set_meta("foregrip", [Vector3(0, 0, 1), Vector3.ZERO]) # the hand under the barrel can only turn round it
 	n.set_meta("dead", from.spark_dead); n.set_meta("glow", from.spark_glow); return n
+## Turns the trigger. on: a finger rests on it. pulled: all the way back
+static func pull(n: Node3D, on: float, pulled: float):
+	var i: Node3D = n.get_node_or_null("Trigger"); if i == null: return
+	var J: Dictionary = _joins[(n.get_meta("parts", {"Chamber": i.get_meta("g")}) as Dictionary).Chamber].trigger; var p := v3(J.pivot); var b := Basis(Vector3.RIGHT, -deg_to_rad(lerpf(J.turn[0] * on, J.turn[1], pulled))); i.transform = Transform3D(b, p - b * p)
 static func mesh_of(g: String, s: String) -> Mesh: return _mesh["%s_%s" % [g, s]]
 ## Shows how much is left: full cells glow, and a spent one is dark. full: how many cells, 1.5 is one and a half
 static func cells(n: Node3D, full: float):
@@ -45,8 +50,11 @@ static func hold_of(n: Node3D, sk: Skeleton3D, which: String, look: int) -> Dict
 	elif which == "left": which = "both" # nothing in front to hold on to, so this hand goes round the other
 	var h: Dictionary = _joins[from].holds[which]["female" if look % 2 == 1 else "male"]; var s := "_r" if which == "right" else "_l"; var hand := sk.find_bone("hand" + s); var q := func(a: Array) -> Basis: return Basis(Quaternion(a[0], a[1], a[2], a[3]).normalized())
 	var out := {"at": Transform3D(q.call(h.turn) * sk.get_bone_global_rest(hand).basis, v3(h.at)), "bend": {}}; var R := {hand: sk.get_bone_global_rest(hand).basis}
-	for f in ["index", "middle", "ring", "pinky", "thumb"]:
-		for i in [1, 2, 3]: var b := sk.find_bone("%s_0%d%s" % [f, i, s]); R[b] = (q.call(h.fingers[f + str(i)]) as Basis) * sk.get_bone_global_rest(b).basis; var up := sk.get_bone_parent(b); var P: Basis = R.get(up, sk.get_bone_global_rest(up).basis); out.bend[b] = (P.inverse() * R[b]).get_rotation_quaternion()
+	var sets := {"": h.fingers}; if which == "right" and _joins[from].has("trigger"): var t: Dictionary = _joins[from].trigger["female" if look % 2 == 1 else "male"]; sets = {"": (h.fingers as Dictionary).merged(t.on, true), "side": t.side, "on": t.on, "pull": t.pull} # the trigger finger: along the gun, on the trigger, and pulling it
+	for k in sets: if k != "": out[k] = {}
+	for k in sets: for f in ["index", "middle", "ring", "pinky", "thumb"]:
+		if not sets[k].has(f + "1"): continue
+		for i in [1, 2, 3]: var b := sk.find_bone("%s_0%d%s" % [f, i, s]); R[b] = (q.call(sets[k][f + str(i)]) as Basis) * sk.get_bone_global_rest(b).basis; var up := sk.get_bone_parent(b); var P: Basis = R.get(up, sk.get_bone_global_rest(up).basis); (out.bend if k == "" else out[k])[b] = (P.inverse() * R[b]).get_rotation_quaternion()
 	return out
 static func _paint(n: Node, m: Material, view: bool):
 	for i in n.find_children("*", "MeshInstance3D", true, false):

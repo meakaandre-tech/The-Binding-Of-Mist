@@ -107,6 +107,25 @@ def wrap(h,s,q,W,T,fld,near=None): # one finger: its three links as close as the
     ok=(d0[i0]>-.004)&(d1>-.004); k=np.nonzero(ok)[0] if ok.any() else np.argsort(-(d0[i0]+d1))[:20]; K=np.repeat(k,len(a2)); A2=np.tile(a2,len(k)); R2=M(A0[K]+A1[K]+A2); p2=p1[K]+R1[K]@e2; D=np.stack((d0[i0][K],d1[K],dist(R2,p2,'3')),1)
     c=12*np.maximum(0,-D-.0015).sum(1); c=c+((np.maximum(0,D)*[.6,1,1.2]).sum(1)+2.5e-5*np.abs(A2-.6*A1[K])+1e-5*np.abs(A1[K]-50) if near is None else 2e-4*np.abs(np.stack((A0[K],A1[K],A2),1)-near).sum(1))
     i=int(np.argmin(c)); return float(c[i]),[(R0[i0[K[i]]],J[q+'1'],q+'1'),(R1[K[i]],p1[K[i]],q+'2'),(R2[i],p2[i],q+'3')],D[i]
+def index(h,W,T,gun,trigger,aim,near=None): # the trigger finger: how it swings sideways and bends. aim: the spot on the trigger for its tip, or none: along the side, off the trigger
+    f,n,t=frame('r'); ax=np.cross(f,n); J=h['joint']; tip=h['skin']['index3']-J['index3']; along=unit(J['index4']-J['index3']); k=tip@along; mid=tip[(k>.3*k.max())&(k<.9*k.max())]; pad=mid[np.argsort(-(mid@n))[:5]].mean(0); rng=np.random.default_rng(1)
+    lo,hi=(A(-25,-25,0,0),A(50,25,45,30)) if aim is None else (A(-20,-30,0,0),A(85,25,100,70))
+    def go(a):
+        L=chain(h,'index',None,[turn(t,0)@turn(n,a[1])@turn(ax,a[0]),turn(ax,a[2]),turn(ax,a[3])]); X=[skin(h,l)@W.T+T for l in L]; g=[gun(x) for x in X]; r=[trigger(x) for x in X]; c=14*sum(max(0,-x.min()-.0008) for x in g)+14*sum(max(0,-x.min()-.0004) for x in r)+1e-5*abs(a[1])+1e-5*abs(a[3]-.6*a[2])
+        if aim is None:
+            d=W@L[2][0]@along; c+=.02*(1-d[1])+.3*sum(max(0,x.min()) for x in g[1:])+.5*max(0,.011-X[2][:,0].min())+.5*max(0,-.058-(T+W@L[2][1])[2]) # ahead, close to the gun, and outside the trigger guard
+        else:
+            p=(pad@L[2][0].T+L[2][1])@W.T+T; c+=.6*np.linalg.norm((p-aim)*A(.5,1,.6))+.006*(1+(W@L[2][0]@n)[1])+1.5*max(0,r[2].min())
+        return c,L,(max(0,-min(x.min() for x in g)),max(0,-min(x.min() for x in r)) or -min(x.min() for x in r))
+    P=rng.uniform(lo,hi,(2500,4)) if near is None else near+rng.normal(0,6,(500,4)); P=np.clip(P,lo,hi); C=np.array([go(a)[0] for a in P]); best=[(C[i],P[i]) for i in np.argsort(C)[:6]]; R=[]
+    for c,a in best: # and then feel the way down
+        s=8.
+        while s>.3:
+            N=np.clip(a+rng.normal(0,s,(24,4)),lo,hi); D=[go(x)[0] for x in N]; i=int(np.argmin(D))
+            if D[i]<c: c,a=D[i],N[i]
+            else: s*=.7
+        R.append((c,a))
+    c,a=min(R,key=lambda x:x[0]); _,L,d=go(a); return a,L,d
 def lay_thumb(h,s,W,T,fld): # along the gun, pointing ahead
     f,n,t=frame(s); J=h['joint']; hinge=np.cross(unit(J['thumb3']-J['thumb2']),n); best=None
     for a in range(0,91,10):
@@ -137,8 +156,11 @@ def handle(h,s,fld,way,mid,level,finger=None): # level: what the index finger ha
         if best is None or r[0]+k<best[0]: best=(r[0]+k,r[1],r[2],{**r[3],'thumb':L},r[4],r[5]+sum(max(0,-x-.0015) for x in d),r[6])
     return best
 def both_hands(job): # the trigger hand, and the other one over it. Everything in the gun's space; trigger: where the trigger is
-    (V,F),way,mid,trigger,right,left=job; lo,hi=mid-A(.17,.18,.17),mid+A(.17,.22,.20); r=handle(right,'r',Field(V,F,lo,hi),way,mid,trigger,(22,38,22)); X,rt=posed(right,*r[1:4])
-    return r,handle(left,'l',Field(np.concatenate((V,X)),np.concatenate((F,rt+len(V))),lo,hi),way,mid,trigger-A(0,0,.035)) # its first finger goes under the trigger guard
+    (V,F),way,mid,trigger,right,left,guard=job; lo,hi=mid-A(.17,.18,.17),mid+A(.17,.22,.20); r=handle(right,'r',Field(V,F,lo,hi),way,mid,trigger,(22,38,22)); X,rt=posed(right,*r[1:4])
+    f=Field(np.concatenate((V,X)),np.concatenate((F,rt+len(V))),lo,hi)
+    if guard: # as if the trigger guard were solid
+        a,b=A(*guard[0]),A(*guard[1]); f2=f; f=lambda P:(lambda q:np.minimum(f2(P),np.linalg.norm(np.maximum(q,0),axis=1)+np.minimum(q.max(1),0)))(np.abs(P-(a+b)/2)-(b-a)/2)
+    return r,handle(left,'l',f,way,mid,trigger-A(0,0,.035)) # its first finger goes under the trigger guard
 # ---- one gun
 def solve(job):
     gun,P,HD=job; res={}; O={k:v[2] for k,v in P.items()}
