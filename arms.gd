@@ -8,7 +8,6 @@ var sk: Skeleton3D
 var mesh: MeshInstance3D
 var sword: Node3D
 var gun: Node3D
-var mag: Node3D
 var eye := Vector3.ZERO
 var tree: AnimationTree
 var _bt: AnimationNodeBlendTree
@@ -28,13 +27,13 @@ func setup(w, look: int, parts := Gear.PARTS):
 	for i in mesh.mesh.get_surface_count(): mesh.set_surface_override_material(i, M[mesh.mesh.surface_get_material(i).resource_name])
 	var h := sk.get_bone_global_rest(sk.find_bone("Head")).origin; eye = Vector3(0, h.y + .09, h.z + .09) # the face looks towards +Z until it is turned round
 	sword = Gear.sword(world, true); gun = Gear.gun(world, true, parts); Gear.hold(sk, sword, "hand_r"); ease_ = Ease.new(); sk.add_child(ease_); reach = Reach.new(); reach.setup(sk, eye); sk.add_child(reach)
-	hold = Hold.new(); hold.free = .20; hold.setup(sk, gun, look); mag = gun.find_child("Magazine", true, false); var h0: Transform3D = Gear.fk(sk, "Pistol_Aim_Neutral", 0.0)[sk.find_bone("hand_r")]; reach.shift = _stance(gun); reach.sight = Reach.view(h0.basis.orthonormalized() * (hold.lv * (gun.get_meta("eye") as Vector3))); _tree()
+	hold = Hold.new(); hold.free = .20; hold.setup(sk, gun, look); var h0: Transform3D = Gear.fk(sk, "Pistol_Aim_Neutral", 0.0)[sk.find_bone("hand_r")]; reach.shift = _stance(gun); reach.sight = Reach.view(h0.basis.orthonormalized() * (hold.lv * (gun.get_meta("eye") as Vector3))); _tree()
 
 ## Every gun sits a little differently: pistols are held out in front, and a bulky back end goes lower and further aside.
 static func _stance(g: Node3D) -> Vector3:
 	var at: Dictionary = g.get_meta("at"); var back: float = (at.get("Grip", Vector3.ZERO) as Vector3).z - .02; var top := 0.0; var wide := 0.0
 	for i in g.get_children():
-		if i.name in ["Sight", "Magazine", "StockMag", "Grip"] or (i.name as String).begins_with("Fitting"): continue
+		if i.name in ["Sight", "CellHand"]: continue
 		var b: AABB = i.transform * i.mesh.get_aabb(); if b.end.z > back: top = maxf(top, b.end.y); wide = maxf(wide, b.end.x)
 	return Vector3(clampf((wide - .042) * 1.3, 0, .05), -clampf((top - .04) * 1.5, 0, .09), 0) + (Vector3.ZERO if at.has("Stock") else Vector3(-.015, .01, .17))
 
@@ -45,22 +44,6 @@ func _tree():
 	bt.add_node("pace", AnimationNodeTimeScale.new()); bt.connect_node("pace", 0, "base"); clip.call("act", "Sword_Guard"); bt.add_node("seek", AnimationNodeTimeSeek.new()); bt.connect_node("seek", 0, "act")
 	bt.add_node("full", AnimationNodeBlend2.new()); bt.connect_node("full", 0, "pace"); bt.connect_node("full", 1, "seek"); bt.connect_node("output", 0, "full")
 	tree = AnimationTree.new(); tree.tree_root = bt; par.add_child(tree); tree.anim_player = tree.get_path_to(ap); tree.root_node = tree.get_path_to(par); tree.active = DisplayServer.get_name() != "headless"; _base = ""; _clip = ""; _full = 0
-
-const SEATED := .86               # when the new magazine is home, in the reload animation's own seconds
-## The old magazine drops out, the left hand fetches a new one and pushes it home, then goes back to its hold. Less than 0: not reloading
-func reload(t: float):
-	hold.left_at = {}; if mag == null: return
-	var seat: Vector3 = gun.get_meta("at").Magazine; mag.visible = not (t > .40 and t < .44); mag.position = seat; mag.rotation = Vector3.ZERO
-	if t < 0 or hold.mag_hold.is_empty() or hold.left_hold.is_empty(): return
-	var up: Vector3 = hold.mag_hold.slide; var low := -up * .36 + Vector3(-.10, -.04, .06); var out := low
-	if t >= .44: out = low.lerp(-up * .17, smoothstep(.44, .68, t)) if t < .68 else -up * .17 * (1 - pow(clampf((t - .68) / (SEATED - .68), 0, 1), 1.6))
-	if t > .07 and t <= .40: var u := t - .07; mag.position = seat - up * (.35 * u + 6.0 * u * u); mag.rotation.x = u * 1.5
-	elif t >= .44: mag.position = seat + out
-	var there: Transform3D = hold.mag_hold.at; there.origin += out; var here: Transform3D = hold.left_hold.at; var bend: Dictionary = hold.mag_hold.bend; var flat := smoothstep(.70, .82, t) # the fingers open so the palm can push
-	var go := smoothstep(.04, .36, t) if t < SEATED else 1 - smoothstep(.96, 1.26, t); var mix := {}
-	for b in bend: mix[b] = (hold.left_hold.bend[b] as Quaternion).slerp((bend[b] as Quaternion).slerp(sk.get_bone_rest(b).basis.get_rotation_quaternion(), flat), go)
-	var x := here.orthonormalized().interpolate_with(there.orthonormalized(), go); x.origin += Vector3(-.05, -.05, 0) * sin(PI * go) * (1.0 if go < 1 else 0.0) # swing round the grip, not through it
-	hold.left_at = {"at": x, "bend": mix}
 
 func base(n: String, pace := 1.0):
 	if n != _base: ease_.cut(.24); _base = n; tree.set("parameters/base/transition_request", n)

@@ -7,7 +7,6 @@ var trail: Array = []
 var bursts: Array = []
 var spark: Material
 var flames: Array = []
-var beams := {}                 # who is firing one: {n, t, life, r}
 var cold: Material
 var hot: Material
 func setup():
@@ -53,11 +52,6 @@ func _heat(u: float) -> Material:
 func explode(p: Vector3, r: float):
 	for i in 26: var d := Vector3(randfn(0, 1), randf_range(-.3, 1.2), randfn(0, 1)).normalized(); flame(p + d * .3, d * r * randf_range(1.0, 3.6), randf_range(1.4, 2.6) * r / 3.6)
 	puff(p + Vector3.UP * .4, 4, 1.3, 3.0); ring(p + Vector3.UP * .15, 9); chips(p, Vector3.UP * .8, hue("boom"), 16, 9.0)
-## A straight beam that belongs to someone. Calling it again moves it; left alone it thins out and goes.
-func beam(who, a: Vector3, b: Vector3, k: String, r := .030, life := .10):
-	if not beams.has(who): var m := MeshInstance3D.new(); m.mesh = Kit.cyl(1.0, 1.0, .01, 10); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(m); var c := MeshInstance3D.new(); c.mesh = m.mesh; var w := StandardMaterial3D.new(); w.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; w.albedo_color = Color(3, 3, 3); w.render_priority = 1; c.material_override = w; c.scale = Vector3(.36, 1.0, .36); w.no_depth_test = true; m.add_child(c); beams[who] = {"n": m}
-	var q: Dictionary = beams[who]; var d := b - a; if d.length() < .05: return
-	q.t = 0.0; q.life = life; q.r = r; q.n.visible = true; q.n.material_override = hue(k); q.x = Transform3D(Kit.X(Vector3.ZERO, d).basis.scaled_local(Vector3(1, d.length(), 1)), (a + b) * .5); q.n.global_transform = q.x.scaled_local(Vector3(r, 1, r))
 func _oldest(a: Array) -> Dictionary:
 	var b: Dictionary = a[0]
 	for x in a: if x.t > b.t: b = x
@@ -78,11 +72,6 @@ func _process(dt):
 		if b.t > 5: continue
 		b.t += dt; var u: float = b.t / b.life; if u >= 1: b.n.visible = false; b.t = 9.0; continue
 		b.v *= 1 - 2.2 * dt; b.n.global_position += b.v * dt + Vector3.UP * 1.1 * u * dt; b.n.scale = Vector3.ONE * b.s * lerpf(.10, .85, u) * (1 - pow(u, 5)); b.n.material_override = _heat(u)
-	for who in beams.keys():
-		var q: Dictionary = beams[who]; if not is_instance_valid(who): q.n.queue_free(); beams.erase(who); continue
-		if not q.n.visible: continue
-		q.t += dt; if q.t > q.life: q.n.visible = false
-		else: var w: float = q.r * (1 - pow(q.t / q.life, 2)); q.n.global_transform = (q.x as Transform3D).scaled_local(Vector3(w, 1, w))
 	for b in bits:
 		if b.t > 5: continue
 		b.t += dt; b.v.y -= 18 * dt; b.n.global_position += b.v * dt; b.n.rotate_x(9 * dt); b.n.rotate_y(7 * dt)

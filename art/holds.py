@@ -1,6 +1,4 @@
-# Works out where hands go on every gun from art/gun_parts.blend, for both bodies, and how each finger bends so that nothing goes through.
-# A hold belongs to a part (grip, barrel, foregrip, chamber, magazine), so it comes along when parts are swapped.
-# Usage: python3 art/holds.py [gun ...]   ->  models/gun_holds.json      (look: draws them all)
+# Works out where hands go on a gun, for both bodies, and how each finger bends so that nothing goes through. art/spark_guns.py uses it.
 #
 # Everything here is in the space of the gun: y to the muzzle, z up, x to the right. A hand has three directions:
 #   f along the fingers, n out of the palm, t towards the thumb
@@ -160,27 +158,3 @@ def solve(job):
             out['magazine']=('Magazine',search(hl,'l',fm,tries)); out['slide']=[float(x) for x in ax]
         res[look]=out
     return gun,res
-def load():
-    G={}
-    bpy.ops.wm.open_mainfile(filepath=HERE+'/art/gun_parts.blend')
-    for c in bpy.context.scene.collection.children:
-        base=[o for o in c.objects if o.name.endswith('_Chamber')][0].location.copy(); D={}
-        for o in c.objects:
-            o.data.calc_loop_triangles(); D[o.name.rsplit('_',1)[1]]=(np.array([(v.co+o.location-base)[:] for v in o.data.vertices]),np.array([t.vertices[:] for t in o.data.loop_triangles]),np.array((o.location-base)[:]))
-        G[c.name]=D
-    return G
-if __name__=='__main__':
-    H=hands(); G=load(); want=[a for a in sys.argv[1:] if a in G] or list(G); ALL={}
-    path=HERE+'/models/gun_holds.json'
-    if os.path.exists(path): ALL=json.load(open(path))
-    with Pool(2) as pool:
-        for gun,res in pool.imap_unordered(solve,[(g,G[g],H) for g in want]):
-            E={}
-            for look,out in res.items():
-                for k,v in out.items():
-                    if k=='slide': E['slide']=[round(v[0],4),round(v[2],4),round(-v[1],4)]; continue
-                    part,(cost,W,T,pose,gap,pen,palm)=v; O=G[gun][part][2]; q=Matrix(W.tolist()).to_quaternion(); god=lambda q:[round(q.x,5),round(q.z,5),round(-q.y,5),round(q.w,5)]; p=T-O
-                    e=E.setdefault(k,{'part':part}); e[look]={'at':[round(p[0],4),round(p[2],4),round(-p[1],4)],'turn':god(q),'fingers':{l[2]:god(Matrix(l[0].tolist()).to_quaternion()) for L in pose.values() for l in L}}
-                    print('%-13s %-6s %-8s on %-8s gap %.1f mm  through %.1f mm  palm %.1f mm'%(gun,look,k,part,gap*1000,pen*1000,palm*1000),flush=True)
-            ALL[gun]=E
-    json.dump(ALL,open(path,'w'),separators=(',',':')); print('saved',len(ALL),os.path.getsize(path)//1000,'KB')
