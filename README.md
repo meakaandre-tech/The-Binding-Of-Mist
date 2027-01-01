@@ -36,6 +36,11 @@ Open `project.godot` in Godot 4.8 and press F5.
 | `stow.gd` | The weapon you aren't holding, on your back or hip, and what falls out of your hands when you die |
 | `world.gd` | Builds the land, desert, trails, grass, mist and times of day |
 | `nature.gd`, `art/nature.py` | Plants every tree, rock, cactus and flower, and hangs the rope and ziplines. What grows where is in `build()` |
+| `wilds.tscn` | The endless land, made from a seed while you walk. Open it and press F6; G makes another land, and `-- seed=123` starts a certain one. Only for playing alone so far, without camps or a town |
+| `wilds.gd` | The shape of that land as pure numbers: height, the six kinds of land, trails and landmarks. The numbers worth tuning are at the top |
+| `wilds_chunk.gd` | What grows on each 64 m of it, made on other threads. How thick the woods are is in `_wood()` |
+| `wilds_world.gd` | Puts the pieces around you and clears away what you left behind. How far you can see is at the top |
+| `tests_wilds.gd` | Checks it: `godot --headless --fixed-fps 120 --path . wilds.tscn -- seed=7 wildstest` |
 | `kit.gd` | Small modelling kit: rounded boxes, lathed shapes, tubes, rivets |
 | `hud.gd` | Health, stamina, crosshair, help and settings |
 | `shaders/` | The painted look |

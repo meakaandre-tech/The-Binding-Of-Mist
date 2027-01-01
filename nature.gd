@@ -81,10 +81,12 @@ func clear_of(p: Vector2, rad := .2) -> bool: # small plants only need bare soil
 	for c in world.CAMPS: if p.distance_to(c[0]) < 9: return false
 	return true
 
-func build():
-	r.seed = 11; info = JSON.parse_string(FileAccess.get_file_as_string("res://models/nature.json")); var g: Node = load("res://models/nature.glb").instantiate()
+func library(): # every model, and its size
+	info = JSON.parse_string(FileAccess.get_file_as_string("res://models/nature.json")); var g: Node = load("res://models/nature.glb").instantiate()
 	for m in g.find_children("*", "MeshInstance3D", true, false): lib[String(m.name)] = m.mesh
-	g.free(); _lines = [[Vector2(-3, -34), PINE_END], [world.HILL, DUNE_END]]
+	g.free()
+func build():
+	r.seed = 11; library(); _lines = [[Vector2(-3, -34), PINE_END], [world.HILL, DUNE_END]]
 	var pick := func(a: String, n: int) -> String: return "%s_%d" % [a, r.randi_range(1, n)]
 	_lookout()
 	# landmarks: old twisted trees, each in its own clearing
