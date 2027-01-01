@@ -7,11 +7,12 @@ const ARMS := ["Sword_Idle", "Sword_Regular_A", "Sword_Regular_B", "Sword_Regula
 const PACE := {"Jog_Fwd_Loop": 5.2, "Sprint_Loop": 8.2, "Crouch_Fwd_Loop": 1.9, "Walk_Loop": 1.6} # how fast each one looks right, in m/s
 
 # Leaning into every change of speed, so the feet stay under the weight. Turn these to taste
-const LEAN := .010              # how far to lean for each m/s2, in radians
+const LEAN := .005              # how far to lean for each m/s2, in radians
+const LEAN_DASH := 3.0          # a dash leans this many times more
 const LEAN_MOST := .26          # never further than this (15 degrees)
 const LEAN_AIR := .4            # share of it left in the air, where there is nothing to push against
 const LEAN_SELF := .3           # share of it on your own body in first person. Your view itself never leans
-const LEAN_SPRING := Vector2(14, .6) # speed, damping. Less damping: more wobble when you stop
+const LEAN_SPRING := Vector2(14, .9) # speed, damping. Less damping: more wobble when you stop
 const LEAN_SENSE := 10.0        # how quickly a change of speed is noticed. Higher: sharper and more nervous
 
 const LENS := 1.664             # your own arms are drawn as if through a 62 degree lens, so a wide view doesn't stretch them
@@ -158,7 +159,8 @@ func _process(dt):
 		var W: Weapons = world.weapons; _swing += dt; velocity = p.velocity; pitch = p.head.rotation.x; state = p.state; _flags = (2 if p.is_on_floor() else 0) | (4 if p._shape.height < 1.5 else 0) | (8 if W.current == 1 else 0) | (16 if W.reload_t > 0 else 0)
 		pose(dt, p.rotation.y)
 		# the camera rides on your own face: hand the player the place between the eyes, and move the body along with whatever part of that it can't follow
-		var brow := Basis(Vector3.UP, PI) * (_face.transform * _brow.origin); var eyes := Basis(Vector3.UP, _way) * brow; p.face = Basis(Vector3.UP, -p.rotation.y) * eyes; if not world.view.on: eyes = _rig.basis * brow # through your own eyes the head stays put and the legs lean away from it
+		var brow := Basis(Vector3.UP, PI) * (_face.transform * _brow.origin); var eyes := Basis(Vector3.UP, _way) * brow; p.face = Basis(Vector3.UP, -p.rotation.y) * eyes; eyes = _rig.basis * brow # through your own eyes the head stays put and the legs lean away from it
+		if world.view.on: global_position = p.global_position; return # from outside there is no view to keep up with
 		var off := p.rotation_basis() * p.head.position - eyes; off.y = 0; global_position = p.global_position + off; return
 	var e := track.at(clock.there() - (.0 if world.net.alone else Net.BEHIND)); if e.is_empty(): return
 	visible = true; var was := hp; global_position = e[1]; velocity = e[2]; pitch = e[4]; state = e[5][0]; _flags = e[5][1]; hp = e[5][2]; dead = _flags & 1
@@ -168,7 +170,7 @@ func _process(dt):
 ## Tips the whole body around the feet, towards whatever way it is speeding up.
 func _lean(dt: float, flat: Vector3, ground: bool) -> Basis:
 	push = (flat - _usual) * LEAN_SENSE; _usual += (flat - _usual) * (1 - exp(-LEAN_SENSE * dt))
-	var much := 0.0 if dead or state not in [Player.S.NORMAL, Player.S.DASH] else LEAN * (1.0 if ground else LEAN_AIR) * (LEAN_SELF if own and not world.view.on else 1.0)
+	var much := 0.0 if dead or state not in [Player.S.NORMAL, Player.S.DASH] else LEAN * (LEAN_DASH if state == Player.S.DASH else 1.0 if ground else LEAN_AIR) * (LEAN_SELF if own and not world.view.on else 1.0)
 	var to := push * much; var n := to.length(); if n > .0001: to *= LEAN_MOST * tanh(n / LEAN_MOST) / n
 	var v := _tilt.step(to, dt); var a := v.length(); return Basis(Vector3.UP.cross(v).normalized(), a) if a > .0001 else Basis()
 
