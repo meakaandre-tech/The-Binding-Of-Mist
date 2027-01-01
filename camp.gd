@@ -7,6 +7,10 @@ var members: Array = []
 var tokens := 2                 # how many may attack at the same moment
 var total := 0
 var cleared := false
+var buried := false              # everyone starts as a heap of bones
+var gently := false             # one skeleton each frame, so a camp can appear while you play without a stutter
+var _queue := []
+var won := "Camp cleared! This land is safe now."
 var awake := false
 var _fire: MeshInstance3D
 var _light: OmniLight3D
@@ -46,9 +50,11 @@ func build(at: Vector2, who: Array, seed_: int):
 	for k in 16:
 		var a := TAU * k / 16; if k % 4 == 0: continue
 		place.call(world.shared("stake", func(): return Kit.lathe([[.13, -.5], [.12, 1.35], [.0, 1.75]], 9)), M.wood, cos(a) * 8.4 + r.randfn() * .2, sin(a) * 8.4 + r.randfn() * .2, 0, r.randf() * 6); get_child(-1).rotation.z = r.randf_range(-.18, .18); var ss := CylinderShape3D.new(); ss.radius = .16; ss.height = 1.9; _solid(ss, get_child(-1).global_position + Vector3.UP * .7)
-	for i in total: var a := TAU * i / total + .5; _spawn(Vector2(at.x + cos(a) * 2.9, at.y + sin(a) * 2.9), who[i], r)
+	for i in total: var a := TAU * i / total + .5; _queue.append(_spawn.bind(Vector2(at.x + cos(a) * 2.9, at.y + sin(a) * 2.9), who[i], r))
+	if not gently: _everyone()
+func _everyone(): while not _queue.is_empty(): _queue.pop_front().call()
 func _spawn(p: Vector2, kind: int, r: RandomNumberGenerator):
-	var g := Skeleton.new(); g.world = world; g.camp = self; g.kind = kind; g.pick = r.randi() % 12; g.asleep = members.size() % 3 == 2; g.size = r.randf_range(.96, 1.06) * (1.12 if Arsenal.KINDS[kind].get("tough", false) else 1.0); g.position = Vector3(p.x, world.hgt(p.x, p.y) + .15, p.y) - global_position; g.gid = ci * 16 + members.size(); g.remote = world.net.mode == Net.CLIENT; members.append(g); add_child(g)
+	var g := Skeleton.new(); g.world = world; g.camp = self; g.kind = kind; g.pick = r.randi() % 12; g.asleep = buried or members.size() % 3 == 2; g.size = r.randf_range(.96, 1.06) * (1.12 if Arsenal.KINDS[kind].get("tough", false) else 1.0); g.position = Vector3(p.x, world.hgt(p.x, p.y) + .15, p.y) - global_position; g.gid = ci * 16 + members.size(); g.remote = world.net.mode == Net.CLIENT; members.append(g); add_child(g)
 func take(_g) -> bool:
 	if tokens <= 0: return false
 	tokens -= 1; return true
@@ -56,18 +62,20 @@ func alert():
 	if not awake: awake = true
 	for g in members: if is_instance_valid(g) and not g.dead: g.alert()
 func left() -> int:
-	var n := 0; for g in members: if is_instance_valid(g) and not g.dead: n += 1
+	var n := _queue.size(); for g in members: if is_instance_valid(g) and not g.dead: n += 1
 	return n
 func lost(g):
 	var online: bool = world.net.mode != Net.OFF; if not world.net.alone and not world.player.dead and world.player.global_position.distance_to(g.global_position) < 45: var got: String = world.weapons.bag.loot(left() == 0 and not cleared); if got != "": world.hud.feed(got) # everyone who was there finds something of their own
 	if left() == 0 and not cleared:
 		cleared = true; if online and world.player.global_position.distance_to(global_position) > 60: return
-		world.hud.toast("Camp cleared!" if online else "Camp cleared! This land is safe now."); world.sfx.play("clear", .5)
+		world.hud.toast("Camp cleared!" if online else won); world.sfx.play("clear", .5)
 ## Someone joined late: take away the skeletons that are already gone.
 func catch_up(gone: Array):
+	_everyone()
 	for i in gone: if i is int and i >= 0 and i < members.size() and is_instance_valid(members[i]): members[i].dead = true; members[i].queue_free()
 	if left() == 0: cleared = true; _heat = .02
 func _process(dt):
+	if not _queue.is_empty(): _queue.pop_front().call(); if awake and not members[-1].dead: members[-1].alert()
 	if cleared and _heat <= 0: return
 	if cleared: _heat = maxf(0, _heat - dt * .35); _fire.visible = _heat > .05; _fire.scale = Vector3.ONE * maxf(.05, _heat); _sm.set_shader_parameter("amount", _heat); _snd.volume_db = linear_to_db(maxf(.001, .6 * _heat)); _smoke.visible = _heat > 0; if _heat <= 0: _snd.stop()
 	var night: bool = world.hour == 2; var t := Time.get_ticks_msec() * .001; _light.light_energy = (6.0 if night else 1.8) * _heat * (1 + .14 * sin(t * 11) + .09 * sin(t * 17.3)); _light.omni_range = 15.0 if night else 9.0

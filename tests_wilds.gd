@@ -38,11 +38,12 @@ func _shots():
 	RenderingServer.render_loop_enabled = false; world.hud.visible = false; world.weapons.process_mode = PROCESS_MODE_DISABLED; for n in p.cam.get_children(): if n is Node3D: n.visible = false
 	world.own.process_mode = PROCESS_MODE_DISABLED; world.own.visible = false; p.set_physics_process(false); world.set_physics_process(false)
 	var V := [["start", world._start, 0.0, 0]]; for b in 6: V.append([Wilds.NAMES[b].get_slice(" ", 0).to_lower(), find(b), 1.0, 0])
+	var near: Array = world.land.camps_near(world._start, 900).filter(func(c): return c.p.distance_to(world._start) > 300); V.append(["camp", near[0].p + Vector2(9, 12), 0.0, 0])
 	V.append(["mountain", find(Wilds.PINE, true), 2.0, 0]); V.append(["mesa", find(Wilds.DESERT, true), 2.0, 0]); V.append(["sunset", find(Wilds.AUTUMN, false, 3), 4.0, 1]); V.append(["night", find(Wilds.PINE, false, 3), 4.0, 2])
 	for v in V:
 		if mode.length() > 10 and not v[0] in mode: continue
 		if v[1] == Vector2.INF: print("no ", v[0]); continue
-		world.settle(v[1]); world.set_time(v[3]); if v[0] != "start": v[1] = _clear(v[1])
+		world.settle(v[1]); world.set_time(v[3]); if v[0] not in ["start", "camp"]: v[1] = _clear(v[1])
 		p.global_position = Vector3(v[1].x, world.hgt(v[1].x, v[1].y) + 1.5, v[1].y); p.head.position.y = 1.65
 		# look where the view is open: the heading whose ground stays lowest
 		var best := INF
@@ -50,6 +51,7 @@ func _shots():
 			var a := k * TAU / 24; var d := Vector2(-sin(a), -cos(a)); var up := -INF
 			for s in [8, 20, 40, 80]: up = maxf(up, (world.hgt(v[1].x + d.x * s, v[1].y + d.y * s) - p.global_position.y) / s)
 			var bad := absf(up - .02) + absf(angle_difference(a, v[2])) * .03; if bad < best: best = bad; p.rotation.y = a
+		if v[0] == "camp": world._watch_camps(v[1], 0); p.rotation.y = atan2(9, 12); await f(60)
 		p.head.rotation.x = .03; await get_tree().process_frame; RenderingServer.render_loop_enabled = true; for z in 3: await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("/tmp/wilds_%s.png" % v[0]); print("SHOT %s at %s  k tris %d draws %d" % [v[0], v[1].round(), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)]); RenderingServer.render_loop_enabled = false
 	get_tree().quit()
@@ -91,7 +93,30 @@ func _test():
 			tried += 1; var g: Vector3 = p.global_position; if g.y < world.hgt(g.x, g.z) - .3 or not p.grounded(): fell += 1; deep.append([q, "ends %.1f m above the ground, level %.2f, %.1f m/s" % [g.y - world.hgt(g.x, g.z), L.level(g.x, g.z), p.velocity.length()]])
 	ok("Solid ground in every kind of land", fell == 0 and tried == 36, "%d spots %s" % [tried, deep])
 	p.teleport(Vector3(world._start.x, world.hgt(world._start.x, world._start.y) + .3, world._start.y), 0); await f(30); var from := p.global_position; Input.action_press("fwd"); await f(120 * 4); Input.action_release("fwd"); ok("You can walk about", from.distance_to(p.global_position) > 12 and p.grounded(), "%.0f m in 4 s" % from.distance_to(p.global_position))
+	await _camps()
 	_fails = fails; _old = L.seed_; Input.action_press("newland"); await get_tree().create_timer(9).timeout; ok("G makes another land", false); get_tree().quit(1) # this node goes with the old land, and a new one picks up in _again
+func _camps():
+	var L: Wilds = world.land; var S: Vector2 = world._start; var all := L.camps_near(S, 900); all.sort_custom(func(a, b): return a.p.distance_to(S) < b.p.distance_to(S)); var bad := []
+	for n in 12 * 9:
+		var c: Dictionary = all[mini(n / 9, all.size() - 1)]; var ch := n % 9; var w := WildsChunk.new(world.parts, Vector2i((c.p / Wilds.SIZE).floor()) + Vector2i(ch % 3 - 1, ch / 3 - 1)); w.make_fine().free()
+		for t in w.trees: if t[0].distance_to(c.p) < 10: bad.append(t)
+		for q in w.feet: if Vector2(q.x, q.y).distance_to(c.p) - q.z < 8 and Vector2(q.x, q.y) != c.p: bad.append(q)
+	var far: Array = all.filter(func(c): return c.p.distance_to(S) > 600)
+	ok("Camps stand on open ground, not on top of the start", bad.is_empty() and all.size() > 8 and all[0].p.distance_to(S) >= 50, "%d within 900 m, the closest at %.0f m, %s" % [all.size(), all[0].p.distance_to(S), bad.slice(0, 3)])
+	ok("Further out they are stronger", world._who(all[0]).size() < world._who(far[0]).size(), "%s, then %s" % [world._who(all[0]), world._who(far[0])])
+	var P: Vector2 = all[0].p; var key: Vector2i = all[0].cell; var go := func(d: float): var q := P + Vector2(d, 0); world.settle(q, 0); p.teleport(Vector3(q.x, world.hgt(q.x, q.y) + .3, q.y), 0)
+	p.set_physics_process(false); go.call(40.0); var slow := 0; for i in 240: var b := Time.get_ticks_usec(); await f(); slow = maxi(slow, Time.get_ticks_usec() - b)
+	for i in 2000:
+		if world._held.has(key) and world._held[key]._queue.is_empty(): break
+		await f()
+	var k: Camp = world._held.get(key); ok("A camp is there when you come near", k != null and k.left() == world._who(all[0]).size(), "slowest frame %.0f ms" % (slow / 1000.0)); if k == null: return
+	var sunk: Array = k.members.filter(func(g): return g.global_position.y < world.hgt(g.global_position.x, g.global_position.z) - .3); ok("Its skeletons stand on the ground", sunk.is_empty())
+	for g in k.members.duplicate(): g.hit(999, Vector3.ZERO, true)
+	await f(4); var wait: float = world._gone.get(key, 0.0) - world._clock; ok("Clearing it starts the wait", k.cleared and wait > 59 and wait < 120, "%.0f s" % wait)
+	go.call(400.0); await f(30); var away: bool = not world._held.has(key); go.call(40.0); for i in 2000: await f(); if world._held.has(key): break # the far side of the camp may still be on its way
+	await f(20); k = world._held.get(key); ok("It stays cleared when you leave and return", away and k != null and k.left() == 0 and k.cleared)
+	await f(int((world._gone[key] - world._clock) * 120) - 60); var early: int = world._held[key].left(); await f(90); k = world._held[key]; ok("The skeletons rise again after a minute or two", early == 0 and k.left() == world._who(all[0]).size() and not k.cleared and k.members.all(func(g): return g.asleep))
+	go.call(6.0); await f(400); ok("They wake when you walk in", k.awake and k.members.any(func(g): return not g.asleep or g.state != Skeleton.G.IDLE)); world._make_camps(); await f(60); ok("Starting over leaves one of each camp", world.camps.size() == world._held.size() and world._held.has(key)); p.hp = 100; p.set_physics_process(true); go.call(45.0); await f(20)
 static var _old := -1
 static var _fails := 0
 func _again():

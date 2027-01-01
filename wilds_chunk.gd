@@ -126,6 +126,7 @@ func _rock(r: RandomNumberGenerator, n: String, p: Vector2, s: Vector3, look := 
 func _landmarks():
 	for m in _marks:
 		if not _mine(m.p): continue
+		if m.kind == "camp": feet.append(Vector3(m.p.x, m.p.y, 4.4)); continue # wilds_world.gd builds it, here it only keeps its floor bare
 		var r := RandomNumberGenerator.new(); r.seed = m.dice; var p: Vector2 = m.p; var s: float = m.s; var big := "sandbig" if m.sand else "big"
 		match m.kind:
 			"giant": _rock(r, m.name, p, Vector3(s, s * r.randf_range(1.1, 1.9), s), "spire" if m.name.begins_with("Spire") else big, .14, .10); _steps(r, p, s * 1.5, s * .30, 5, m.sand)

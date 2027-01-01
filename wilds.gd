@@ -1,6 +1,6 @@
 class_name Wilds extends RefCounted
 ## The endless land as pure numbers: how high it is, what kind of land it is and where the trails run, for any spot and any seed.
-## Nothing here remembers anything, so the same seed always gives the same land, in any order and from any thread.
+## The same seed always gives the same land, in any order and from any thread.
 enum { MEADOW, PINE, AUTUMN, BLOSSOM, DEAD, DESERT }
 const NAMES := ["Meadow", "Pine forest", "Autumn wood", "Blossom wood", "Dead wood", "Desert"]
 const SIZE := 64.0             # one chunk of land, in metres
@@ -18,7 +18,11 @@ const LUSH := .15              # above this, blossom woods
 const BARREN := -.13           # cold and drier than this, trees die
 const MARK := 56.0             # one landmark (outcrop, spires, old tree) at most in each square this wide
 const GIANT := 250.0           # one giant rock at most in each square this wide
+const CAMP := 180.0            # one skeleton camp at most in each square this wide
+const CAMP_R := 11.0           # the room a camp takes
 var seed_ := 0
+var _camps := {}               # the only thing worked out just once, since finding level ground takes a while
+var _lock := Mutex.new()
 var _roll := _noise(.02, 5)
 var _hill := _noise(.0042, 3)
 var _mask := _noise(.0017, 2)
@@ -86,6 +90,25 @@ func giant(c: Vector2i) -> Dictionary:
 	if not off_trail(p, s * 2.0): return {}
 	var sand := biome(probe(p.x, p.y)) == DESERT; var spire := sand and r.randf() < .5
 	return {"p": p, "kind": "giant", "name": "Spire_%d" % [2, 3, 7][r.randi() % 3] if spire else "Rock_Medium_%d" % r.randi_range(1, 3), "s": s * (.8 if spire else 1.0), "r": s * 2.1 + 2, "sand": sand, "dice": r.randi()}
+## Skeleton camps, on the most level spot of their square, or {} if there is none
+func camp(c: Vector2i) -> Dictionary:
+	_lock.lock(); var known = _camps.get(c); _lock.unlock(); if known != null: return known
+	var r := dice(7, c); var out := {}; var best := 2.6 # metres the ground may go up and down across a camp
+	if r.randf() < .85:
+		for i in 24:
+			var p := (Vector2(c) + Vector2(r.randf_range(.12, .88), r.randf_range(.12, .88))) * CAMP; if rugged(p.x, p.y) > .25 or not off_trail(p, 7.0): continue
+			var lo := height(p.x, p.y); var hi := lo; for k in 8: var o := p + Vector2.from_angle(k * TAU / 8) * 8.5; var h := height(o.x, o.y); lo = minf(lo, h); hi = maxf(hi, h)
+			if hi - lo >= best: continue
+			var g := Vector2i((p / GIANT).floor()); var clear := true
+			for x in range(-1, 2): for y in range(-1, 2): var o := giant(g + Vector2i(x, y)); if o and p.distance_to(o.p) < o.r + CAMP_R: clear = false
+			if clear: best = hi - lo; out = {"p": p, "kind": "camp", "r": CAMP_R, "cell": c}
+		if out: out.dice = r.randi()
+	_lock.lock(); _camps[c] = out; _lock.unlock(); return out
+## Every camp whose middle is this close
+func camps_near(p: Vector2, rad: float) -> Array:
+	var o := []; var a := Vector2i(((p - Vector2.ONE * rad) / CAMP).floor()); var b := Vector2i(((p + Vector2.ONE * rad) / CAMP).floor())
+	for x in range(a.x, b.x + 1): for y in range(a.y, b.y + 1): var c := camp(Vector2i(x, y)); if c and p.distance_to(c.p) < rad: o.append(c)
+	return o
 ## Landmarks: rocks to climb, sandstone spires and old twisted trees, or {}
 func landmark(c: Vector2i) -> Dictionary:
 	var r := dice(2, c); var p := (Vector2(c) + Vector2(r.randf_range(.22, .78), r.randf_range(.22, .78))) * MARK; var b := biome(probe(p.x, p.y)); var k := r.randf(); var kind := ""; var high := rugged(p.x, p.y) > .4
@@ -99,11 +122,12 @@ func landmark(c: Vector2i) -> Dictionary:
 	var s := r.randf_range(.85, 1.2) if kind == "tree" else r.randf_range(2.8, 4.8) if kind == "spires" else r.randf_range(2.4, 5.4); var rad: float = 5.0 * s if kind == "tree" else s * 2.4
 	if not off_trail(p, 2.5 if kind == "tree" else s * 1.8): return {}
 	var g := Vector2i((p / GIANT).floor()); for x in range(-1, 2): for y in range(-1, 2): var o := giant(g + Vector2i(x, y)); if o and p.distance_to(o.p) < o.r + rad: return {}
+	if not camps_near(p, rad + CAMP_R).is_empty(): return {}
 	return {"p": p, "kind": kind, "s": s, "r": rad, "biome": b, "sand": b == DESERT, "dice": r.randi()}
-## Every giant and landmark that touches a square of land
+## Every giant, landmark and camp that touches a square of land
 func marks(at: Rect2) -> Array:
 	var o := []; var wide := at.grow(34.0)
-	for q in [[GIANT, giant], [MARK, landmark]]:
+	for q in [[GIANT, giant], [MARK, landmark], [CAMP, camp]]:
 		var a := Vector2i((wide.position / q[0]).floor()); var b := Vector2i((wide.end / q[0]).floor())
 		for x in range(a.x, b.x + 1): for y in range(a.y, b.y + 1): var m: Dictionary = q[1].call(Vector2i(x, y)); if m and at.grow(m.r).has_point(m.p): o.append(m)
 	return o
@@ -112,5 +136,5 @@ func marks(at: Rect2) -> Array:
 func start() -> Vector2:
 	for i in 4000:
 		var p := Vector2.from_angle(i * 2.4) * sqrt(i) * 14.0; var q := probe(p.x, p.y)
-		if biome(q) == MEADOW and trail(p.x, p.y) > .8 and level(p.x, p.y) > .97 and marks(Rect2(p, Vector2.ZERO)).is_empty(): return p
+		if biome(q) == MEADOW and trail(p.x, p.y) > .8 and level(p.x, p.y) > .97 and marks(Rect2(p, Vector2.ZERO)).is_empty() and camps_near(p, 50).is_empty(): return p
 	return Vector2.ZERO
