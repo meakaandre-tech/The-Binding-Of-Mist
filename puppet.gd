@@ -150,7 +150,7 @@ func update(dt: float):
 	var pose := _mix(_mix(P.all.stand, P.all.crouch, crouch), going, _moving)
 	if _air > 0: pose = _mix(pose, _mix(P.all.rise, P.all.fall, smoothstep(3.0, -5.0, speed.y)), _air * _air * (3 - 2 * _air))
 	if sliding: pose = _mix(pose, P.all.slide, 1.0)
-	var u := _spin / _spin_t; var tuck := _tucked(u) if u < 1 else 0.0
+	var u := _spin / _spin_t; var tuck := 0.0 if u >= 1 else smoothstep(0, .14, u) * (1 - smoothstep(.80, 1.0, u)) if _roll else _tucked(u) # a roll stays small until it is all the way round
 	if tuck > 0: pose = _mix(pose, P.all.tuck if not _roll else _mix(P.all.roll, P.all.roll_side, absf(_axis.z)), tuck)
 	_q = pose.q.duplicate(); _hq = _hq.slerp(_q[_id.pelvis], ease_(40 if tuck > 0 else 13, dt)).normalized(); _q[_id.pelvis] = _hq # the back is heavy: it never snaps
 	# 2 ---- the hips: on the legs, bouncing as gravity allows, leaning into every push
@@ -162,7 +162,9 @@ func update(dt: float):
 	var tilt := _lean.step(want, dt) * (.35 if inside else 1.0); var t := ry(-yaw) * tilt; t = Vector3(-t.x, 0, -t.z); var lean := Basis(Vector3.UP.cross(t).normalized(), t.length()) if t.length() > .0005 else Basis()
 	var hips: int = _id.pelvis; var high := leg - .035 * _moving * (1 - _air) + bounce - _drop; if sliding: high = .16
 	var spin := 0.0
-	if u < 1 and not inside: spin = (lerpf(_curve[int(u * 32)], _curve[mini(int(u * 32) + 1, 32)], u * 32 - floorf(u * 32)) - .03 * sin(PI * minf(u / .25, 1))) * TAU # a small wind-up first
+	if u < 1 and not inside:
+		var z := minf(u / (.80 if _roll else 1.0), 1.0) # out of a roll you are upright before you open up
+		spin = (lerpf(_curve[mini(int(z * 32), 32)], _curve[mini(int(z * 32) + 1, 32)], z * 32 - floorf(z * 32)) - .03 * sin(PI * minf(z / .25, 1))) * TAU # a small wind-up first
 	var hub := lerpf(leg, .48, tuck) if _roll else leg; _pivot.basis = Basis(_axis, spin); _pivot.position = Vector3(0, hub, 0); _model.position = Vector3(0, -hub, 0); if _roll: high = lerpf(high, .44, tuck)
 	_G[0] = Transform3D(Basis(_q[0]), P.at[0]); _G[hips] = Transform3D(lean * ry(_turn * (1 - _air)) * _G[0].basis * Basis(_q[hips]), Vector3(0, high, -.045)); _q[hips] = (_G[0].basis.inverse() * _G[hips].basis).get_rotation_quaternion()
 	if dead: _die(dt); return

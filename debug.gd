@@ -27,7 +27,7 @@ func _ready():
 
 func _process(_dt):
 	if Inp.tap("debug"): on = not on; visible = on
-	if Inp.tap("oldrun"): Avatar.rolling = not Avatar.rolling; world.hud.toast("New body" if Avatar.rolling else "Old body")
+	if Inp.tap("oldrun") and not Avatar.fresh: Avatar.rolling = not Avatar.rolling; world.hud.toast("New body" if Avatar.rolling else "Old body")
 
 ## How far the hands are from where they should hold the gun, in centimetres: right, left. Empty without a gun in hand.
 static func gap(a: Avatar) -> Array:
