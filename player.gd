@@ -117,6 +117,7 @@ func say(s: String, snd := "", pitch := 1.0):
 
 func grounded() -> bool: return is_on_floor()
 func low() -> bool: return _shape.height < 1.5
+func eyes() -> Vector3: return global_position + Vector3.UP * _eye
 func hspeed() -> float: return Vector2(velocity.x, velocity.z).length()
 
 func teleport(p: Vector3, yaw := 0.0):

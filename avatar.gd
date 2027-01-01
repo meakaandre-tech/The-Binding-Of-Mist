@@ -32,6 +32,10 @@ var pitch := 0.0
 var shots := 0
 var _rig: Node3D
 var _mesh: MeshInstance3D
+static var fresh := not (Hero.OLD in OS.get_cmdline_user_args()) # the new body from puppet.gd, or the old one on animations
+var puppet: Puppet
+var _swing_clip := ""
+var _mine := 0.0                 # how long a remote player has been in the air or on the ground, to guess the legs
 var _legs: MeshInstance3D       # what you see of yourself in first person
 var _tree: AnimationTree
 var _sword: Node3D
@@ -94,7 +98,7 @@ static func part(m: Mesh, sk: Skeleton3D, what: String) -> Mesh:
 	var keep := {}; for b in sk.get_bone_count():
 		var q := b; var arm := false; var up := false
 		while q >= 0: var n := sk.get_bone_name(q); arm = arm or n.begins_with("clavicle"); up = up or n.begins_with("clavicle") or n == "neck_01"; q = sk.get_bone_parent(q)
-		if (arm if what == "arms" else not up): keep[b] = true
+		var n_ := sk.get_bone_name(b); if (arm if what == "arms" else n_ not in ["Head", "neck_01"] and not n_.begins_with("head") if what == "headless" else not up): keep[b] = true
 	var o := ArrayMesh.new()
 	for s in m.get_surface_count():
 		var bare: float = absf(sk.get_bone_global_rest(sk.find_bone("lowerarm_l")).origin.x) - .09 if what == "arms" and m.surface_get_material(s).resource_name == "Skin" else -1.0 # no bare shoulder poking through the sleeve
@@ -115,15 +119,19 @@ func _ready():
 	var look := 0 if id == 1 else id; _rig = Node3D.new(); add_child(_rig); var m := body(look); _rig.add_child(m); m.rotation.y = PI # the pack's people face the other way
 	var sk: Skeleton3D = m.find_children("*", "Skeleton3D", true, false)[0]; sk.name = "Skeleton3D"; _sk = sk; _mesh = m.find_children("*", "MeshInstance3D", true, false)[0]; _mesh.extra_cull_margin = 1.0; var M := dress(world, look)
 	for i in _mesh.mesh.get_surface_count(): _mesh.set_surface_override_material(i, M[_mesh.mesh.surface_get_material(i).resource_name])
-	_build_tree(sk); _ease = Ease.new(); sk.add_child(_ease); _mix = ""; var hb := sk.find_bone("Head"); var hr := sk.get_bone_global_rest(hb); _brow = hr.affine_inverse() * Transform3D(Basis(), hr.origin + Vector3(0, .09, .09)); _face = BoneAttachment3D.new(); _face.bone_name = "Head"; sk.add_child(_face)
+	if not fresh: _build_tree(sk)
+	_ease = Ease.new()
+	if not fresh: sk.add_child(_ease)
+	_mix = ""; var hb := sk.find_bone("Head"); var hr := sk.get_bone_global_rest(hb); _brow = hr.affine_inverse() * Transform3D(Basis(), hr.origin + Vector3(0, .09, .09)); _face = BoneAttachment3D.new(); _face.bone_name = "Head"; sk.add_child(_face)
 	_sword = Gear.sword(world); _gun = Gear.gun(world, false, gear); Gear.hold(sk, _sword, "hand_r"); _hold = Hold.new(); _hold.free = .06; _hold.setup(sk, _gun, look)
+	if fresh: puppet = Puppet.new(); _rig.add_child(puppet); puppet.setup(m, sk, moves(), _gun, _hold)
 	if own:
-		var legs: MeshInstance3D = _mesh.duplicate(); legs.mesh = part(_mesh.mesh, sk, "legs"); _mesh.get_parent().add_child(legs); _legs = legs; legs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; for i in legs.mesh.get_surface_count(): legs.set_surface_override_material(i, M[legs.mesh.surface_get_material(i).resource_name])
+		var legs: MeshInstance3D = _mesh.duplicate(); legs.mesh = part(_mesh.mesh, sk, "headless" if fresh else "legs"); _mesh.get_parent().add_child(legs); _legs = legs; legs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; for i in legs.mesh.get_surface_count(): legs.set_surface_override_material(i, M[legs.mesh.surface_get_material(i).resource_name])
 	_tag = Label3D.new(); _tag.text = title; _tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED; _tag.font_size = 44; _tag.outline_size = 12; _tag.pixel_size = .0045; _tag.modulate = Color(1, .95, .84); _tag.outline_modulate = Color(.06, .03, .07, .9); _tag.position.y = 2.12; add_child(_tag); visible = false; if own: _tag.text = ""; outside(world.view != null and world.view.on)
 
 ## Your own body: all of it when seen from outside, only the legs and a shadow through your own eyes.
 func outside(on: bool):
-	var how := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; _legs.visible = not on; _mesh.cast_shadow = how
+	var how := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; _legs.visible = not on; _mesh.cast_shadow = how; if fresh: how = GeometryInstance3D.SHADOW_CASTING_SETTING_ON # one body: the same hands and gun from inside and outside
 	for n in [_sword, _gun]: for i in n.find_children("*", "MeshInstance3D", true, false): i.cast_shadow = how
 
 ## Legs play one move while the arms hold, swing, aim or reload over the top of it.
@@ -152,14 +160,16 @@ func newest() -> Vector3: return track.q[-1][1] if not track.q.is_empty() else g
 func hurt(dmg: float, from: Vector3, push := 1.0): if not dead: world.net.hurt_player(id, dmg, from, push)
 func act(what: int, v: Vector3):
 	if what == Net.SHOT:
-		shots += 1; var a: Vector3 = _gun.global_transform * (_gun.get_meta("muzzle") as Vector3); Bullet.show_from(world, a, v); world.sfx.at("shot", a, .55)
+		shots += 1; if puppet: puppet.shot(1.0)
+		var a: Vector3 = _gun.global_transform * (_gun.get_meta("muzzle") as Vector3); Bullet.show_from(world, a, v); world.sfx.at("shot", a, .55)
 	elif what == Net.SWING: swing(v.x > .5); world.sfx.at("heavy" if _heavy else "swing", global_position + Vector3.UP, .7)
 
-func swing(big: bool): _swing = 0; _heavy = big; _left = not _left and not _heavy
+func swing(big: bool): _swing = 0; _swing_clip = ""; _heavy = big; _left = not _left and not _heavy
 func _process(dt):
 	if own:
 		var p: Player = world.player; dead = p.dead; visible = not dead or world.view.on; if not visible or DisplayServer.get_name() == "headless": return
 		var W: Weapons = world.weapons; _swing += dt; velocity = p.velocity; pitch = p.head.rotation.x; state = p.state; _flags = (2 if p.grounded() else 0) | (4 if p.low() else 0) | (8 if W.current == 1 else 0) | (16 if W.reload_t > 0 else 0)
+		if fresh: _mirror(dt, p, W); return
 		pose(dt, p.rotation.y)
 		# the camera rides on your own face: hand the player the place between the eyes, and move the body along with whatever part of that it can't follow
 		var brow := Basis(Vector3.UP, PI) * (_face.transform * _brow.origin); var eyes := Basis(Vector3.UP, _way) * brow; p.face = Basis(Vector3.UP, -p.rotation.y) * eyes; eyes = _rig.basis * brow # through your own eyes the head stays put and the legs lean away from it
@@ -180,7 +190,25 @@ func _lean(dt: float, flat: Vector3, ground: bool) -> Basis:
 	var to := push * much; var n := to.length(); if n > .0001: to *= LEAN_MOST * tanh(n / LEAN_MOST) / n
 	var v := _tilt.step(to, dt); var a := v.length(); return Basis(Vector3.UP.cross(v).normalized(), a) if a > .0001 else Basis()
 
+## Your own body: shows exactly what your mass, your eyes and your weapon are doing.
+func _mirror(dt: float, p: Player, W: Weapons):
+	var h := p as Hero; var q := puppet; global_position = h.soft_pos; _rig.basis = Basis(); q.speed = h.velocity; q.leg = h.soft_leg(); q.ground = h.on_ground; q.push = h.push; q.yaw = h.rotation.y; q.pitch = pitch; q.eye = h._eye; q.state = h.state; q.dead = dead
+	q.gun_on = W.shown == 1; q.aim = W.aim; q.sprint = h.sprinting and h.state == Player.S.NORMAL and h.hspeed() > 7 and W._ready_t > .45; q.load_t = (1 - W.reload_t / W.st.reload) * 1.63 if W.reload_t > 0 else -1.0; q.far = W._far; q.inside = not world.view.on; q.heavy = clampf(W.st.weight / 3.2, .5, 2.5); q.away = pow(sin(PI * W._swap), 1.5); q.swing = W.move_now(); q.wall = h._wall() if not h.on_ground and h.state == Player.S.NORMAL else Vector3.ZERO
+	q.update(dt); _sword.visible = not q.gun_on and not dead; _gun.visible = q.gun_on and not dead; _flags = _flags
+
+## Someone else's body: the same, from what the network says. Their legs and their push have to be guessed.
+func _show(dt: float, yaw: float):
+	var q := puppet; var flat := Vector3(velocity.x, 0, velocity.z); push = push.lerp((flat - _usual) / maxf(dt, .001), 1 - exp(-12 * dt)).limit_length(140); _usual = flat; var was := q.ground; _mesh.set_instance_shader_parameter("flash", _flash); _rig.basis = Basis()
+	q.ground = _flags & 2 > 0; var want := Hero.SLIDING if state == Player.S.SLIDE else Hero.CROUCHED if _flags & 4 else Hero.TALL; if q.ground and not was: _squash.vel.x += clampf(q._fell * .55, -9, 0)
+	q.leg = maxf(Hero.SHORTEST, _squash.step(Vector3(want, 0, 0), dt).x); q.speed = velocity; q.push = push; q.yaw = yaw; q.pitch = pitch; q.eye = q.leg + .67; q.state = state; q.dead = dead; q.gun_on = _flags & 8 > 0; q.sprint = flat.length() > 7.6 and _flags & 2 > 0 and state == Player.S.NORMAL
+	_reload = _reload + dt if _flags & 16 else -1.0; q.load_t = minf(_reload / Weapons.RELOAD * 1.63, 1.62) if _reload >= 0 else -1.0; var clip := "Sword_Regular_C" if _heavy else ("Sword_Regular_B" if _left else "Sword_Regular_A"); q.swing = [clip, _swing * (1.6 if _heavy else 1.0)] if _swing < .6 and not q.gun_on else ["", 0.0]
+	q.update(dt); _sword.visible = not q.gun_on and not dead; _gun.visible = q.gun_on and not dead; _tag.visible = not dead
+	if q.ground and flat.length() > 2 and not _flags & 4: _step += flat.length() * dt; if _step > (2.6 if flat.length() > 7 else 2.0): _step = 0; world.sfx.at("step", global_position, .3)
+var _squash := Spring.new(13, .65)
+var _reload := -1.0
+
 func pose(dt: float, yaw: float):
+	if fresh: _show(dt, yaw); return
 	if not own: _mesh.set_instance_shader_parameter("flash", _flash)
 	var flat := Vector3(velocity.x, 0, velocity.z); var sp := flat.length(); var ground := _flags & 2 > 0; _air = 0.0 if ground else _air + dt; var gun := _flags & 8 > 0; var face := -Basis(Vector3.UP, yaw).z; var go := "Idle_Loop"; var low := _flags & 4 > 0
 	if dead: go = "Death01"

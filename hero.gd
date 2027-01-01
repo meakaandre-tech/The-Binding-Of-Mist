@@ -44,6 +44,7 @@ var _duck := 0.0
 
 func grounded() -> bool: return on_ground
 func low() -> bool: return leg < .80
+func eyes() -> Vector3: return soft_pos + Vector3.UP * _eye
 func _set_h(_h: float): pass    # the legs decide how tall you are
 func soft_leg() -> float: return lerpf(_was_leg, leg, Engine.get_physics_interpolation_fraction())
 

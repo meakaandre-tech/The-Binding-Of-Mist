@@ -15,7 +15,7 @@ func _ready():
 	top_level = true; process_priority = 100; near = .05; far = 600; _ball.radius = SKIN
 
 func toggle(to := not on):
-	on = to; _orbit = Vector2.ZERO; world.own.outside(on); world.weapons.visible = not on
+	on = to; _orbit = Vector2.ZERO; world.own.outside(on); world.weapons.visible = not on or world.own.puppet != null
 	if on: _place(0); make_current()
 	else: world.player.cam.make_current()
 
@@ -31,6 +31,6 @@ func _place(dt: float):
 	var p: Player = world.player; fov = p.cam.fov
 	if not Input.is_key_pressed(KEY_ALT): _orbit.x = wrapf(_orbit.x, -PI, PI); _orbit *= exp(-SWING_BACK * dt)
 	var b := Basis.from_euler(Vector3(clampf(p.head.rotation.x + _orbit.y, -1.5, 1.5), p.rotation.y + _orbit.x, 0))
-	var eyes := p.global_position + Vector3.UP * p._eye; var q := PhysicsShapeQueryParameters3D.new()
+	var eyes := p.eyes(); var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = _ball; q.transform.origin = eyes; q.motion = b * SHOULDER; q.collision_mask = 1
 	global_transform = Transform3D(b, eyes + q.motion * p.get_world_3d().direct_space_state.cast_motion(q)[0])
