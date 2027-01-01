@@ -202,28 +202,29 @@ func run() -> bool:
 	await spark(); W.bag = new_bag; world.pack.bag = new_bag; W.wear(); fresh(); return true
 func spark(): # our own guns: one of them in your hands from the start, loaded by hand
 	var W: Weapons = world.weapons; var F := Vector3(0, 0, -1); var b := Bag.new(); W.bag = b; world.pack.bag = b; W.current = 1; W.wear(); W.ammo = W.st.mag; W.reload_t = 0; var S := W.st
-	t.ok("You start with the spark rifle", b.gun().p.Chamber.g == "mist_rifle" and S.cells == 3 and S.shots == 10 and S.mag == 30 and S.damage == 34 and S.rate == 8 and S.range == 44 and S.kind == "Rifle", "%.0f damage, %.1f kg, %.2f s to fill" % [S.damage, S.weight, S.reload])
-	var n: Node3D = world.own._gun; var H := ["right", "left", "magazine"].map(func(w): return Gear.hold_of(n, world.own._sk, w, 0)); t.ok("It has all its parts, its cells, and a place for both hands", ["Chamber", "Barrel", "Stock", "Sight", "Foregrip", "Cell0", "Cell1", "Cell2", "CellHand"].all(func(k): return n.has_node(k)) and not n.get_node("CellHand").visible and H.all(func(h): return h.has("at") and h.bend.size() == 15))
+	t.ok("You start with the bare spark rifle and nothing else", b.guns.size() == 1 and b.parts.is_empty() and b.gun().p.keys() == ["Chamber"] and b.gun().p.Chamber.g == "mist_rifle" and S.cells == 3 and S.shots == 10 and S.mag == 30 and S.damage == 34 and S.rate == 8 and S.range == 28 and S.kind == "Rifle", "%.0f damage, %.1f kg, %.2f s to fill" % [S.damage, S.weight, S.reload])
+	var n: Node3D = world.own._gun; var H := ["right", "left", "magazine"].map(func(w): return Gear.hold_of(n, world.own._sk, w, 0)); t.ok("It has its cells, a place for both hands, and shoots from its own front", not n.has_node("Barrel") and not n.has_node("Stock") and absf((n.get_meta("muzzle") as Vector3).z + .145) < .01 and ["Chamber", "Cell0", "Cell1", "Cell2", "CellHand"].all(func(k): return n.has_node(k)) and not n.get_node("CellHand").visible and H.all(func(h): return h.has("at") and h.bend.size() == 15))
 	await at(); W.ammo = 30; var g := gob(O + F * 8); p.head.rotation.x = -atan2(p.cam.global_position.y - (O.y + 1.15), 8.0); t.dn("aim"); await t.sec(.4); await t.tap("attack"); t.up("aim"); await t.f(20); t.ok("It shoots what you aim at", g.hp < 80 - 30 and W.ammo == 29, "%.0f left, %d shots" % [g.hp, W.ammo])
+	var R := Guns.stats(Guns.rifle()); var rn := Gear.gun(world, false, Guns.look(Guns.rifle())); t.ok("With a barrel, stock and sight on it, it gets better", R.range == 44 and R.spread < S.spread and R.melee > S.melee and R.steady > S.steady and rn.has_node("Foregrip") and (rn.get_meta("muzzle") as Vector3).z < -.4, "%.0f m, %.1f kg" % [R.range, R.weight]); rn.free()
 	# every cell counts on its own
 	var got := []; W.ammo = 0; W._shot_t = 0; await t.tap("reload"); var t0 := 0.0
 	for i in 600:
 		if got.is_empty() or got[-1][0] != W.ammo: got.append([W.ammo, snappedf(t0, .01)])
 		if W.reload_t <= 0: break
 		await t.f(); t0 += 1 / 120.0
-	t.ok("An empty rifle takes three cells, one at a time", got.map(func(q): return q[0]) == [0, 10, 20, 30] and absf(t0 - Guns.cell_time(3)) < .06, got)
+	t.ok("An empty rifle takes three cells, one at a time", got.map(func(q): return q[0]) == [0, 10, 20, 30] and absf(t0 - Guns.cell_time(3) / S.swap) < .06, got)
 	W.ammo = 14; await t.tap("reload"); var two := W.load_n; await t.sec(Guns.cell_time(2) + .05); var full_ := W.ammo; W.ammo = 30; await t.tap("reload"); t.ok("It only takes the cells it needs", two == 2 and full_ == 30 and W.reload_t <= 0, [two, full_])
 	W.ammo = 0; await t.tap("reload"); await t.sec(Guns.CELL_START + Guns.CELL_EACH * 1.2); var had := W.ammo; W._shot_t = 0; await t.tap("attack", 2); await t.f(4); t.ok("Shooting stops the loading, with what is in by then", had == 10 and W.reload_t <= 0 and W.ammo == 9, [had, W.ammo]); await t.f(10)
 	# the connectors keep the two families apart, and old bags get one
-	var old_ := Guns.part("Barrel", "rifle_1", 1); b.add_part(old_); var e1 := b.fit(b.gun(), old_); var f := Guns.faithful(); b.add_gun(f); var mine := Guns.part("Barrel", "mist_rifle"); b.add_part(mine); var e2 := b.fit(f, mine); t.ok("Old parts and spark parts don't mix", e1 != "" and e2 != "" and b.parts.size() == 2 and b.gun().p.Barrel.g == "mist_rifle" and f.p.Barrel.g == "smg_6" and b.apart(0) != "", [e1, e2])
-	t.ok("Others see it, and nonsense is thrown out", Guns.clean_look(Guns.look(Guns.first())).Foregrip == "mist_rifle" and Guns.clean_look({"Chamber": "mist_rifle", "Barrel": "rifle_1"}) == Gear.PARTS and Guns.clean_look({"Chamber": "mist_rifle", "Sight": "mist_nothing"}) == {"Chamber": "mist_rifle"} and Guns.reach(Guns.look(Guns.first())) >= 44)
+	var old_ := Guns.part("Barrel", "rifle_1", 1); b.add_part(old_); var e1 := b.fit(b.gun(), old_); var f := Guns.faithful(); b.add_gun(f); b.add_gun(Guns.rifle()); var e0 := b.take_off(b.guns[2], "Barrel"); var e3 := b.fit(b.guns[0], b.parts[1]); var mine := Guns.part("Barrel", "mist_rifle"); b.add_part(mine); var e2 := b.fit(f, mine); t.ok("Old parts and spark parts don't mix", e1 != "" and e2 != "" and e0 == "" and e3 == "" and b.parts.size() == 2 and b.gun().p.Barrel.g == "mist_rifle" and not b.guns[2].p.has("Barrel") and f.p.Barrel.g == "smg_6" and b.apart(0) != "", [e1, e2])
+	t.ok("Others see it, and nonsense is thrown out", Guns.clean_look(Guns.look(Guns.rifle())).Foregrip == "mist_rifle" and Guns.clean_look({"Chamber": "mist_rifle", "Barrel": "rifle_1"}) == Gear.PARTS and Guns.clean_look({"Chamber": "mist_rifle", "Sight": "mist_nothing"}) == {"Chamber": "mist_rifle"} and Guns.reach(Guns.look(Guns.rifle())) >= 44)
 	var keep = FileAccess.get_file_as_string(Bag.FILE) if FileAccess.file_exists(Bag.FILE) else null; var w := FileAccess.open(Bag.FILE, FileAccess.WRITE); var many := []; for i in Bag.GUNS: many.append(Guns.faithful())
 	w.store_string(JSON.stringify({"guns": many, "parts": [], "using": 4, "v": 2})); w.close(); var nb := Bag.new(); nb.load_save(); nb.saving = true; nb.save(); var again := Bag.new(); again.load_save()
 	t.ok("A full old bag keeps every gun and gets the rifle on top, once", nb.guns.size() == Bag.GUNS + 1 and nb.gun().p.Chamber.g == "mist_rifle" and again.guns.size() == nb.guns.size() and again.gun().p.Chamber.g == "mist_rifle", [nb.guns.size(), again.guns.size()])
 	if keep == null: DirAccess.remove_absolute(Bag.FILE)
 	else: w = FileAccess.open(Bag.FILE, FileAccess.WRITE); w.store_string(keep); w.close()
 	# on screen it loads the same way for someone else
-	var a := Avatar.new(); a.id = 3; a.title = "Friend"; a.gear = Guns.look(Guns.first()); a.world = world; world.add_child(a); var q := a.puppet; q.gun_on = true; q.load_from = 0; q.load_n = 3; q.leg = Hero.TALL; var bad := 0.0; var seen_ := 0; var was := Vector3.INF
+	var a := Avatar.new(); a.id = 3; a.title = "Friend"; a.gear = Guns.look(Guns.rifle()); a.world = world; world.add_child(a); var q := a.puppet; q.gun_on = true; q.load_from = 0; q.load_n = 3; q.leg = Hero.TALL; var bad := 0.0; var seen_ := 0; var was := Vector3.INF
 	for i in range(-120, 400): # first it takes hold of the gun
 		q.load_t = i / 120.0 if i >= 0 and i < int(Guns.cell_time(3) * 120) else -1.0; q.update(1 / 120.0); var hand: Vector3 = (a._gun.global_transform.affine_inverse() * a._sk.global_transform * a._sk.get_bone_global_pose(a._sk.find_bone("hand_l"))).origin; if i > 0:
 			bad = maxf(bad, hand.distance_to(was))
@@ -269,7 +270,7 @@ func shots(m: String):
 		get_viewport().get_texture().get_image().save_png("/tmp/fightsparkbag.png"); get_tree().quit(); return
 	if m.begins_with("fightspark"): # the spark rifle: held, aimed, fired, every moment of loading it, and from outside
 		RenderingServer.render_loop_enabled = false; get_viewport().disable_3d = true; for g0 in world.grass: g0.visible = false
-		W.bag.guns = [Guns.first()]; W.bag.using = 0; W.current = 1; W.wear(); W.ammo = 30; world.hud.visible = false
+		W.bag.guns = [Guns.rifle() if "full" in m else Guns.first()]; W.bag.using = 0; W.current = 1; W.wear(); W.ammo = 30; world.hud.visible = false
 		if "bare" in m: for n0 in world.get_children(): if n0 is VisualInstance3D and not n0 is Light3D or n0 in [world.nature, world.town] or n0 is Camp: n0.visible = false
 		if "bare" in m: world.env.volumetric_fog_enabled = false; world.sun.shadow_enabled = false
 		await t.sec(.9); var shots_ := []; var out_ := m.ends_with("out"); if out_: world.view.toggle(true); await t.sec(.3); var fc := Camera3D.new(); p.add_child(fc); fc.position = Vector3(-1.1, 1.6, -1.5); fc.fov = 50; fc.look_at(p.global_position + Vector3(0, 1.3, 0)); fc.make_current()

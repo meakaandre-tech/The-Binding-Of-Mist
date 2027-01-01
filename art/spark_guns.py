@@ -30,6 +30,8 @@ def holds(g,O,HD):
     for k in('Barrel','Stock'): P[k]=tris(O[g+'_'+k])
     if g+'_Foregrip' in O: f=O[g+'_Foregrip']; P['Clamp']=tris(f); P['Foregrip']=tris(f,[((0,0,-.066),(0,0,1))])
     _,r=H.solve((g,P,HD)); out={'right':hold('Chamber',{k:r[k]['right'][1] for k in r}),'left':hold('Foregrip' if 'Foregrip' in P else 'Barrel',{k:r[k]['left'][1] for k in r})}
+    # the core on its own: both hands on the handle, like a pistol
+    _,r=H.solve(('pistol_bare',{'Chamber':P['Body'],'Grip':P['Grip']},HD)); out['both']=hold('Chamber',{k:r[k]['left'][1] for k in r})
     # a cell in the left hand: its cap between the thumb and the first two fingers, which point at the gun. Thumb up, palm towards you, so you see the cell
     V,F,_=tris(O['spark_Cell']); cap=A(V[:,0].min(),0,0); both={}
     for look in('male','female'):
@@ -58,6 +60,7 @@ if __name__=='__main__':
     bpy.ops.wm.open_mainfile(filepath=BLEND); O={o.name:o for o in bpy.context.scene.collection.objects if o.type=='MESH'}; D={}
     for g in sorted({n.rsplit('_',1)[0] for n in O if n.endswith('_Chamber')}):
         c=O[g+'_Chamber']; e={'parts':[k for k in PARTS if g+'_'+k in O]}; b=O[g+'_Barrel'].data.vertices if g+'_Barrel' in O else c.data.vertices; e['muzzle']=god((0,max(v.co.y for v in b),0))
+        e['tip']=god((0,max(v.co.y for v in c.data.vertices),0)) # where shots come from without a barrel
         if g+'_Sight' in O: # the middle of the red dot
             m=O[g+'_Sight'].data; k=[i for i,x in enumerate(m.materials) if x.name=='red'][0]; z=[m.vertices[v].co.z for p in m.polygons if p.material_index==k for v in p.vertices]; e['eye']=god((0,0,(min(z)+max(z))/2))
         s=list(c['seats']); e['seats']=[god(s[i:i+3]) for i in range(0,len(s),3)]; e['light']=round(c['light'],4); print(g,e); e['holds']=old[g]['holds'] if fast else holds(g,O,HD); D[g]=e

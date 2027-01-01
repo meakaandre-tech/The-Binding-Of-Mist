@@ -17,6 +17,7 @@ const SIGHT := {"smg": [.72, 1.0, .1], "rifle": [.62, .85, .2], "pistol": [.76, 
 # Every part has its own numbers, in the order of the tables above. cells: how many go in, shots: what one is worth
 const SPARK := {
 	"mist_rifle": {"n": "Rifle", "cells": 3, "shots": 10, "Chamber": [34.0, 8.0, 1.8, 1, 1.0, 1.9], "Barrel": [44.0, 1.0, .6], "Stock": [36.0, 1.0, .5], "Sight": [.72, 1.0, .1]}}
+const NO_BARREL := [28.0, 1.3, 0.0] # a core on its own shoots less far and less straight: range, spread, kg
 const BY_HAND := [1.0, .1] # nothing but the core's own handle: speed, kg
 # loading a cell by hand, in seconds: letting go and throwing out the spent ones, every cell, and back to the gun. CELL_IN: when it is home, as a share of EACH
 const CELL_START := .30
@@ -84,8 +85,10 @@ static func tells(p: Dictionary) -> String: return FX[p.x].d % int(power(p)) if 
 static func spark(g: String) -> bool: return SPARK.has(g)
 ## How long it takes to load this many cells.
 static func cell_time(n: int) -> float: return CELL_START + CELL_EACH * n + CELL_END
-## The gun you start with.
-static func first() -> Dictionary:
+## The gun you start with: the bare rifle core, with nothing on it yet.
+static func first() -> Dictionary: return {"n": "Spark Rifle", "p": {"Chamber": part("Chamber", "mist_rifle")}}
+## The same with everything on it.
+static func rifle() -> Dictionary:
 	var p := {}; for s in ["Chamber", "Barrel", "Stock", "Sight"]: p[s] = part(s, "mist_rifle")
 	return {"n": "Spark Rifle", "p": p}
 static func faithful() -> Dictionary:
@@ -98,7 +101,7 @@ static func _base(p: Dictionary) -> Array: return SPARK[p.g][p.s] if spark(p.g) 
 static func _own(p: Dictionary, i: int) -> float: return 1.0 if p.g == "smg_6" or spark(p.g) else 1.0 + .10 * (((p.g + p.s + str(i)).hash() % 1000) / 500.0 - 1.0)
 ## Everything the parts add up to.
 static func stats(gun: Dictionary) -> Dictionary:
-	var P: Dictionary = gun.p; var c: Dictionary = P.Chamber; var C: Array = MODE[c.g].core if MODE.has(c.g) else _base(c); var k := lift(c); var fused: bool = c.g in FUSED; var b: Dictionary = c if fused or not P.has("Barrel") else P.Barrel; var hand := spark(c.g); var B: Array = [20.0, 1.3, 0.0] if b == c and hand else BARREL[family(c.g)] if b == c else _base(b); var o := {}
+	var P: Dictionary = gun.p; var c: Dictionary = P.Chamber; var C: Array = MODE[c.g].core if MODE.has(c.g) else _base(c); var k := lift(c); var fused: bool = c.g in FUSED; var b: Dictionary = c if fused or not P.has("Barrel") else P.Barrel; var hand := spark(c.g); var B: Array = NO_BARREL if b == c and hand else BARREL[family(c.g)] if b == c else _base(b); var o := {}
 	o.damage = C[0] * _own(c, 0) * k; o.rate = C[1] * _own(c, 1) * (1 + (k - 1) * .35); o.size = C[2]; o.pellets = int(C[3]); var kg: float = C[5] + B[2]
 	o.range = minf(B[0] * _own(b, 0) * lift(b), MOST_RANGE - 8); o.spread = C[4] * B[1] * _own(b, 1) / lift(b)
 	o.mode = mode_of(c.g); o.blast = 0.0; if MODE.has(c.g): o.range = minf(MODE[c.g].far * _own(b, 0) * lift(b), MOST_RANGE - 8); o.blast = MODE[c.g].get("blast", 0.0)

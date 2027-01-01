@@ -50,7 +50,7 @@ static func _spark(world, view: bool, parts: Dictionary) -> Node3D:
 	at.Grip = Vector3(0, -.023, .095); var seats: Array = J.seats.map(func(a): return v3(a)); n.set_meta("seats", seats) # Grip: the top of the handle
 	for i in seats.size(): put.call("Cell%d" % i, CELL, seats[i]); put.call("Light%d" % i, "spark_Light", Vector3(0, J.light, seats[i].z))
 	put.call("CellHand", CELL, seats[0]); n.get_node("CellHand").visible = false
-	n.set_meta("at", at); n.set_meta("parts", parts); n.set_meta("muzzle", v3(_joins[parts.Barrel if parts.has("Barrel") else parts.Chamber].muzzle)); n.set_meta("eye", v3(_joins[parts.Sight].eye) if parts.has("Sight") else Vector3(0, (_mesh["%s_Chamber" % parts.Chamber] as Mesh).get_aabb().end.y + .02, 0))
+	n.set_meta("at", at); n.set_meta("parts", parts); n.set_meta("muzzle", v3(_joins[parts.Barrel].muzzle if parts.has("Barrel") else J.tip)); n.set_meta("eye", v3(_joins[parts.Sight].eye) if parts.has("Sight") else Vector3(0, (_mesh["%s_Chamber" % parts.Chamber] as Mesh).get_aabb().end.y + .02, 0))
 	var from: Dictionary = world.view_mats if view else world.mats
 	for i in n.get_children():
 		for s in i.mesh.get_surface_count(): i.set_surface_override_material(s, from["spark_" + i.mesh.surface_get_material(s).resource_name])
@@ -87,6 +87,7 @@ static func hold_of(n: Node3D, sk: Skeleton3D, which: String, look: int) -> Dict
 	var parts: Dictionary = n.get_meta("parts"); var at: Dictionary = n.get_meta("at"); var from: String = {"right": parts.get("Grip", parts.get("Stock", parts.Chamber)), "left": parts.get("Foregrip", parts.get("Barrel", parts.Chamber)), "magazine": _mags.handles[parts.Grip].from if parts.has("Grip") else parts.Chamber if Guns.spark(parts.Chamber) else ""}[which]
 	if which == "left": # the first part that has a place for this hand and is really on the gun
 		for k in ["Foregrip", "Barrel", "Chamber", "Grip"]: if parts.has(k) and _holds[parts[k]].has("left") and parts.get(_holds[parts[k]].left.part, "") == parts[k]: from = parts[k]; break
+	if which == "left" and Guns.spark(parts.Chamber) and not parts.has("Foregrip"): which = "both"; from = parts.Chamber # nothing in front to hold on to
 	if from == "" or not _holds[from].has(which): return {}
 	var H: Dictionary = _holds[from][which]; var h: Dictionary = H["female" if look % 2 == 1 else "male"]; var s := "_r" if which == "right" else "_l"; var hand := sk.find_bone("hand" + s); var q := func(a: Array) -> Basis: return Basis(Quaternion(a[0], a[1], a[2], a[3]).normalized())
 	var low := 0.0; var jc: Dictionary = _joins[parts.Chamber].joins; if H.part == "Grip" and jc.has("Grip") and _joins[parts.Grip].joins.has("Grip"): low = clampf((_joins[parts.Grip].joins.Grip[1] - jc.Grip[1]) * .85, 0, .045) # this core hangs lower over the grip than its own did, so the hand goes down too

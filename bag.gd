@@ -19,7 +19,7 @@ func load_save():
 		if not x is Dictionary or not x.get("p") is Dictionary: continue
 		var p := {}; for s in x.p: var c := Guns.clean(x.p[s]); if not c.is_empty() and c.s == s: p[s] = c
 		if x.p.has("Magazine") and p.has("Grip"): var c := Guns.clean(x.p.Magazine); if not c.is_empty() and c.q > p.Grip.q: p.Grip = Guns.part("Grip", p.Grip.g, c.q, p.Grip.r, c.x) # the better of the two lives on
-		if p.has("Chamber") and (p.has("Grip") or Guns.spark(p.Chamber.g)) and (p.has("Barrel") or p.Chamber.g in Guns.FUSED): 
+		if p.has("Chamber") and (p.has("Grip") or Guns.spark(p.Chamber.g)) and (p.has("Barrel") or p.Chamber.g in Guns.FUSED or Guns.spark(p.Chamber.g)): 
 			var n := str(x.get("n", "Gun")).left(40); g.append({"n": n if int(d.get("v", 1)) > 1 or n == "Old Faithful" else Guns.title(r, {"p": p}), "p": p})
 	for x in d.get("parts", []): var c := Guns.clean(x); if not c.is_empty(): q.append(c)
 	if g.is_empty(): return
@@ -46,7 +46,7 @@ func fit(g: Dictionary, p: Dictionary) -> String:
 	save(); return ""
 func _take(p: Dictionary): for i in parts.size(): if is_same(parts[i], p): parts.remove_at(i); return
 func take_off(g: Dictionary, slot: String) -> String:
-	if not slot in ["Stock", "Sight"]: return "A gun can't do without its %s. Swap it for another" % (Guns.TITLE[slot] as String).to_lower()
+	if not slot in ["Stock", "Sight"] and not (slot == "Barrel" and Guns.spark(g.p.Chamber.g)): return "A gun can't do without its %s. Swap it for another" % (Guns.TITLE[slot] as String).to_lower()
 	if not g.p.has(slot): return ""
 	parts.append(g.p[slot]); g.p.erase(slot); save(); return ""
 ## Old gear breaks down into its parts.
