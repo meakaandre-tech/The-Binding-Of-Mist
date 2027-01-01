@@ -61,7 +61,8 @@ Open `project.godot` in Godot 4.8 and press F5.
 | `art/people.py` | Dresses the character models and gathers the animations they use |
 | `sfx.gd`, `fx.gd` | Sounds made in code, and chips, puffs and tracers |
 | `tests.gd`, `tests_combat.gd`, `gym.gd` | Movement, world and combat checks: `godot --headless --fixed-fps 120 --path . -- test`. The gym is a test course that only exists while they run |
-| `tests_smooth.gd` | Plays a routine and lists every sudden jump of the hands, gun, body and camera: run with `-- testsmooth` |
+| `tests_smooth.gd` | Plays a routine and lists every sudden jump of the hands, gun, body and camera: run with `--fixed-fps 60 -- testsmooth`. Add `rifle`, `female` or `outside` for the full gun, the other body, or the body as others see it |
+| `tests_poses.gd` | Takes pictures of both guns on both bodies in every pose and each part of loading, through your eyes and from the left, right and below: run with `--fixed-fps 60 --windowed --resolution 1280x720 -- testposes` |
 | `tests_net.sh`, `tests_net.gd` | 24 online checks with a real server and three players: `./tests_net.sh path/to/godot` |
 | `tour.gd` | Measures frame rates and saves pictures: run a build with `-- tour` |
 

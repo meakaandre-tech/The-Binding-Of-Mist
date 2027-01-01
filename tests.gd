@@ -14,9 +14,14 @@ func clear(): for a in ["fwd", "back", "left", "right", "jump", "dash", "crouch"
 func at(v: Vector3, yaw := 0.0): clear(); await f(2); p.teleport(v, yaw); await f(20)
 func sprint(): dn("fwd"); await f(6); up("fwd"); await f(6); dn("fwd"); await f(2)
 func ok(n: String, c: bool, d: Variant = ""): print(("PASS  " if c else "FAIL  ") + n + "   " + str(d)); if not c: fails += 1
+## Puts a gun in your hands, on one of the two bodies: the bare core, or the rifle with everything on it.
+func wear(full: bool, girl := false):
+	var W: Weapons = world.weapons; W.bag.guns = [Guns.rifle() if full else Guns.first()]; W.bag.using = 0; W.wear(); world.own.id = 5 if girl else 0; world.own.rebuild(); W.current = 1; W.ammo = W.st.mag # 5 wears the same clothes as 0
 func _ready():
 	p = world.player
+	if mode in ["testsmooth", "testposes"]: RenderingServer.render_loop_enabled = false; get_viewport().disable_3d = true # the first frames of the whole world are slow to draw, and nobody looks at them
 	if mode == "testsmooth": var ts = load("res://tests_smooth.gd").new(); ts.t = self; ts.world = world; add_child(ts); await f(30); ts.run(); return
+	if mode == "testposes": var tp = load("res://tests_poses.gd").new(); tp.t = self; tp.world = world; add_child(tp); await f(30); tp.run(); return
 	if mode.begins_with("shots"): _shots(); return
 	if mode in ["testbot", "testfuzz"]: var b = load("res://tests_bot.gd").new(); b.t = self; b.world = world; add_child(b); await f(10); b.call(mode.trim_prefix("test")); return
 	var cb = load("res://tests_combat.gd").new(); cb.t = self; cb.world = world; add_child(cb)
