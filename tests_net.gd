@@ -40,7 +40,7 @@ func a():
 		for q in c.members: if is_instance_valid(q) and not q.dead: q.hit(45, Vector3.ZERO, false)
 		if c.left() == 0: break
 		await sec(.3)
-	ok("Camp cleared", c.cleared and c.left() == 0); spot(0, 22); p.hp = 100
+	ok("Camp cleared", c.cleared and c.left() == 0); spot(0, 22); p.hp = 100; ok("Sees someone else get hit", await until(func(): return b.hits > 0, 20), "%d times" % b.hits)
 	ok("Sees the gun someone else built", await until(func(): return b.gear.Chamber == "pistol_1" and not b.gear.has("Barrel"), 15), b.gear)
 	ok("Someone can join late", await until(func(): return other("Cal") != null, 60)); ok("And leave", await until(func(): return other("Cal") == null, 25))
 	ok("The camp comes back", await until(func(): return world.camps[0].left() == 4 and not world.camps[0].cleared, 20)); print("READY")

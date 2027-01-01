@@ -12,6 +12,12 @@ const LEAN := .005              # radians for each m/s2
 const LEAN_DASH := .012
 const LEAN_MOST := .26
 const WALL_LEAN := .30          # away from a wall you run along
+# being hit. All of it is for show: it never moves your aim or you
+const HIT := 7.0                # how hard the chest is thrown, for an ordinary hit
+const HIT_HEAD := 9.0
+const HIT_MOST := .55           # radians
+const STUMBLE := 1.15           # hits harder than this make the knees give and throw the whole body
+const HIT_SEEN := .35           # how much of it is left through your own eyes
 const STEP := .20               # a foot moves when it is this far from where it should stand
 const SOFT := {"upperarm_l": .5, "lowerarm_l": .7, "hand_l": .6, "lowerarm_r": .12}
 # where the gun's sight sits, seen from the eyes: right, up, forward. And how the gun is turned: up, left, rolled left
@@ -64,6 +70,10 @@ var _way := 0.0
 var _back := false
 var _eye_at := Vector3.ZERO      # your eyes, seen from the body. Inside your own head the body stands back a little, so you never look into your chest
 var _lean := Spring.new(14, .9)
+var _chest := Spring.new(13, .65) # how far a hit has bent you: round which axis, in the body's own space
+var _nod := Spring.new(17, .60) # the same for the head, which is lighter
+var _knees := Spring.new(10, .80)
+var _blow := Vector3.BACK       # the way the last hit knocked you, seen from the skeleton
 var _gp := Spring.new(17, .75)
 var _gr := Spring.new(15, .62)
 var _soft := {}
@@ -134,11 +144,22 @@ func shot(force: float):
 	_gp.vel += Vector3(0, .25, -2.1) * force / sqrt(heavy) * (1 - .35 * aim); _gr.vel += Vector3(randf_range(3.2, 4.4), randf_range(-1.1, 1.1), randf_range(-1.2, 1.2)) * force / sqrt(heavy) * (1 - .55 * aim)
 func bump(p: Vector3, r := Vector3.ZERO): _gp.vel += p; _gr.vel += r
 
+## A hit. blow: see "struck" in player.gd. High hits snap the head, low ones take the legs, and every one twists you a little.
+func struck(blow: Vector3):
+	var flat := Vector3(blow.x, 0, blow.z).limit_length(2.0); var force := flat.length(); if force < .01 or not blow.is_finite(): return
+	var d := ry(-yaw) * flat; d = Vector3(-d.x, 0, -d.z); _blow = d; if dead: return
+	var over := Vector3.UP.cross(d); var high := smoothstep(.9, 1.5, blow.y); var low := 1 - smoothstep(.4, .9, blow.y)
+	_chest.vel += (over + Vector3.UP * randf_range(-.6, .6) * force) * HIT * (1 - .6 * low); _nod.vel += (over - Vector3.UP * randf_range(-.5, .5) * force) * HIT_HEAD * lerpf(.5, 1.1, high)
+	var much := maxf(0, force - STUMBLE) + low * .5; _knees.vel.x += much * 3.2; _lean.vel += flat / force * much * 4.5
+	bump(Vector3(-d.x * .5, -.5, d.z * .6) * force, Vector3(randf_range(-1.5, .5), randf_range(-1.2, 1.2), randf_range(-1.8, 1.8)) * force)
+	for b in _soft: _soft[b].vel += over * 5.0
+
 func update(dt: float):
 	dt = clampf(dt, .0001, .1); rotation = Vector3(0, yaw, 0); position = Vector3.ZERO; var flat := Vector3(speed.x, 0, speed.z); var sp := flat.length(); var local := ry(-yaw) * flat; var v := Vector3(-local.x, 0, -local.z) # the skeleton looks the other way
 	_slip.clear(); _events(dt); _armed = move_toward(_armed, 1.0 if gun_on else 0.0, dt * 6); _carry = lerpf(_carry, 1.0 if sprint and gun_on and load_t < 0 and away <= .02 else 0.0, ease_(11, dt)); var on_wall := wall != Vector3.ZERO and not ground and sp > 3; _wall_w = move_toward(_wall_w, 1.0 if on_wall else 0.0, dt * 6)
 	var sliding := state == Player.S.SLIDE; _air = move_toward(_air, 0.0 if ground or on_wall else 1.0, dt * (9.0 if ground else 7.0)); var crouch := clampf((Hero.TALL - leg) / .40, 0, 1); _moving = lerpf(_moving, clampf(sp / 1.3, 0, 1), ease_(12, dt))
 	_slid = move_toward(_slid, 1.0 if sliding else 0.0, dt * (6.5 if sliding else 4.5)); var lie := smoothstep(0, 1, _slid)
+	var seen := HIT_SEEN if inside else 1.0; var thrown := _bent(_chest.step(Vector3.ZERO, dt) * seen); var nodding := _bent(_nod.step(Vector3.ZERO, dt) * (0.0 if inside else 1.0)); var give := clampf(_knees.step(Vector3.ZERO, dt).x, -.02, .22) * seen * (1 - _air) * (1 - lie)
 	# 1 ---- the wheel: rolls with the ground, backwards when you walk backwards
 	var to := atan2(v.x, v.z) if sp > .4 else 0.0; _back = absf(to) > (1.5 if _back else 1.95) if sp > .4 else _back; if _back and sp > .4: to = wrapf(to + PI, -PI, PI)
 	if sliding: _back = false; to = atan2(v.x, v.z) # feet first, whichever way you look
@@ -156,7 +177,7 @@ func update(dt: float):
 	if on_wall: want += wall * WALL_LEAN
 	if want.length() > .0001: want *= LEAN_MOST * tanh(want.length() / LEAN_MOST) / want.length()
 	var tilt := _lean.step(want, dt) * (.35 if inside else 1.0); var t := ry(-yaw) * tilt; t = Vector3(-t.x, 0, -t.z); var lean := Basis(Vector3.UP.cross(t).normalized(), t.length()) if t.length() > .0005 else Basis()
-	var hips: int = _id.pelvis; var high := leg - lerpf(.035, .055, run) * _moving * (1 - _air) + bounce - _drop; 
+	var hips: int = _id.pelvis; var high := leg - lerpf(.035, .055, run) * _moving * (1 - _air) + bounce - _drop - give
 	if lie > 0: lean = Basis(lean.get_rotation_quaternion().slerp(_slope(), lie)); high = lerpf(high, (P.all.slide.hips as Vector3).y + .08 + _below, lie)
 	_G[0] = Transform3D(Basis(_q[0]), P.at[0]); _G[hips] = Transform3D(lean * ry(_turn * (1 - _air)) * _G[0].basis * Basis(_q[hips]), Vector3(0, high, -.045)); _q[hips] = (_G[0].basis.inverse() * _G[hips].basis).get_rotation_quaternion()
 	if dead: _die(dt); return
@@ -164,8 +185,8 @@ func update(dt: float):
 	# 3 ---- the back unwinds what the hips turned, bends with your look, and the head looks where you look
 	var hands := "gun" if gun_on else "sword"; for n in ["spine_02", "spine_03", "neck_01"]: _q[_id[n]] = (_q[_id[n]] as Quaternion).slerp((P.all.sword.q[_id[n]] as Quaternion).slerp(_gun_pose(n), _armed), lerpf(.85, .30, lie)) # upright, whatever the legs do
 	var wind := clampf(_turn, -.9, .9); var straight := lean.get_rotation_quaternion().inverse().slerp(Quaternion.IDENTITY, lerpf(.55 if not gun_on else .15, 1, lie)) # the chest gives back most of the lean
-	var bend := -pitch * (.25 if inside else 1.0); _back_bone("spine_01", ry(-wind * .35 * (1 - _air)) * rx(bend * .12)); _back_bone("spine_02", ry(-wind * .35 * (1 - _air)) * rx(bend * .20) * Basis(straight)); _back_bone("spine_03", ry(-wind * .30 * (1 - _air)) * rx(bend * .22)); _back_bone("neck_01", rx(-pitch * .18))
-	_back_bone("Head", Basis()); var look := rx(-pitch * .92) * Basis(sk.get_bone_global_rest(_id.Head).basis.get_rotation_quaternion()); var H: int = _id.Head; _G[H].basis = Basis(_G[H].basis.get_rotation_quaternion().slerp(look.get_rotation_quaternion(), .9)); _q[H] = (_G[P.up[H]].basis.inverse() * _G[H].basis).get_rotation_quaternion()
+	var bend := -pitch * (.25 if inside else 1.0); _back_bone("spine_01", _part(thrown, .25) * ry(-wind * .35 * (1 - _air)) * rx(bend * .12)); _back_bone("spine_02", _part(thrown, .35) * ry(-wind * .35 * (1 - _air)) * rx(bend * .20) * Basis(straight)); _back_bone("spine_03", _part(thrown, .40) * ry(-wind * .30 * (1 - _air)) * rx(bend * .22)); _back_bone("neck_01", rx(-pitch * .18))
+	_back_bone("Head", Basis()); var look := Basis(nodding) * rx(-pitch * .92) * Basis(sk.get_bone_global_rest(_id.Head).basis.get_rotation_quaternion()); var H: int = _id.Head; _G[H].basis = Basis(_G[H].basis.get_rotation_quaternion().slerp(look.get_rotation_quaternion(), .9)); _q[H] = (_G[P.up[H]].basis.inverse() * _G[H].basis).get_rotation_quaternion()
 	# the gun and the arms go wherever the head goes. Through your own eyes it is the other way round: your head has to be where the camera is, so the body moves
 	var brow: Vector3 = _G[H].origin + rx(-pitch) * Vector3(0, .09, .09)
 	if inside: var clear_ := .07 + .26 * smoothstep(.1, 1.1, -pitch); var up_ := clampf(eye - brow.y, 0, .45) * lie; position = ry(yaw) * Vector3(brow.x, 0, brow.z + clear_) + Vector3.UP * up_; brow = Vector3(brow.x, eye - up_, brow.z + clear_)
@@ -194,6 +215,8 @@ func _events(dt: float):
 			bump(Vector3(0, clampf(_fell * .09, -2.2, 0), 0), Vector3(clampf(_fell * .22, -4, 0), 0, 0))
 		_since = 0; _fell = 0
 
+static func _bent(v: Vector3) -> Quaternion: var a := v.length(); return Quaternion(v / a, HIT_MOST * tanh(a / HIT_MOST)) if a > .0005 else Quaternion.IDENTITY
+static func _part(q: Quaternion, share: float) -> Basis: return Basis(Quaternion.IDENTITY.slerp(q, share))
 func _bone(b: int): _G[b] = _G[P.up[b]] * Transform3D(Basis(_q[b]), P.at[b] + (_slip.get(b, Vector3.ZERO) as Vector3))
 func _back_bone(n: String, extra: Basis):
 	var b: int = _id[n]
@@ -319,7 +342,7 @@ func _grip(hands: String):
 	_fingers = hands
 
 func _die(dt: float):
-	_dead_t += dt; if _death == "": _death = P.deaths.pick_random()
+	_dead_t += dt; if _death == "": _death = P.falls["on" if _blow.z > 0 else "back"].pick_random() # hit from behind you fall on your face
 	var c := P.clip(_death, _dead_t); for b in P.bones: sk.set_bone_pose_rotation(b, c.q[b])
 	sk.set_bone_pose_position(_id.pelvis, _G[0].affine_inverse() * c.hips);
 

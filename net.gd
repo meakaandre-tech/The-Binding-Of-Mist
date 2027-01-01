@@ -13,7 +13,7 @@ const MOST_RATE := 2200.0       # and the most damage a second
 const BACK := 90.0              # a cleared camp comes back after this long
 
 enum { OFF, SERVER, CLIENT }
-enum { SHOT, SWING, DET }
+enum { SHOT, SWING, DET, HURT }
 
 static var note := ""           # shown after going back to your own world
 static var _used_args := false

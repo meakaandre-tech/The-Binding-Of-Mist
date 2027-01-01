@@ -128,7 +128,7 @@ func _ready():
 	_land(); _camp_spots(); foot.append_array(Town.footprints()); town = Town.new(); town.world = self; add_child(town); town.build(); nature = Nature.new(); nature.world = self; add_child(nature); nature.build(); _mist_and_light(); _grass()
 	hud = preload("res://hud.gd").new(); hud.world = self; add_child(hud)
 	sfx = Sfx.new(); sfx.world = self; add_child(sfx); fx = Fx.new(); fx.world = self; add_child(fx); fx.setup()
-	own = Avatar.new(); own.own = true; own.world = self; add_child(own); weapons = Weapons.new(); weapons.world = self; weapons.player = player; player.cam.add_child(weapons); view = View.new(); view.world = self; add_child(view); debug = DebugDraw.new(); debug.world = self; add_child(debug); player.died.connect(_on_died); pack = Inventory.new(); pack.world = self; add_child(pack); _make_camps()
+	own = Avatar.new(); own.own = true; own.world = self; add_child(own); player.struck.connect(func(blow): own.act(Net.HURT, blow); net.act(Net.HURT, blow)); weapons = Weapons.new(); weapons.world = self; weapons.player = player; player.cam.add_child(weapons); view = View.new(); view.world = self; add_child(view); debug = DebugDraw.new(); debug.world = self; add_child(debug); player.died.connect(_on_died); pack = Inventory.new(); pack.world = self; add_child(pack); _make_camps()
 	respawn(); net.start_from_args()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("testnet"): var tn = load("res://tests_net.gd").new(); tn.world = self; tn.mode = a; add_child(tn); continue

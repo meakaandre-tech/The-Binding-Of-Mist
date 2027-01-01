@@ -34,6 +34,7 @@ enum S { NORMAL, DASH, SLIDE, MANTLE, RIDE, CLIMB }
 
 signal moved(name: String)
 signal was_hurt(from: Vector3)
+signal struck(blow: Vector3)    # for the body: which way it knocks you, longer is harder. Up is how high it landed
 signal died
 
 var state := S.NORMAL
@@ -131,7 +132,8 @@ func end_sprint():
 func hurt(dmg: float, from: Vector3, push := 1.0):
 	if dead or _safe > 0 or state == S.DASH: return # a dash goes straight through attacks
 	hp -= dmg; _hurt_at = _clock; _safe = .35; was_hurt.emit(from); _snd.land.volume_db = -3; _snd.land.play()
-	var d := global_position - from; d.y = 0; d = d.normalized()
+	var d := global_position - from; var high := -d.y; d.y = 0; d = d.normalized()
+	struck.emit(d * clampf(push * .6 + dmg * .025, .4, 2.0) + Vector3.UP * (minf(high, 1.7) if high > .3 else 1.25)) # whoever swings at you stands on the ground, and hits your chest
 	if state in [S.RIDE, S.CLIMB]: _let_go(Vector3.ZERO)
 	if state != S.MANTLE: velocity += d * 5.5 * push + Vector3.UP * (2.5 * minf(push, 2.0) if is_on_floor() else 1.0)
 	if hp <= 0: hp = 0; dead = true; sprinting = false; died.emit()
