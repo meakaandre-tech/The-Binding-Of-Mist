@@ -18,4 +18,6 @@ a=np.array(Image.open(SRC+'uv_palette.png').convert('RGB')).astype(float)/255; p
 for i in range(a.shape[0]):
     for j in range(a.shape[1]):
         h,s,v=colorsys.rgb_to_hsv(*a[i,j]); a[i,j]=colorsys.hsv_to_rgb(.075,min(1,s*.92),min(1,v*1.02)) if s>.3 and .18<h<.5 else (colorsys.hsv_to_rgb(.60,.22,v*.95) if s<.15 else a[i,j]) # the greens become brass
-Image.fromarray((a*255).astype('uint8')).save(HERE+'/tex/kit/gun.png')
+def brass(c): # and so does every other bright colour: one pistol came with rainbow stripes
+    h,s,v=colorsys.rgb_to_hsv(*c); return colorsys.hsv_to_rgb(.075,min(.82,s),min(.95,.25+v*.62)) if s>.42 and not .02<h<.13 else c
+a=np.array([[brass(c) for c in r] for r in a]); Image.fromarray((a*255).astype('uint8')).save(HERE+'/tex/kit/gun.png')

@@ -1,6 +1,6 @@
 # The Binding of Mist
 
-A first-person online RPG in the making. Playable so far: every move, a world of meadow, pine forest, autumn wood and desert with a town, a climbing rope and two ziplines, and three skeleton camps to fight with a sword or a submachine gun, alone or online with up to 16 friends.
+A first-person online RPG in the making. Playable so far: every move, a world of meadow, pine forest, autumn wood and desert with a town, a climbing rope and two ziplines, and three skeleton camps to fight with a sword and guns you build from parts, alone or online with up to 16 friends.
 
 ## Install on Arch or CachyOS
 
@@ -42,10 +42,13 @@ Open `project.godot` in Godot 4.8 and press F5.
 | `arms.gd`, `gear.gd` | Your own arms in first person, moved by the library animations, and the sword and gun, put together from parts |
 | `hold.gd` | Locks both hands to the hold points of the gun's parts, whatever the animation does. The points are in `models/gun_holds.json`, made by `art/holds.py` |
 | `ease.gd` | Makes one animation flow into the next, for you, other players and skeletons |
+| `guns.gd` | Every number a gun part brings, random guns and their names. The place to tune guns |
+| `bag.gd`, `inventory.gd` | What you carry, and the screen E opens: editing guns, stats, loose parts |
 | `bullet.gd` | Rounds that fly from the tip of the barrel to the crosshair |
 | `net.gd`, `avatar.gd` | Online play: the server, joining, and how other players look |
 | `town.gd`, `art/town.py` | The first town, and the script that builds its houses from the village pack |
 | `art/skeleton.py`, `art/fights.py` | Rigs the skeleton, readies the weapons, and animates the attacks |
+| `art/gun_icons.py` | Draws the little pictures of parts in the inventory |
 | `art/people.py` | Dresses the character models and gathers the animations they use |
 | `sfx.gd`, `fx.gd` | Sounds made in code, and chips, puffs and tracers |
 | `tests.gd`, `tests_combat.gd`, `gym.gd` | Movement, world and combat checks: `godot --headless --fixed-fps 120 --path . -- test`. The gym is a test course that only exists while they run |

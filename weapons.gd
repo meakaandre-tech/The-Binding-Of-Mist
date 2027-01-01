@@ -14,6 +14,7 @@ const RANGE := 44.0             # rounds are spent after this
 const RATE := 8.0               # shots a second
 const MAG := 20
 const RELOAD := 1.5
+const BASH := .55
 # How far rounds stray from where the barrel points, in degrees. The crosshair opens to exactly this
 const SPREAD := {"still": .75, "aimed": .10, "moving": 1.1, "air": 1.3, "low": .7, "shot": .30, "most": 1.7, "settle": 5.0}
 
@@ -21,6 +22,10 @@ var world
 var player: Player
 var current := 0                # 0 sword, 1 rifle
 var ammo := MAG
+var bag := Bag.new()
+var st := Guns.stats(Guns.first())  # the numbers of the gun in hand, see guns.gd
+var _bash := 0.0                # a shove with the gun
+var _bashed := false
 var reload_t := 0.0
 var arms: Arms
 var _swing := {}                # the attack being played
@@ -69,7 +74,8 @@ const AT_SWORD := Vector3(0, 0, 0)
 const AT_GUN := Vector3(0, 0, 0)
 
 func _ready():
-	arms = Arms.new(); add_child(arms); arms.setup(world, world.net.look() if world.net else 0)
+	arms = Arms.new(); add_child(arms); if OS.get_cmdline_user_args().is_empty(): bag.saving = true; bag.load_save()
+	arms.setup(world, world.net.look() if world.net else 0, Guns.look(bag.gun())); _numbers(); ammo = st.mag; world.own.gear = Guns.look(bag.gun()); world.own.rebuild()
 	_flash = OmniLight3D.new(); _flash.light_color = Color(.4, 1, .9); _flash.omni_range = 6; _flash.light_energy = 0; _flash.position = Vector3(.2, -.1, -1.2); add_child(_flash)
 	# muzzle flash: a little star that lives for a few hundredths of a second
 	var sm := SurfaceTool.new(); sm.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -79,7 +85,13 @@ func _ready():
 	player.cam.near = .02 # so a gun stock right under your chin is not sliced off
 
 ## Wear what everyone else sees you wearing. Called again after joining a game.
-func dress(): arms.setup(world, world.net.look()); world.own.id = world.net.look(); world.own.rebuild()
+func dress(): arms.setup(world, world.net.look(), Guns.look(bag.gun())); world.own.gear = Guns.look(bag.gun()); world.own.id = world.net.look(); world.own.rebuild()
+
+## Take the gun that is chosen in the bag into your hands, with whatever has been changed on it.
+func wear():
+	var n := ammo; _numbers(); ammo = mini(n, st.mag); reload_t = 0; aim = 0; dress(); if ammo <= 0: ammo = 0
+	world.net.tell_gear()
+func _numbers(): st = Guns.stats(bag.gun())
 
 func busy() -> bool: return not _swing.is_empty() and (_wait or _st < _swing.end)
 func select(i: int):
@@ -93,6 +105,7 @@ func _physics_process(dt):
 	if Inp.tap("weapon1"): select(0)
 	if Inp.tap("weapon2"): select(1)
 	if Inp.tap("swap"): select(1 - current)
+	player.heft = clampf(1 - (st.weight - 3.2) * .03, .87, 1.05) if current == 1 else 1.0 # heavy guns slow you down
 	if current == 0: _melee(dt)
 	else: _gun(dt)
 
@@ -168,13 +181,17 @@ func _ray(a: Vector3, b: Vector3) -> Dictionary: return get_world_3d().direct_sp
 func _see(a: Vector3, b: Vector3) -> bool: return _ray(a, b).is_empty()
 
 func _gun(dt):
+	if _bash > 0: # shove them with the gun
+		_bash -= dt; if not _bashed and _bash < BASH - .14: _bashed = true; _shove()
+		if _bash > .12: return
+	elif Inp.tap("bash") and reload_t <= 0 and _swap < .3: _bash = BASH; _bashed = false; _ready_t = 0; world.sfx.play("swing", .6, 1.2); return
 	aim = move_toward(aim, 1.0 if Inp.held("aim") and reload_t <= 0 else 0.0, dt * 7)
 	if reload_t > 0:
-		var was := 1 - reload_t / RELOAD; reload_t -= dt; var now := 1 - reload_t / RELOAD
+		var was: float = 1 - reload_t / st.reload; reload_t -= dt; var now: float = 1 - reload_t / st.reload
 		for e in [[.02, "cloth", .35], [.05, "magout", .6], [.27, "cloth", .3], [.515, "magin", .8], [.60, "rack", .45], [.76, "cloth", .3]]: if was < e[0] and now >= e[0]: world.sfx.play(e[1], e[2])
-		if reload_t <= 0: ammo = MAG
+		if reload_t <= 0: ammo = st.mag
 		return
-	if (Inp.tap("reload") and ammo < MAG) or (ammo <= 0 and Inp.tap("attack")): reload_t = RELOAD; return
+	if (Inp.tap("reload") and ammo < st.mag) or (ammo <= 0 and Inp.tap("attack")): reload_t = st.reload; return
 	bloom = move_toward(bloom, 0, SPREAD.settle * dt) if _ready_t > .10 else bloom
 	if Inp.held("attack") and _shot_t <= 0 and ammo > 0 and _swap < .3:
 		_ready_t = minf(_ready_t, .3); _raise += dt; if _raise > .20 or _off_by() < 5.0: _fire() # out of a sprint the gun has to come up first
@@ -183,7 +200,7 @@ func _gun(dt):
 ## How far a round may stray right now, in degrees.
 func spread() -> float:
 	var S := SPREAD; var s: float = S.still + S.moving * clampf(player.hspeed() / 9.5, 0, 1.3) * (.4 if player.state == Player.S.SLIDE else 1.0) + (0.0 if player.is_on_floor() else S.air); if player._shape.height < 1.5: s *= S.low
-	return lerpf(s, S.aimed + s * .12, aim * aim * (3 - 2 * aim)) + bloom * (1 - .65 * aim)
+	return lerpf(s * st.spread, S.aimed * st.aimed + s * .12 * st.spread, aim * aim * (3 - 2 * aim)) + bloom * (1 - .65 * aim)
 ## The tip of the barrel and the way it points, exactly as you see it.
 func barrel() -> Array:
 	var c := player.cam.global_transform; if DisplayServer.get_name() == "headless": var a := c * Vector3(.22, -.16, -.8); return [a, (c * Vector3(0, 0, -maxf(_far, 4)) - a).normalized()]
@@ -191,17 +208,27 @@ func barrel() -> Array:
 func _off_by() -> float: var b := barrel(); return rad_to_deg((b[1] as Vector3).angle_to(player.cam.global_transform * Vector3(0, 0, -_far) - b[0]))
 
 func _fire():
-	_shot_t = 1.0 / RATE; ammo -= 1; _ready_t = 0
+	_shot_t = 1.0 / st.rate; ammo -= 1; _ready_t = 0
 	# the round leaves the tip of the barrel and flies to whatever is under the crosshair. The gun is held so that this is where the barrel points
-	var c := player.cam.global_transform; var o: Vector3 = c.origin; var ahead := -c.basis.z; var seen_ := Bullet.meets(world, o, o + ahead * RANGE); var at: Vector3 = seen_.get("at", o + ahead * RANGE); var from: Vector3 = barrel()[0]
+	var c := player.cam.global_transform; var o: Vector3 = c.origin; var ahead := -c.basis.z; var seen_ := Bullet.meets(world, o, o + ahead * st.range); var at: Vector3 = seen_.get("at", o + ahead * st.range); var from: Vector3 = barrel()[0]
 	if o.distance_to(at) < o.distance_to(from) + .4: from = o + ahead * .25 # nose to nose
 	var fly := from.distance_to(at) / Bullet.SPEED; var f := (at + Vector3.UP * .5 * Bullet.FALL * fly * fly - from).normalized()
-	var u := f.cross(Vector3.UP).normalized(); var w := tan(deg_to_rad(spread())) * sqrt(randf()); var t := randf() * TAU; f = (f + (u * cos(t) + u.cross(f) * sin(t)) * w).normalized()
 	var shut := _ray(o, from); if not shut.is_empty(): from = shut.position - (from - o).normalized() * .05 # the barrel is poking into a wall
-	Bullet.fire(world, from, f); var h := Bullet.meets(world, from, from + f * RANGE); world.sfx.play("shot", .42); world.net.act(Net.SHOT, h.get("at", from + f * RANGE)); bloom = minf(bloom + SPREAD.shot, SPREAD.most)
-	_muzzle.visible = true; _muzzle.position = player.cam.global_transform.affine_inverse() * muzzle(); _muzzle.rotation.z = randf() * TAU; _muzzle.scale = Vector3.ONE * randf_range(.45, .75); _kick_v += 52.0; _flash.light_color = Color(1, .72, .36); _flash.light_energy = 3.0
-	if ammo <= 0: reload_t = RELOAD
+	var u := f.cross(Vector3.UP).normalized(); var ended := from
+	for i in st.pellets:
+		var w := tan(deg_to_rad(spread())) * sqrt(randf()); var t := randf() * TAU; var g := (f + (u * cos(t) + u.cross(f) * sin(t)) * w).normalized(); var b := Bullet.fire(world, from, g); b.dmg = st.damage; b.far = st.range
+		if i == 0: ended = Bullet.meets(world, from, from + g * st.range).get("at", from + g * st.range)
+	var heavy: float = clampf(sqrt(st.damage * st.pellets / SHOT) / st.steady, .5, 2.4); world.sfx.play("shot", clampf(.34 + .08 * heavy, .3, .6), clampf(1.25 - .25 * heavy, .62, 1.2)); world.net.act(Net.SHOT, ended); bloom = minf(bloom + SPREAD.shot * clampf(heavy, .4, 1.6), SPREAD.most)
+	_muzzle.visible = true; _muzzle.position = player.cam.global_transform.affine_inverse() * muzzle(); _muzzle.rotation.z = randf() * TAU; _muzzle.scale = Vector3.ONE * randf_range(.45, .75); _kick_v += 52.0 * heavy; _flash.light_color = Color(1, .72, .36); _flash.light_energy = 3.0
+	if ammo <= 0: reload_t = st.reload
 
+func _shove():
+	var o: Vector3 = player.cam.global_position; var f: Vector3 = -player.cam.global_basis.z; var got := false
+	for g in get_tree().get_nodes_in_group("enemy"):
+		var d: Vector3 = g.centre() - o; if g.dead or d.length() > 2.7 or d.normalized().dot(f) < .55 or not _see(o, g.centre()): continue
+		g.hit(st.melee, f * Vector3(1, 0, 1) * 9 + Vector3.UP * 2, st.melee > 40); world.fx.burst(g.centre(), .8); got = true
+	if got: world.hud.mark(false); _shake = maxf(_shake, .012)
+	else: var h := _ray(o, o + f * 2.0); if not h.is_empty(): world.impact(h, 3, 3.0)
 func muzzle() -> Vector3: return barrel()[0]
 func _moment() -> float:
 	var m: Array = _swing.map
@@ -215,10 +242,10 @@ func _moment() -> float:
 
 func _process(dt):
 	for i in 2: _kick_v += (-400.0 * _kick - 36.0 * _kick_v) * dt * .5; _kick += _kick_v * dt * .5 # recoil is a spring: it jumps back and always returns to the same place
-	_flash.light_energy = lerpf(_flash.light_energy, 0, 1 - exp(-30 * dt)); _swap = move_toward(_swap, 0, dt * 3.6); shown = current if _swap < .5 else shown; _shake = lerpf(_shake, 0, 1 - exp(-11 * dt)); _view = _view.lerp(Vector3.ZERO, 1 - exp(-13 * dt)); player.cam.rotation = _view + Vector3(.0055 * _kick * (1 - .4 * aim), 0, 0); _ready_t += dt
-	player.cam.h_offset = randfn(0, 1) * _shake; player.cam.v_offset = randfn(0, 1) * _shake; player.zoom = lerpf(1.0, .72, aim * aim * (3 - 2 * aim))
-	_muzzle.visible = _muzzle.visible and _shot_t > 1.0 / RATE - .045
-	var eye_ := player.cam.global_transform; var seen_ := Bullet.meets(world, eye_.origin, eye_ * Vector3(0, 0, -RANGE)); var far: float = clampf(eye_.origin.distance_to(seen_.at), 3.0, RANGE) if not seen_.is_empty() else RANGE; _far = 1 / lerpf(1 / _far, 1 / far, 1 - exp(-18 * dt))
+	_flash.light_energy = lerpf(_flash.light_energy, 0, 1 - exp(-30 * dt)); _swap = move_toward(_swap, 0, dt * 3.6 * st.swap); shown = current if _swap < .5 else shown; _shake = lerpf(_shake, 0, 1 - exp(-11 * dt)); _view = _view.lerp(Vector3.ZERO, 1 - exp(-13 * dt)); player.cam.rotation = _view + Vector3(.0055 * _kick * (1 - .4 * aim), 0, 0); _ready_t += dt
+	player.cam.h_offset = randfn(0, 1) * _shake; player.cam.v_offset = randfn(0, 1) * _shake; player.zoom = lerpf(1.0, st.zoom, aim * aim * (3 - 2 * aim))
+	_muzzle.visible = _muzzle.visible and _ready_t < .045
+	var eye_ := player.cam.global_transform; var seen_ := Bullet.meets(world, eye_.origin, eye_ * Vector3(0, 0, -maxf(st.range, RANGE))); var far: float = clampf(eye_.origin.distance_to(seen_.at), 3.0, RANGE) if not seen_.is_empty() else RANGE; _far = 1 / lerpf(1 / _far, 1 / far, 1 - exp(-18 * dt))
 	on_target = _best(REACH, .90) != null if current == 0 else seen_.has("enemy")
 	var up_: bool = not player.dead; arms.visible = up_; arms.sword.visible = shown == 0; arms.gun.visible = shown == 1; if not up_ or DisplayServer.get_name() == "headless": return
 	_pose(dt); _draw_trail(dt)
@@ -241,15 +268,16 @@ func _pose(dt):
 		if _st <= over or not _swing.has("after"): arms.act(_swing.clip, _moment(), .09)
 		elif _st < _swing.all - .16: arms.act(_swing.after, _st - over, .16)
 		else: arms.act("", 0, .26)
-	elif gun and reload_t > 0: arms.act("Pistol_Reload", (1 - reload_t / RELOAD) * 1.63, .22)
+	elif gun and reload_t > 0: arms.act("Pistol_Reload", (1 - reload_t / st.reload) * 1.63, .22)
 	else: arms.act("", 0, .26)
 	# sway, bob and landing dip make the arms feel like yours
 	var rot := Vector2(player.rotation.y, player.head.rotation.x); var dr := Vector2(wrapf(rot.x - _last_rot.x, -PI, PI), rot.y - _last_rot.y); _last_rot = rot; _sway = _sway.lerp((dr / maxf(dt, .001) * .008).limit_length(.05), 1 - exp(-12 * dt)); var w := clampf(sp / 9.5, 0, 1) if floor_ and player.state == P.NORMAL else 0.0
 	var off := Vector3(cos(player._bob) * .010 * w + _sway.x * .4, absf(sin(player._bob)) * -.012 * w - _sway.y * .3 - player._dip * .2 + clampf(-player.velocity.y * .0018, -.015, .03) * (0.0 if floor_ else 1.0) - pow(sin(PI * _swap), 1.5) * .46, 0) * (1 - .8 * a); off.z += .032 * _kick * (1 - .4 * a)
 	if _wait and _hold > CHARGE * .5: off += Vector3(randfn(0, 1), randfn(0, 1), 0) * (.003 if _hold >= charge() else .0012) # trembling while it is held back
+	if _bash > 0 and gun: var bu := 1 - _bash / BASH; var push := sin(PI * minf(1, bu * 1.9)) if bu < .53 else 0.0; off += Vector3(-.05, .05, -.26) * push; _view.z = lerpf(_view.z, .02 * push, .3)
 	off += AT_GUN if gun else AT_SWORD; arms.place(off + _off, Vector3(1.5 * _kick * (1 - .6 * a) - 24 * pow(sin(PI * _swap), 1.5) - _sway.y * 20, _sway.x * 20, 0)); _off = Vector3.ZERO
 	arms.reach.aim = a if gun else 0.0; arms.reach.load_ = lerpf(arms.reach.load_, 1.0 if gun and reload_t > .12 else 0.0, 1 - exp(-9 * dt)); if _muzzle.visible: _muzzle.position = player.cam.global_transform.affine_inverse() * muzzle()
-	arms.reload((1 - reload_t / RELOAD) * 1.63 if gun and reload_t > 0 else -1.0)
+	arms.reload((1 - reload_t / st.reload) * 1.63 if gun and reload_t > 0 else -1.0)
 
 func _draw_trail(dt):
 	for q in _tp: q[2] += dt

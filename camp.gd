@@ -58,8 +58,8 @@ func alert():
 func left() -> int:
 	var n := 0; for g in members: if is_instance_valid(g) and not g.dead: n += 1
 	return n
-func lost(_g):
-	var online: bool = world.net.mode != Net.OFF
+func lost(g):
+	var online: bool = world.net.mode != Net.OFF; if not world.net.alone and not world.player.dead and world.player.global_position.distance_to(g.global_position) < 45: var got: String = world.weapons.bag.loot(left() == 0 and not cleared); if got != "": world.hud.feed(got) # everyone who was there finds something of their own
 	if left() == 0 and not cleared:
 		cleared = true; if online and world.player.global_position.distance_to(global_position) > 60: return
 		world.hud.toast("Camp cleared!" if online else "Camp cleared! This land is safe now."); world.sfx.play("clear", .5)

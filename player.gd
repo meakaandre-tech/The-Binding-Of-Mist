@@ -83,6 +83,7 @@ var _tilt := 0.0
 var _bob := 0.0
 var _eye := 1.62
 var _dip_v := 0.0
+var heft := 1.0                 # what you carry slows you down, see weapons.gd
 var _eye_v := 0.0
 var _cam_at := Vector3(0, 1.62, 0)
 var _cam_v := Vector3.ZERO
@@ -172,7 +173,7 @@ func _normal(dt, wish: Vector3):
 	if floor_now:
 		_coyote = COYOTE; _refresh_air()
 	var hv := Vector3(velocity.x, 0, velocity.z)
-	var target := SPRINT if sprinting else WALK
+	var target := (SPRINT if sprinting else WALK) * heft
 	if crouch and floor_now: target = CROUCH
 	if floor_now:
 		var slope := acos(clampf(get_floor_normal().y, -1, 1))

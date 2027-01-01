@@ -26,6 +26,7 @@ var _mesh: MeshInstance3D
 var _tree: AnimationTree
 var _sword: Node3D
 var _gun: Node3D
+var gear: Dictionary = Gear.PARTS   # which parts the gun in hand is made of
 var _hold: Hold
 var _tag: Label3D
 var _loco := ""
@@ -99,7 +100,7 @@ func _ready():
 	var sk: Skeleton3D = m.find_children("*", "Skeleton3D", true, false)[0]; sk.name = "Skeleton3D"; _sk = sk; _mesh = m.find_children("*", "MeshInstance3D", true, false)[0]; _mesh.extra_cull_margin = 1.0; var M := dress(world, look)
 	for i in _mesh.mesh.get_surface_count(): _mesh.set_surface_override_material(i, M[_mesh.mesh.surface_get_material(i).resource_name])
 	_build_tree(sk); _ease = Ease.new(); sk.add_child(_ease); _mix = ""; var hb := sk.find_bone("Head"); var hr := sk.get_bone_global_rest(hb); _brow = hr.affine_inverse() * Transform3D(Basis(), hr.origin + Vector3(0, .09, .09)); _face = BoneAttachment3D.new(); _face.bone_name = "Head"; sk.add_child(_face)
-	_sword = Gear.sword(world); _gun = Gear.gun(world); Gear.hold(sk, _sword, "hand_r"); _hold = Hold.new(); _hold.free = .06; _hold.setup(sk, _gun, look)
+	_sword = Gear.sword(world); _gun = Gear.gun(world, false, gear); Gear.hold(sk, _sword, "hand_r"); _hold = Hold.new(); _hold.free = .06; _hold.setup(sk, _gun, look)
 	if own:
 		var legs: MeshInstance3D = _mesh.duplicate(); legs.mesh = part(_mesh.mesh, sk, "legs"); _mesh.get_parent().add_child(legs); legs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; for i in legs.mesh.get_surface_count(): legs.set_surface_override_material(i, M[legs.mesh.surface_get_material(i).resource_name])
 		_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; for n in [_sword, _gun]: for i in n.find_children("*", "MeshInstance3D", true, false): i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY

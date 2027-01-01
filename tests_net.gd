@@ -41,6 +41,7 @@ func a():
 		if c.left() == 0: break
 		await sec(.3)
 	ok("Camp cleared", c.cleared and c.left() == 0); spot(0, 22); p.hp = 100
+	ok("Sees the gun someone else built", await until(func(): return b.gear.Chamber == "pistol_1" and not b.gear.has("Barrel"), 15), b.gear)
 	ok("Someone can join late", await until(func(): return other("Cal") != null, 60)); ok("And leave", await until(func(): return other("Cal") == null, 25))
 	ok("The camp comes back", await until(func(): return world.camps[0].left() == 4 and not world.camps[0].cleared, 20)); print("READY")
 	await sec(60); ok("Notices the server closing", false); get_tree().quit()
@@ -48,6 +49,7 @@ func b():
 	ok("Joins the server", await until(func(): return other("Abe") != null, 90)); var m := other("Abe"); spot(0, 26); var gone := Net.now()
 	Input.action_press("fwd"); while Net.now() - gone < 9: p.rotation.y += .9 * get_process_delta_time(); await get_tree().process_frame
 	Input.action_release("fwd"); ok("Sees and hears shots", await until(func(): return m.shots >= 7, 6), "%d of 10" % m.shots)
+	var mine := Guns.first(); mine.p.Chamber = Guns.part("Chamber", "pistol_1"); mine.p.erase("Barrel"); var bag: Bag = world.weapons.bag; bag.add_gun(mine); bag.using = bag.guns.size() - 1; world.weapons.wear() # everyone should see this one now
 	var c: Camp = world.camps[1]; var o := c.global_position; spot(o.x + 7, o.z); p.hp = 100; var rock := [false]
 	ok("Skeletons hurt you", await until(func(): rock[0] = rock[0] or get_tree().get_nodes_in_group("shot").size() > 0; return p.hp < 99, 15), p.hp)
 	await until(func(): rock[0] = rock[0] or get_tree().get_nodes_in_group("shot").size() > 0; p.hp = maxf(p.hp, 60); return rock[0], 20); ok("Arrows and axes show up", rock[0]); spot(4, 24); p.hp = 100
