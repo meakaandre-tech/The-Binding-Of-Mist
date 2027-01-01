@@ -44,6 +44,15 @@ jobs:
           curl -fsSL -o g.zip $base/Godot_v${GODOT}_linux.x86_64.zip && unzip -qo g.zip && mv Godot_v${GODOT}_linux.x86_64 godot && rm g.zip
           curl -fsSL -o t.tpz $base/Godot_v${GODOT}_export_templates.tpz && unzip -qoj t.tpz templates/version.txt templates/linux_release.x86_64 && rm t.tpz
 
+      - name: Files that can't be shared # from the private repository. Without the secret the game is built with its older poses
+        env:
+          TOKEN: ${{ secrets.PRIVATE_ASSETS }}
+        run: |
+          if [ -z "$TOKEN" ]; then echo "::warning::PRIVATE_ASSETS is not set, building without the soldier animations"; exit 0; fi
+          git clone -q --depth 1 "https://x-access-token:$TOKEN@github.com/meakaandre-tech/binding-of-mist-private" /tmp/private
+          cp -r /tmp/private/models/. models/
+          test -s models/soldier.res
+
       - name: Test and export
         run: |
           export HOME=/root
@@ -55,6 +64,7 @@ jobs:
           timeout 400 ./tests_net.sh /opt/godot/godot 0.12,0.04,0.05
           /opt/godot/godot --headless --path . --export-release Linux "$PWD/build/binding-of-mist.x86_64"
           test -s build/binding-of-mist.x86_64
+          if [ -f models/soldier.res ]; then grep -qa "models/soldier.res" build/binding-of-mist.x86_64; fi
 
       - name: Package
         run: |
