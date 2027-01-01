@@ -124,7 +124,7 @@ func _ready():
 	M.bone = pm.call(Color(1, .93, .76), Color(.66, .46, .44), {"gloss": .5}); M.cloth = pm.call(Color(.98, .80, .46), Color(.62, .32, .30), {"gloss": .1, "strokes": .8, "scale": .5}); M.cloth2 = pm.call(Color(.96, .34, .32), Color(.44, .10, .30), {"gloss": .1, "strokes": .8, "scale": .5}); M.grass_bit = pm.call(Color(.45, .84, .42), Color(.10, .42, .30), {"gloss": .1, "strokes": .2}); M.fire = sh("fire")
 	mats = M; M.sand = pm.call(Color(.98, .74, .42), Color(.72, .40, .26), {"gloss": .1, "strokes": .2})
 	for k in ["gun", "weapon"]: view_mats[k] = (M[k] as ShaderMaterial).duplicate(); view_mats[k].set_shader_parameter("view", true); view_mats[k].set_shader_parameter("lit", Color(.92, .92, .90)); view_mats[k].set_shader_parameter("shade", Color(.80, .80, .92))
-	player = Player.new(); add_child(player); net = Net.new(); net.name = "Net"; net.world = self; add_child(net)
+	player = Player.new() if Hero.OLD in OS.get_cmdline_user_args() else Hero.new(); add_child(player); net = Net.new(); net.name = "Net"; net.world = self; add_child(net)
 	_land(); _camp_spots(); foot.append_array(Town.footprints()); town = Town.new(); town.world = self; add_child(town); town.build(); nature = Nature.new(); nature.world = self; add_child(nature); nature.build(); _mist_and_light(); _grass()
 	hud = preload("res://hud.gd").new(); hud.world = self; add_child(hud)
 	sfx = Sfx.new(); sfx.world = self; add_child(sfx); fx = Fx.new(); fx.world = self; add_child(fx); fx.setup()

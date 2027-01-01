@@ -159,7 +159,7 @@ func swing(big: bool): _swing = 0; _heavy = big; _left = not _left and not _heav
 func _process(dt):
 	if own:
 		var p: Player = world.player; dead = p.dead; visible = not dead or world.view.on; if not visible or DisplayServer.get_name() == "headless": return
-		var W: Weapons = world.weapons; _swing += dt; velocity = p.velocity; pitch = p.head.rotation.x; state = p.state; _flags = (2 if p.is_on_floor() else 0) | (4 if p._shape.height < 1.5 else 0) | (8 if W.current == 1 else 0) | (16 if W.reload_t > 0 else 0)
+		var W: Weapons = world.weapons; _swing += dt; velocity = p.velocity; pitch = p.head.rotation.x; state = p.state; _flags = (2 if p.grounded() else 0) | (4 if p.low() else 0) | (8 if W.current == 1 else 0) | (16 if W.reload_t > 0 else 0)
 		pose(dt, p.rotation.y)
 		# the camera rides on your own face: hand the player the place between the eyes, and move the body along with whatever part of that it can't follow
 		var brow := Basis(Vector3.UP, PI) * (_face.transform * _brow.origin); var eyes := Basis(Vector3.UP, _way) * brow; p.face = Basis(Vector3.UP, -p.rotation.y) * eyes; eyes = _rig.basis * brow # through your own eyes the head stays put and the legs lean away from it

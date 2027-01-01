@@ -115,6 +115,8 @@ func say(s: String, snd := "", pitch := 1.0):
 	moved.emit(s)
 	if snd != "": _snd[snd].pitch_scale = pitch * randf_range(.93, 1.07); _snd[snd].play()
 
+func grounded() -> bool: return is_on_floor()
+func low() -> bool: return _shape.height < 1.5
 func hspeed() -> float: return Vector2(velocity.x, velocity.z).length()
 
 func teleport(p: Vector3, yaw := 0.0):

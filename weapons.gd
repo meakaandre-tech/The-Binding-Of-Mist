@@ -135,7 +135,7 @@ func _melee(dt):
 
 func _step_in(): # small step towards whoever you are aiming at
 	var g := _best(4.6, .86)
-	if g and player.is_on_floor(): var d: Vector3 = g.global_position - player.global_position; d.y = 0; if d.length() > 1.9: player.velocity += d.normalized() * minf(6.0, d.length() * 1.9); player.lunge_t = .12
+	if g and player.grounded(): var d: Vector3 = g.global_position - player.global_position; d.y = 0; if d.length() > 1.9: player.velocity += d.normalized() * minf(6.0, d.length() * 1.9); player.lunge_t = .12
 
 func _begin(n: String):
 	_swing = SWINGS[n].duplicate(); _swing.name = n; _st = 0; _ready_t = 0; _burst_done = false; _wait = false; world.net.act(Net.SWING, Vector3(1 if n == "heavy" else 0, 0, 0)); world.own.swing(n == "heavy")
@@ -172,7 +172,7 @@ func _strike():
 		var h := _ray(o, o + f * REACH)
 		if not h.is_empty(): world.impact(h)
 		if not h.is_empty(): _stop = .05; _shake = maxf(_shake, .010)
-	if n == "heavy" and got == 0 or n == "heavy" and player.is_on_floor(): # slam the ground
+	if n == "heavy" and got == 0 or n == "heavy" and player.grounded(): # slam the ground
 		var a := o + flat * 2.0; var gr := _ray(a, a + Vector3.DOWN * 3.2)
 		if not gr.is_empty(): world.fx.ring(gr.position, 11); world.sfx.at("thud", gr.position, .8, .6); _shake = maxf(_shake, .022)
 	if n == "sprint": player.end_sprint()
@@ -199,7 +199,7 @@ func _gun(dt):
 
 ## How far a round may stray right now, in degrees.
 func spread() -> float:
-	var S := SPREAD; var s: float = S.still + S.moving * clampf(player.hspeed() / 9.5, 0, 1.3) * (.4 if player.state == Player.S.SLIDE else 1.0) + (0.0 if player.is_on_floor() else S.air); if player._shape.height < 1.5: s *= S.low
+	var S := SPREAD; var s: float = S.still + S.moving * clampf(player.hspeed() / 9.5, 0, 1.3) * (.4 if player.state == Player.S.SLIDE else 1.0) + (0.0 if player.grounded() else S.air); if player.low(): s *= S.low
 	return lerpf(s * st.spread, S.aimed * st.aimed + s * .12 * st.spread, aim * aim * (3 - 2 * aim)) + bloom * (1 - .65 * aim)
 ## The tip of the barrel and the way it points, exactly as you see it.
 func barrel() -> Array:
@@ -252,7 +252,7 @@ func _process(dt):
 
 ## What your arms are doing right now.
 func _pose(dt):
-	var P := Player.S; var floor_ := player.is_on_floor(); var sp := player.hspeed(); var a := aim * aim * (3 - 2 * aim); var gun := shown == 1; var calm := _ready_t > .45 and reload_t <= 0 and aim < .1 and _swing.is_empty()
+	var P := Player.S; var floor_ := player.grounded(); var sp := player.hspeed(); var a := aim * aim * (3 - 2 * aim); var gun := shown == 1; var calm := _ready_t > .45 and reload_t <= 0 and aim < .1 and _swing.is_empty()
 	# standing, running, climbing
 	if player.state == P.MANTLE: arms.base("ClimbUp_1m", 1.4)
 	elif player.sprinting and player.state == P.NORMAL and sp > 7 and floor_ and calm: arms.base("Sprint_Loop", clampf(sp / 9.5, .8, 1.3))
