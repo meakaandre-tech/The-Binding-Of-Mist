@@ -21,10 +21,20 @@ const BARE := {"best": 18.0, "steady": .78, "quick": 1.14} # without a stock: we
 const FED := ["pistol_6", "flamethrower", "rifle_4", "smg_2", "smg_4", "smg_7", "smg_8", "sniper_3"] # stocks that carry a magazine too, see art/gun_mags.py
 const EXTRA := [.5, .15, .3]      # what that is worth: more rounds, longer to reload, kg
 # the name of every line of guns. All its parts carry it
-const LINE := {"rifle_1": "Ironjaw", "rifle_2": "Razorback", "rifle_3": "Bonesaw", "rifle_4": "Juggernaut", "rifle_5": "Direwolf", "rifle_6": "Stagheart", "rifle_7": "Mistwalker",
+const LINE := {"rifle_1": "Ironjaw", "rifle_2": "Razorback", "rifle_3": "Gravetick", "rifle_4": "Juggernaut", "rifle_5": "Direwolf", "rifle_6": "Stagheart", "rifle_7": "Sunlance",
 	"pistol_1": "Copperhead", "pistol_2": "Nightjar", "pistol_3": "Jackdaw", "pistol_4": "Bloodhound", "pistol_5": "Stiletto", "pistol_6": "Wasp", "shotgun_1": "Stormdoor", "shotgun_2": "Graveknock",
 	"sniper_1": "Skybreaker", "sniper_2": "Widowmaker", "sniper_3": "Hollow King", "flamethrower": "Hellkettle", "smg_1": "Buzzsaw", "smg_2": "Locust", "smg_3": "Ravager", "smg_4": "Ratcatcher", "smg_5": "Twinfang",
 	"smg_6": "Faithful", "smg_7": "Spitfire", "smg_8": "Mantis", "smg_9": "Thunderjack", "smg_10": "Hornet"}
+# cores that don't fire bullets at all. core: the same numbers as in CORE, far: how far they reach, blast: how wide they blow up. How each one works is in weapons.gd and payload.gd
+const MODE := {
+	"rifle_4": {"m": "missile", "n": "Missile launcher", "d": "Rockets that bend towards enemies. The blast can launch you too", "core": [125.0, 1.15, 8.5, 1, .4, 3.0], "far": 85.0, "blast": 3.8},
+	"shotgun_1": {"m": "grenade", "n": "Grenade launcher", "d": "Lobs grenades that bounce, and blow up when they touch an enemy", "core": [95.0, 1.7, 5.4, 1, .6, 2.1], "far": 60.0, "blast": 3.4},
+	"rifle_3": {"m": "sticky", "n": "Sticky bomb launcher", "d": "Bombs stick to anything. Right mouse sets them all off", "core": [88.0, 2.4, 4.6, 1, .6, 2.3], "far": 60.0, "blast": 3.4},
+	"smg_1": {"m": "saw", "n": "Saw launcher", "d": "Spinning blades that cut through enemies and bounce off walls", "core": [44.0, 3.3, 2.6, 1, .4, 1.8], "far": 60.0},
+	"rifle_7": {"m": "beam", "n": "Laser gun", "d": "One steady beam for as long as you hold the trigger", "core": [17.0, 14.0, .5, 1, .1, 2.2], "far": 50.0},
+	"sniper_1": {"m": "rail", "n": "Railgun", "d": "Hold to charge. Goes through everyone in a line", "core": [150.0, .9, 5.6, 1, .1, 3.0], "far": 95.0},
+	"sniper_3": {"m": "bow", "n": "Bow", "d": "Hold to draw, let go to shoot. A full draw flies faster and hits harder", "core": [135.0, 1.1, 4.6, 1, .2, 2.0], "far": 95.0},
+	"flamethrower": {"m": "flame", "n": "Flamethrower", "d": "Burns everyone in front of you", "core": [11.0, 14.0, .55, 1, 1.5, 2.4], "far": 10.5}}
 # what a part can do besides its numbers. d: what it says, v: how strong at each quality, c: its colour, w: what it calls the gun
 const FX := {
 	"ember": {"s": "Chamber", "n": "Emberheart", "d": "Hits set enemies on fire for %d%% extra damage", "v": [25, 30, 40, 50, 65], "c": Color(1.0, .42, .12), "w": ["Hellfire", "Ashen", "Burning", "Cinderborn"]},
@@ -45,6 +55,8 @@ const FX := {
 const ODDS := [0.0, .30, .70, 1.0, 1.0] # how often a part of each quality has one
 static var _has: Dictionary     # which parts exist, by slot
 
+## How a core fires: "gun" for plain bullets, or one of the special ways.
+static func mode_of(g: String) -> String: return MODE[g].m if MODE.has(g) else "gun"
 static func family(g: String) -> String: return g.get_slice("_", 0)
 static func pool(slot: String) -> Array:
 	if _has.is_empty():
@@ -68,9 +80,10 @@ static func _base(p: Dictionary) -> Array: return FIRST[p.s] if p.g == "smg_6" e
 static func _own(p: Dictionary, i: int) -> float: return 1.0 if p.g == "smg_6" else 1.0 + .10 * (((p.g + p.s + str(i)).hash() % 1000) / 500.0 - 1.0)
 ## Everything the parts add up to.
 static func stats(gun: Dictionary) -> Dictionary:
-	var P: Dictionary = gun.p; var c: Dictionary = P.Chamber; var C := _base(c); var k := lift(c); var fused: bool = c.g in FUSED; var b: Dictionary = c if fused or not P.has("Barrel") else P.Barrel; var B: Array = BARREL[family(c.g)] if b == c else _base(b); var o := {}
+	var P: Dictionary = gun.p; var c: Dictionary = P.Chamber; var C: Array = MODE[c.g].core if MODE.has(c.g) else _base(c); var k := lift(c); var fused: bool = c.g in FUSED; var b: Dictionary = c if fused or not P.has("Barrel") else P.Barrel; var B: Array = BARREL[family(c.g)] if b == c else _base(b); var o := {}
 	o.damage = C[0] * _own(c, 0) * k; o.rate = C[1] * _own(c, 1) * (1 + (k - 1) * .35); o.size = C[2]; o.pellets = int(C[3]); var kg: float = C[5] + B[2]
 	o.range = minf(B[0] * _own(b, 0) * lift(b), MOST_RANGE - 8); o.spread = C[4] * B[1] * _own(b, 1) / lift(b)
+	o.mode = mode_of(c.g); o.blast = 0.0; if MODE.has(c.g): o.range = minf(MODE[c.g].far * _own(b, 0) * lift(b), MOST_RANGE - 8); o.blast = MODE[c.g].get("blast", 0.0)
 	var G := _base(P.Grip) if P.has("Grip") else [.9, .2]; var quick: float = G[0] * (_own(P.Grip, 0) * lift(P.Grip) if P.has("Grip") else 1.0); kg += G[1]
 	if P.has("Stock"): var S := _base(P.Stock); o.melee = S[0] * _own(P.Stock, 0) * lift(P.Stock); o.steady = S[1] * lift(P.Stock); kg += S[2]
 	else: o.melee = BARE.best; o.steady = BARE.steady; quick *= BARE.quick
@@ -79,7 +92,7 @@ static func stats(gun: Dictionary) -> Dictionary:
 	o.mag = clampi(roundi(room / o.size), 1, 150); o.reload = clampf(slow / quick, .7, 3.2); o.swap = quick; o.fx = {}
 	for s in P: if P[s].x != "": o.fx[P[s].x] = power(P[s]) * (1.0 if P[s].x in ["bounce", "lance", "leech", "quake"] else .01)
 	var Z := _base(P.Sight) if P.has("Sight") else [.84, 1.35, 0.0]; o.zoom = Z[0]; o.aimed = Z[1] / (lift(P.Sight) if P.has("Sight") else 1.0); kg += Z[2]
-	o.weight = kg; o.dps = o.damage * o.pellets * o.rate; o.kind = KIND[family(c.g)] if c.g != "smg_6" else "SMG"; return o
+	o.weight = kg; o.dps = o.damage * o.pellets * o.rate; o.kind = MODE[c.g].n if MODE.has(c.g) else KIND[family(c.g)]; return o
 ## The average quality, for its colour and name.
 static func grade(gun: Dictionary) -> int:
 	var t := 0.0

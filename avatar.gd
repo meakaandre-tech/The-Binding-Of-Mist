@@ -129,9 +129,20 @@ func _build_tree(sk: Skeleton3D):
 func heard(e: Array): clock.heard(e[0]); track.add(e)
 func newest() -> Vector3: return track.q[-1][1] if not track.q.is_empty() else global_position
 func hurt(dmg: float, from: Vector3, push := 1.0): if not dead: world.net.hurt_player(id, dmg, from, push)
+## Shows a shot of whatever this player is holding. v: where it ended, or how fast it left for things that fly.
+func _shoot(a: Vector3, v: Vector3):
+	var m := Guns.mode_of(gear.Chamber)
+	match m:
+		"missile", "grenade", "sticky", "saw", "bow": var q := Payload.fire(world, m if m != "bow" else "arrow", a, v.limit_length(90), self); q.mine = false; q.blast = Guns.MODE[gear.Chamber].get("blast", 3.0); world.sfx.at("rocket" if m == "missile" else "twang" if m == "bow" else "thunk", a, .7)
+		"beam": world.fx.beam(self, a, v, "last", .030, .14); world.sfx.at("beam", a, .35)
+		"rail": world.fx.beam(self, a, v, "chill", .075, .40); world.sfx.at("rail", a, .9)
+		"flame": var d := (v - a).limit_length(11); for i in 7: world.fx.flame(a + d * randf_range(.02, .20), d * randf_range(1.7, 3.2) + Vector3(randfn(0, .9), randfn(0, .6), randfn(0, .9)), 1.1)
+		_: Bullet.show_from(world, a, v); world.sfx.at("shot", a, .55)
 func act(what: int, v: Vector3):
+	if what == Net.DET: for q in world.get_tree().get_nodes_in_group("payload"): if q.whose == self and q.what == "sticky": q.boom()
+	if what == Net.DET: return
 	if what == Net.SHOT:
-		shots += 1; var a: Vector3 = _gun.global_transform * (_gun.get_meta("muzzle") as Vector3); Bullet.show_from(world, a, v); world.sfx.at("shot", a, .55)
+		shots += 1; var a: Vector3 = _gun.global_transform * (_gun.get_meta("muzzle") as Vector3); _shoot(a, v)
 	elif what == Net.SWING: swing(v.x > .5); world.sfx.at("heavy" if _heavy else "swing", global_position + Vector3.UP, .7)
 
 func swing(big: bool): _swing = 0; _heavy = big; _left = not _left and not _heavy

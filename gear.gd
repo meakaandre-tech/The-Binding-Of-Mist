@@ -23,7 +23,7 @@ static func gun(world, view := false, parts := PARTS) -> Node3D:
 	var n := Node3D.new(); n.name = "GunHeld"; var at := {"Chamber": Vector3.ZERO}; var seats: Dictionary = _fit.fit[parts.Chamber]
 	for k in ["Chamber", "Barrel", "Grip", "Stock", "Sight", "Foregrip"]:
 		if not parts.has(k): continue
-		var from: String = parts[k]; var i := MeshInstance3D.new(); i.name = k; i.mesh = _mesh["%s_%s" % [from, k]]; n.add_child(i)
+		var from: String = parts[k]; var i := MeshInstance3D.new(); i.name = k; i.set_meta("g", from); i.mesh = _mesh["%s_%s" % [from, k]]; n.add_child(i)
 		if k == "Foregrip": var own: Dictionary = _joins[from].joins; at[k] = (at.Barrel if at.has("Barrel") else Vector3.ZERO) + v3(own.Foregrip) - v3(own.Barrel) # it hangs under the barrel it was made for
 		elif k != "Chamber":
 			var q: Array = seats[k][from]; at[k] = v3(q)
@@ -36,8 +36,26 @@ static func gun(world, view := false, parts := PARTS) -> Node3D:
 				var u: Array = _mags.stocks[from]; var need: float = .045 - (at.Stock.z + u[0] - at.Grip.z - _mags.handles[parts.Grip].rear)
 				if need > 0 and need <= u[1]: m.position.z += need
 				elif need > 0: m.transform = Transform3D(Basis(Vector3(0, 0, 1), PI / 2) * Basis.from_scale(Vector3(1, .62, 1)), at.Stock + Vector3(u[3], u[4], 0)) * Transform3D(Basis(), Vector3(0, -u[2], 0))
+	if Guns.mode_of(parts.Chamber) == "bow": _bow(n, at)
 	var tip: String = "Barrel" if at.has("Barrel") else "Chamber"; n.set_meta("at", at); n.set_meta("parts", parts); n.set_meta("muzzle", at[tip] + v3(_joins[parts[tip]].muzzle))
-	n.set_meta("eye", at.Sight + v3(_joins[parts.Sight].eye) if at.has("Sight") else Vector3(0, (_mesh["%s_Chamber" % parts.Chamber] as Mesh).get_aabb().end.y + .02, 0)); _paint(n, world.view_mats.gun if view else world.mats.gun, view); return n
+	n.set_meta("eye", at.Sight + v3(_joins[parts.Sight].eye) if at.has("Sight") else Vector3(0, (_mesh["%s_Chamber" % parts.Chamber] as Mesh).get_aabb().end.y + .02, 0)); _paint(n, world.view_mats.gun if view else world.mats.gun, view); if n.has_node("FittingArrow"): n.get_node("FittingArrow").material_override = world.view_mats.weapon if view else world.mats.weapon
+	return n
+const TIP := Vector3(.265, .0, .085) # the end of a limb, from where they meet
+const PALE := Vector2(0.025, 0.415)
+## Limbs, a string and the arrow in the barrel, for the bow core.
+static func _bow(n: Node3D, at: Dictionary):
+	var z := (_mesh["%s_Chamber" % "sniper_3"] as Mesh).get_aabb().position.z + .035; var o := Vector3(0, -.004, z); n.set_meta("bow", o)
+	for s in [-1.0, 1.0]: var l := MeshInstance3D.new(); l.name = "FittingLimb" + ("R" if s > 0 else "L"); l.mesh = _tint(Kit.tube(Kit.curve([o, o + Vector3(.11 * s, 0, -.012), o + Vector3(.205 * s, 0, .030), o + Vector3(TIP.x * s, TIP.y, TIP.z)], 14), [.021, .021, .020, .020, .019, .018, .017, .016, .015, .014, .013, .012, .011, .010, .008], 8), STEEL); n.add_child(l)
+	for s in ["FittingString0", "FittingString1"]: var q := MeshInstance3D.new(); q.name = s; q.mesh = _tint(Kit.cyl(.0032, 1.0, .001, 6), PALE); n.add_child(q)
+	var a := MeshInstance3D.new(); a.name = "FittingArrow"; a.mesh = Arsenal.mesh("Piercing_Arrow"); n.add_child(a); n.set_meta("front", (at.Barrel + v3(_joins[n.get_node("Barrel").get_meta("g")].muzzle)).z if at.has("Barrel") else z); draw(n, 0.0, true)
+## Pulls the string back. u: 0 at rest, 1 fully drawn
+static func draw(n: Node3D, u: float, arrow: bool):
+	if not n.has_meta("bow"): return
+	var o: Vector3 = n.get_meta("bow"); var mid := o + Vector3(0, 0, TIP.z + .20 * u)
+	for i in 2: var a := o + Vector3(TIP.x * (1 if i == 1 else -1), TIP.y, TIP.z); var L := mid - a; (n.get_node("FittingString%d" % i) as Node3D).transform = Transform3D(Kit.X(Vector3.ZERO, L).basis.scaled_local(Vector3(1, L.length(), 1)), (a + mid) * .5)
+	var w: MeshInstance3D = n.get_node("FittingArrow"); w.visible = arrow; var b := w.mesh.get_aabb(); w.transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3(0, 0, n.get_meta("front") - .13 + .10 * u + b.end.y))
+static func _tint(src: Mesh, uv_: Vector2) -> Mesh:
+	var a := src.surface_get_arrays(0); var uv := PackedVector2Array(); uv.resize(a[Mesh.ARRAY_VERTEX].size()); uv.fill(uv_); a[Mesh.ARRAY_TEX_UV] = uv; a[Mesh.ARRAY_COLOR] = null; a[Mesh.ARRAY_TEX_UV2] = null; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); return m
 ## A small block of dark steel with bevelled edges, painted from the same palette as the guns.
 static func _fitting(s: Vector3) -> Mesh:
 	var src := Kit.rbox(s, minf(.003, s[s.min_axis_index()] * .3)).surface_get_arrays(0); var a := []; a.resize(Mesh.ARRAY_MAX); for k in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_INDEX]: a[k] = src[k]

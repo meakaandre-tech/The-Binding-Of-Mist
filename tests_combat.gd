@@ -124,7 +124,7 @@ func run() -> bool:
 			n_.free()
 	var miss := []; for c_ in Guns.pool("Chamber"): for s_ in Guns.SLOTS: if s_ != "Chamber" and not (s_ == "Barrel" and c_ in Guns.FUSED): for g2 in Guns.pool(s_): if not Gear._fit.fit[c_][s_].has(g2): miss.append([c_, s_, g2])
 	t.ok("Every part has its own seat on every core", miss.is_empty(), miss.slice(0, 3))
-	t.ok("Random guns make sense, and hands fit every mix of parts", odd.is_empty() and fam.size() == 6, "%s %s" % [fam, odd.slice(0, 3)]); print("      ranges: ", Array(lo.keys()).map(func(k_): return "%s %.1f-%.1f" % [k_, lo[k_], hi[k_]]))
+	t.ok("Random guns make sense, and hands fit every mix of parts", odd.is_empty() and fam.size() == 13, "%s %s" % [fam, odd.slice(0, 3)]); print("      ranges: ", Array(lo.keys()).map(func(k_): return "%s %.1f-%.1f" % [k_, lo[k_], hi[k_]]))
 	var f0 := Guns.stats(Guns.first()); t.ok("The first gun is the one you know", f0.damage == 34 and f0.rate == 8 and f0.mag == 20 and f0.reload == 1.5 and f0.range == 44 and absf(f0.weight - 3.2) < .01, f0)
 	var bg := Bag.new(); var m0 := bg.gun(); var np := Guns.part("Grip", "rifle_1", 3); bg.add_part(np); var e1 := bg.fit(m0, np); var big: bool = Guns.stats(m0).mag > 20 and bg.parts.size() == 1 and bg.parts[0].g == "smg_6"
 	var fu := Guns.part("Chamber", "pistol_1", 1); bg.add_part(fu); var e2 := bg.fit(m0, fu); var lost_: bool = not m0.p.has("Barrel") and bg.parts.any(func(q): return q.s == "Barrel"); var e3 := bg.fit(m0, bg.parts.filter(func(q): return q.s == "Barrel")[0]); var core_: Dictionary = bg.parts.filter(func(q): return q.s == "Chamber")[0]; var e4 := bg.fit(m0, core_)
@@ -163,6 +163,18 @@ func run() -> bool:
 			"dead", "first": var q := Bullet.fire(world, (mid_ if id == "first" else a_.zones()[0][0]) - F * 2, F); q.fx = W.st.fx; await t.f(8); var w_: float = 34 * (1 + V) * (Weapons.HEAD if id == "dead" else 1.0); tell.call(id, absf(500 - a_.hp - w_) < .5, [500 - a_.hp, w_])
 	clear_.call(); t.ok("All 15 gun effects do what they say", Guns.FX.size() == 15 and fxs.size() == 16 and not false in fxs.values(), fxs)
 	t.ok("The stock that is no longer handed out stays yours", Guns.clean({"s": "Stock", "g": "rifle_5", "q": 2, "r": 0}).get("g") == "rifle_5" and Guns.clean_look({"Chamber": "smg_1", "Stock": "rifle_5"}).has("Stock"))
+	# cores that are not guns at all
+	var ways := {}
+	for id in Guns.MODE:
+		clear_.call(); for q in get_tree().get_nodes_in_group("payload"): q.free()
+		await at(); var gg := Guns.first(); gg.p.Chamber = Guns.part("Chamber", id); if id in Guns.FUSED: gg.p.erase("Barrel")
+		W.bag.guns = [gg]; W.bag.using = 0; W.wear(); W.ammo = W.st.mag; W.reload_t = 0; W._shot_t = 0; W._fires = {}; W.bloom = 0; var md: String = W.st.mode; var x1 := gob(O + F * 6); var x2 := gob(O + F * 7.3); for x in [x1, x2]: x.hp = 2000; x.hp_max = 2000; x.set_physics_process(false)
+		p.velocity = Vector3.ZERO; p.head.rotation.x = -atan2(p.cam.global_position.y - (O.y + 1.05), 6.0); await t.sec(.3); var a1 := W.ammo; t.dn("attack"); await t.sec(.75); t.up("attack"); await t.sec(.9 if md != "sticky" else .3)
+		if md == "sticky": var held := W._bombs().size(); var before := x1.hp; t.dn("aim"); await t.f(3); t.up("aim"); ways[md] = held >= 1 and before == 2000 and x1.hp < 1900 and W._bombs().is_empty()
+		else: ways[md] = x1.hp < 1995 - 40 and (x2.hp < 2000 or md in ["beam", "bow"]) and W.ammo < a1
+		print("      %-8s first lost %.0f, second %.0f, rounds %d of %d, %.0f a second" % [md, 2000 - x1.hp, 2000 - x2.hp, a1 - W.ammo, W.st.mag, W.st.dps])
+	t.ok("All 8 special cores work their own way", ways.size() == 8 and not false in ways.values(), ways)
+	clear_.call(); await at(); var up0 := p.global_position.y; var rk := Payload.fire(world, "missile", p.global_position + Vector3.UP * .1, Vector3.DOWN * 30, W); await t.f(25); t.ok("A rocket at your feet throws you up and does not hurt", p.global_position.y > up0 + 1.0 and p.hp > 99, "%.1f m, health %.0f" % [p.global_position.y - up0, p.hp]); await t.sec(1.5)
 	var old_ := Guns.clean({"s": "Magazine", "g": "shotgun_1", "q": 3, "r": .02}); t.ok("Old loose magazines become handles", old_.s == "Grip" and old_.g == "shotgun_2" and old_.q == 3 and old_.x != "", old_)
 	W.bag = keep; W.wear(); W.ammo = 20; await t.sec(.6); p.head.rotation.x = 0
 	Input.action_press("bag"); await t.f(4); Input.action_release("bag"); await t.f(4); var shut_: bool = world.pack.visible and not Inp.on; world.pack._random(); world.pack._wield(); var before_ := W.st; Input.action_press("bag"); await t.f(4); Input.action_release("bag"); await t.f(4)
@@ -196,6 +208,29 @@ func shots(m: String):
 			I.bag.guns = [g_]; I.bag.using = 0; I.sel = 0; I.refresh(); I._turn.rotation = Vector3(.12, (-PI / 2 - .35) if z % 2 == 0 else PI / 2 + .35, 0); await t.f(3); RenderingServer.render_loop_enabled = true; for y in 3: await RenderingServer.frame_post_draw
 			var im: Image = get_viewport().get_texture().get_image(); im.convert(Image.FORMAT_RGB8); var sc := im.get_width() / 1600.0; im = im.get_region(Rect2i(Vector2(340, 40) * sc, Vector2(880, 450) * sc)); im.resize(640, 327); img.blit_rect(im, Rect2i(0, 0, 640, 327), Vector2i(640 * (z % 3), 335 * (z / 3))); RenderingServer.render_loop_enabled = false
 		img.save_png("/tmp/sheet12.png"); get_tree().quit(); return
+	if m == "fightcores": # every special core being fired, and how each one looks in hand
+		RenderingServer.render_loop_enabled = false; get_viewport().disable_3d = true; for g0 in world.grass: g0.visible = false
+		W.current = 1; world.hud.visible = true; var img := Image.create(1920, 1620, false, Image.FORMAT_RGB8); var z := 0; var start := p.global_position; await t.sec(.5)
+		for id in ["rifle_4", "sniper_3", "rifle_7", "sniper_1", "flamethrower"]:
+			for q in get_tree().get_nodes_in_group("payload") + get_tree().get_nodes_in_group("enemy").filter(func(x): return x.camp == c): q.free()
+			var fw := -p.global_basis.z; for s in [[7.0, 0.0], [8.5, 1.4]]: var g := gob(p.global_position + fw * s[0] + fw.cross(Vector3.UP) * s[1]); g.hp = 900; g.hp_max = 900; g.set_physics_process(false); g._yaw = p.rotation.y + PI; g._rig.rotation.y = g._yaw
+			var gg := Guns.first(); gg.p.Chamber = Guns.part("Chamber", id); if id in Guns.FUSED: gg.p.erase("Barrel")
+			W.bag.guns = [gg]; W.bag.using = 0; W.wear(); W.ammo = W.st.mag; W.reload_t = 0; W._shot_t = 0; p.head.rotation.x = -.05; var wait: float = {"missile": .20, "grenade": .12, "sticky": .8, "saw": .09, "beam": .5, "rail": .60, "bow": .60, "flame": .8}[W.st.mode]
+			await t.sec(.7); t.dn("attack"); await t.sec(wait); get_viewport().disable_3d = false; RenderingServer.render_loop_enabled = true; for y in 2: await RenderingServer.frame_post_draw
+			var im: Image = get_viewport().get_texture().get_image(); im.resize(640, 360); im.convert(Image.FORMAT_RGB8); img.blit_rect(im, Rect2i(0, 0, 640, 360), Vector2i(640 * (z % 3), 360 * (z / 3))); z += 1; t.up("attack")
+			if W.st.mode == "missile": # and a blast
+				RenderingServer.render_loop_enabled = false; get_viewport().disable_3d = true
+				for y in 60: if get_tree().get_nodes_in_group("payload").size() > 0: await t.f()
+				await t.f(5); get_viewport().disable_3d = false; RenderingServer.render_loop_enabled = true; for y in 2: await RenderingServer.frame_post_draw
+				im = get_viewport().get_texture().get_image(); im.resize(640, 360); im.convert(Image.FORMAT_RGB8); img.blit_rect(im, Rect2i(0, 0, 640, 360), Vector2i(0, 1080))
+			if W.st.mode == "bow": RenderingServer.render_loop_enabled = false; await t.sec(.8); RenderingServer.render_loop_enabled = true; for y in 2: await RenderingServer.frame_post_draw
+			if W.st.mode == "bow": im = get_viewport().get_texture().get_image(); im.resize(640, 360); im.convert(Image.FORMAT_RGB8); img.blit_rect(im, Rect2i(0, 0, 640, 360), Vector2i(640, 1080))
+			RenderingServer.render_loop_enabled = false; get_viewport().disable_3d = true; img.save_png("/tmp/cores.png")
+		for q in get_tree().get_nodes_in_group("enemy"): if q.camp == c: q.visible = false
+		W.visible = false; world.hud.visible = false; var n_ := 0
+		for k0 in ["missile", "grenade", "sticky", "saw", "arrow"]: var q := Payload.fire(world, k0, p.cam.global_transform * Vector3(-.62 + .31 * n_, 0, -.9), Vector3.ZERO, W); q.set_physics_process(false); n_ += 1; q._m.rotation = Vector3(.5, 0, .5) if k0 != "arrow" else Vector3(0, 0, .5)
+		get_viewport().disable_3d = false; RenderingServer.render_loop_enabled = true; for y in 2: await RenderingServer.frame_post_draw
+		var ip: Image = get_viewport().get_texture().get_image(); ip.resize(1280, 720); ip.convert(Image.FORMAT_RGB8); img.blit_rect(ip, Rect2i(0, 0, 1280, 720), Vector2i(640, 720)); img.save_png("/tmp/cores.png"); get_tree().quit(); return
 	if m == "fightload": # reloading guns with swapped handles, a row of moments each
 		RenderingServer.render_loop_enabled = false; get_viewport().disable_3d = true; for g0 in world.grass: g0.visible = false
 		W.current = 1; world.hud.visible = false; var img := Image.create(1920, 1080, false, Image.FORMAT_RGB8); var row := 0
