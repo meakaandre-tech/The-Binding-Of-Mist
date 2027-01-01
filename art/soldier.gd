@@ -8,7 +8,7 @@ const BONES := {"pelvis": "B-hips", "spine_01": "B-spine", "spine_02": "B-spine+
 const LIMBS := {"clavicle_": "B-shoulder.", "upperarm_": "B-upperArm.", "lowerarm_": "B-forearm.", "hand_": "B-hand.", "thigh_": "B-thigh.", "calf_": "B-shin.", "foot_": "B-foot.", "ball_": "B-toe."}
 const ENDS := {"upperarm_": "lowerarm_", "lowerarm_": "hand_", "hand_": "middle_01_", "thigh_": "calf_", "calf_": "foot_"} # bones that must point the same way in both rest poses
 const FINGERS := {"index": "indexFinger", "middle": "middleFinger", "ring": "ringFinger", "pinky": "pinky", "thumb": "thumb"}
-const MOVES := {"Stand": "MilitaryIdle01", "Idle": "Idle01", "Walk": "Walk01_Forward", "Walk_Back": "Walk01_Backward", "Run": "Run01_Forward", "Run_Back": "Run01_Backward", "Rifle": "AssaultRifle_Aim01", "Pistol": "Gun_Aim02", "Guard": "CombatIdle1H01", "Cut": "Attack1H01_R", "Cut_Two": "Attack2H01", "Hurt": "Damage01", "Hurt_Big": "Damage02", "Death_1": "Death01", "Death_2": "Death02", "Death_3": "Death03"}
+const MOVES := {"Stand": "MilitaryIdle01", "Idle": "Idle01", "Walk": "Walk01_Forward", "Walk_Back": "Walk01_Backward", "Run": "Run01_Forward", "Run_Back": "Run01_Backward", "Rifle": "AssaultRifle_Aim01", "Carry": "WeaponHold_AssaultRifle01", "Pistol": "Gun_Aim02", "Guard": "CombatIdle1H01", "Cut": "Attack1H01_R", "Cut_Two": "Attack2H01", "Hurt": "Damage01", "Hurt_Big": "Damage02", "Death_1": "Death01", "Death_2": "Death02", "Death_3": "Death03"}
 
 func _initialize():
 	var folder := OS.get_cmdline_user_args()[0]; var files := {}; _find(folder, files); var body: Node = load("res://models/male.glb").instantiate(); var sk: Skeleton3D = body.find_children("*", "Skeleton3D", true, false)[0]; var lib := AnimationLibrary.new()

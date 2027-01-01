@@ -29,10 +29,10 @@ func _init(s: Skeleton3D, lib: AnimationLibrary):
 	_stance("stand", "Idle_Loop", .72, .5); all["stand_gun"] = all.stand
 	for g in ["walk", "run", "crawl"]: all[g] = [all[g + "_pass"], all[g + "_reach"], _mirror(all[g + "_pass"]), _mirror(all[g + "_reach"])]
 	for g in ["walk", "run"]: all[g + "_back"] = all[g]
-	all["slide"] = clip("Slide_Loop", 0.0); all["sword"] = clip("Sword_Hold", 0.0); all["gun"] = all.sword
+	all["slide"] = clip("Slide_Loop", 0.0); all["sword"] = clip("Sword_Hold", 0.0); all["gun"] = all.sword; all["carry"] = all.sword
 	if _lib.has_animation("Soldier_Run"):
 		all["walk"] = _gait("Soldier_Walk", 1, .5, 0); all["run"] = _gait("Soldier_Run", 1, .25, .45); all["walk_back"] = _gait("Soldier_Walk_Back", -1, .5, 0); all["run_back"] = _gait("Soldier_Run_Back", -1, .5, .45)
-		_stance("stand", "Soldier_Idle", .8, .8); _stance("stand_gun", "Soldier_Stand", .8, .6); all["gun"] = clip("Soldier_Rifle", 0.0); deaths = ["Soldier_Death_1", "Soldier_Death_2", "Soldier_Death_3"]
+		_stance("stand", "Soldier_Idle", .8, .8); _stance("stand_gun", "Soldier_Stand", .8, .6); all["gun"] = clip("Soldier_Rifle", 0.0); all["carry"] = clip("Soldier_Carry", 0.0); deaths = ["Soldier_Death_1", "Soldier_Death_2", "Soldier_Death_3"]
 
 ## A whole turn of the wheel from one animation. It starts with the left foot down, right under the body, so that every gait is in step with the others.
 ## way: -1 for walking backwards, when the wheel turns back. lean: how much of its own lean to keep.

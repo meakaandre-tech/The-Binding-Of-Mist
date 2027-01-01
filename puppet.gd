@@ -17,9 +17,10 @@ const SOFT := {"upperarm_l": .5, "lowerarm_l": .7, "hand_l": .6, "lowerarm_r": .
 # where the gun's sight sits, seen from the eyes: right, up, forward. And how the gun is turned: up, left, rolled left
 const READY := [Vector3(.10, -.135, .30), Vector3.ZERO]
 const AIM := [Vector3(0, 0, .20), Vector3.ZERO]
-# sprinting, it is held up, muzzle to the sky. Here the place is the trigger hand's, because the gun turns around that
-const RUNNING := [Vector3(.15, -.40, .30), Vector3(1.02, .30, .12)]
-const RUNNING_SEEN := [Vector3(.26, -.30, .38), Vector3(1.08, .05, -.20)] # through your own eyes, a little higher so you can see it
+# sprinting, it lies across the chest, muzzle down to the left: the hand and the angle are the soldier pack's "WeaponHold_AssaultRifle01".
+# Here the place is the trigger hand's, because the gun turns around that
+const RUNNING := [Vector3(.13, -.46, .10), Vector3(-.27, 1.36, .10)]
+const RUNNING_SEEN := [Vector3(.20, -.26, .34), Vector3(-.20, 1.20, .10)] # through your own eyes, higher and further out so you can see it
 const LOADING := [Vector3(.07, -.15, .24), Vector3(.28, .10, .30)]
 const AT_WALL := [Vector3(.08, -.22, .14), Vector3(.95, .15, 0)]
 const AWAY := [Vector3(.10, -.75, .20), Vector3(-.9, .2, 0)]
@@ -79,6 +80,7 @@ var _moving := 0.0
 var _slip := {}                 # shoulders rolled forward to reach
 var _slid := 0.0                # 1 when lying down in a slide
 var _armed := 0.0               # 1 with a gun in hand, 0 with a sword
+var _carry := 0.0               # 1 when the gun is carried across the chest
 var _backing := 0.0             # 1 when walking backwards
 var _death := ""
 var _hq := Quaternion.IDENTITY
@@ -134,7 +136,7 @@ func bump(p: Vector3, r := Vector3.ZERO): _gp.vel += p; _gr.vel += r
 
 func update(dt: float):
 	dt = clampf(dt, .0001, .1); rotation = Vector3(0, yaw, 0); position = Vector3.ZERO; var flat := Vector3(speed.x, 0, speed.z); var sp := flat.length(); var local := ry(-yaw) * flat; var v := Vector3(-local.x, 0, -local.z) # the skeleton looks the other way
-	_slip.clear(); _events(dt); _armed = move_toward(_armed, 1.0 if gun_on else 0.0, dt * 6); var on_wall := wall != Vector3.ZERO and not ground and sp > 3; _wall_w = move_toward(_wall_w, 1.0 if on_wall else 0.0, dt * 6)
+	_slip.clear(); _events(dt); _armed = move_toward(_armed, 1.0 if gun_on else 0.0, dt * 6); _carry = lerpf(_carry, 1.0 if sprint and gun_on and load_t < 0 and away <= .02 else 0.0, ease_(11, dt)); var on_wall := wall != Vector3.ZERO and not ground and sp > 3; _wall_w = move_toward(_wall_w, 1.0 if on_wall else 0.0, dt * 6)
 	var sliding := state == Player.S.SLIDE; _air = move_toward(_air, 0.0 if ground or on_wall else 1.0, dt * (9.0 if ground else 7.0)); var crouch := clampf((Hero.TALL - leg) / .40, 0, 1); _moving = lerpf(_moving, clampf(sp / 1.3, 0, 1), ease_(12, dt))
 	_slid = move_toward(_slid, 1.0 if sliding else 0.0, dt * (6.5 if sliding else 4.5)); var lie := smoothstep(0, 1, _slid)
 	# 1 ---- the wheel: rolls with the ground, backwards when you walk backwards
@@ -160,7 +162,7 @@ func update(dt: float):
 	if dead: _die(dt); return
 	_dead_t = 0; _death = ""
 	# 3 ---- the back unwinds what the hips turned, bends with your look, and the head looks where you look
-	var hands := "gun" if gun_on else "sword"; for n in ["spine_02", "spine_03", "neck_01"]: _q[_id[n]] = (_q[_id[n]] as Quaternion).slerp((P.all.sword.q[_id[n]] as Quaternion).slerp(P.all.gun.q[_id[n]], _armed), lerpf(.85, .30, lie)) # upright, whatever the legs do
+	var hands := "gun" if gun_on else "sword"; for n in ["spine_02", "spine_03", "neck_01"]: _q[_id[n]] = (_q[_id[n]] as Quaternion).slerp((P.all.sword.q[_id[n]] as Quaternion).slerp(_gun_pose(n), _armed), lerpf(.85, .30, lie)) # upright, whatever the legs do
 	var wind := clampf(_turn, -.9, .9); var straight := lean.get_rotation_quaternion().inverse().slerp(Quaternion.IDENTITY, lerpf(.55 if not gun_on else .15, 1, lie)) # the chest gives back most of the lean
 	var bend := -pitch * (.25 if inside else 1.0); _back_bone("spine_01", ry(-wind * .35 * (1 - _air)) * rx(bend * .12)); _back_bone("spine_02", ry(-wind * .35 * (1 - _air)) * rx(bend * .20) * Basis(straight)); _back_bone("spine_03", ry(-wind * .30 * (1 - _air)) * rx(bend * .22)); _back_bone("neck_01", rx(-pitch * .18))
 	_back_bone("Head", Basis()); var look := rx(-pitch * .92) * Basis(sk.get_bone_global_rest(_id.Head).basis.get_rotation_quaternion()); var H: int = _id.Head; _G[H].basis = Basis(_G[H].basis.get_rotation_quaternion().slerp(look.get_rotation_quaternion(), .9)); _q[H] = (_G[P.up[H]].basis.inverse() * _G[H].basis).get_rotation_quaternion()
@@ -260,6 +262,7 @@ func _sword(dt: float):
 	_swing_w = move_toward(_swing_w, 1.0 if swing[0] != "" else 0.0, dt * (14.0 if swing[0] != "" else 4.5)); if _swing_w <= 0: return
 	var part := ["spine_02", "spine_03", "clavicle_l", "upperarm_l", "lowerarm_l", "hand_l", "clavicle_r", "upperarm_r", "lowerarm_r", "hand_r"].map(func(n): return _id[n]); var c: Array[Quaternion] = P.clip(_last_swing[0], _last_swing[1], part).q; var w := smoothstep(0, 1, _swing_w); for b in part: _q[b] = (_q[b] as Quaternion).slerp(c[b], w)
 
+func _gun_pose(n: String) -> Quaternion: return (P.all.gun.q[_id[n]] as Quaternion).slerp(P.all.carry.q[_id[n]], _carry)
 func _gun(dt: float, sp: float):
 	# where it should be: a few places, and springs between them
 	var mode := READY; if away > .02: mode = AWAY
@@ -271,12 +274,12 @@ func _gun(dt: float, sp: float):
 	var k := 1 - .85 * a; var dy := wrapf(yaw - _was_yaw, -PI, PI) / dt; var dp := (pitch - _was_pitch) / dt; _was_yaw = yaw; _was_pitch = pitch; turn += Vector3(clampf(-dp * .022, -.14, .14), clampf(-dy * .022, -.16, .16), clampf(dy * .012, -.1, .1)) * k * sqrt(heavy); at.x += clampf(dy * .0045, -.035, .035) * k
 	var beat := wheel * TAU; var w := clampf(sp / 9.5, 0, 1) * (1 - _air) * k; at += Vector3(cos(beat) * .011, -absf(sin(beat)) * .014, 0) * w; turn += Vector3(0, 0, cos(beat) * .02) * w; at.y += clampf(-speed.y * .002, -.02, .035) * _air * k
 	var speed_ := clampf(17.0 / sqrt(heavy), 10, 24); _gp.speed = speed_; _gr.speed = speed_ * .9; _gp.step(at, dt); _gr.step(turn, dt)
-	var R := rx(-pitch); var ahead := Basis(Vector3(-1, 0, 0), Vector3.UP, Vector3(0, 0, -1)); var eyes := _eye_at; var e: Vector3 = gun.get_meta("eye"); var m: Vector3 = gun.get_meta("muzzle"); var s := eyes + R * Vector3(-_gp.at.x, _gp.at.y, _gp.at.z); var b := R * ahead
+	var R := rx(-pitch * (1.0 if inside else 1 - .75 * _carry)); var ahead := Basis(Vector3(-1, 0, 0), Vector3.UP, Vector3(0, 0, -1)); var eyes := _eye_at; var e: Vector3 = gun.get_meta("eye"); var m: Vector3 = gun.get_meta("muzzle"); var s := eyes + R * Vector3(-_gp.at.x, _gp.at.y, _gp.at.z); var b := R * ahead
 	if far > 1: b = Basis.looking_at(eyes + R * Vector3(0, 0, far) - (s + b * (Vector3(m.x, m.y, 0) - Vector3(e.x, e.y, 0))), Vector3.UP if absf(pitch) < 1.4 else Vector3.BACK)
 	b = b * Basis.from_euler(Vector3(_gr.at.x, _gr.at.y, _gr.at.z)); var G := Transform3D(b.orthonormalized(), s - b * e)
 	# both hands must reach: the shoulders roll forward a little, and if that isn't enough the gun comes closer. Never the hands off the gun
 	var give := .22 if inside else .05
-	for n in ["clavicle_r", "clavicle_l"]: _q[_id[n]] = P.all.gun.q[_id[n]]; _bone(_id[n])
+	for n in ["clavicle_r", "clavicle_l"]: _q[_id[n]] = _gun_pose(n); _bone(_id[n])
 	var L: Dictionary = _left(); var holds := {"r": hold.right_hold, "l": L}
 	for i in 3: for x in ["r", "l"]:
 		if holds[x].is_empty(): continue
