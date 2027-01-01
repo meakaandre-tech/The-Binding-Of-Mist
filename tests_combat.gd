@@ -69,6 +69,8 @@ func run() -> bool:
 	var most := 0; for i in 900: await t.f(); p.hp = 100; most = maxi(most, c.members.filter(func(x): return is_instance_valid(x) and x.state in [Skeleton.G.WINDUP, Skeleton.G.STRIKE]).size())
 	t.ok("Never more than two attack at once", most > 0 and most <= 2, most)
 	await at(); p.state = Player.S.DASH; p.hurt(20, O + F); var d0 := p.hp; p.state = Player.S.NORMAL; p.hurt(20, O + F); var d1 := p.hp; p.hurt(20, O + F); t.ok("Dash avoids hits, and hits cannot stack", d0 > 99 and absf(d1 - 80) < .1 and p.hp == d1)
+	if world.own.puppet:
+		var u: Puppet = world.own.puppet; u._chest.vel = Vector3.ZERO; await at(); p.state = Player.S.DASH; p.hurt(20, O + F); var missed := u._chest.vel.length(); p.state = Player.S.NORMAL; var see := p.cam.global_basis; p.hurt(20, O + F); t.ok("A hit throws the body back, a dodged one doesn't, and your aim stays put", missed < .01 and u._chest.vel.length() > 3 and (u.global_basis * Vector3(-u._blow.x, 0, -u._blow.z)).dot(-F) > 0 and p.cam.global_basis.is_equal_approx(see), "%.1f" % u._chest.vel.length())
 	await t.sec(4.0); d0 = p.hp; await t.sec(2.5); t.ok("Health comes back after 5 s", d0 < 80.1 and p.hp > 90, "%.0f" % p.hp)
 	var back := []; for k in [Arsenal.HATCHET, Arsenal.BOW, Arsenal.CROSSBOW, Arsenal.STAFF]:
 		await at(); g = gob(O + F * 11, k, true); g._cool = 99; await t.f(3); g.A = g.K.attacks[0]; g._foe = p; g._go(Skeleton.G.WINDUP, g.A.wind); var s: Shot = null

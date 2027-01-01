@@ -29,6 +29,7 @@ var track := Net.Track.new()
 var clock := Net.Clock.new()
 var state := 0
 var pitch := 0.0
+var hits := 0
 var shots := 0
 var _rig: Node3D
 var _mesh: MeshInstance3D
@@ -176,6 +177,8 @@ func act(what: int, v: Vector3):
 	if what == Net.SHOT:
 		shots += 1; if puppet: puppet.shot(1.0)
 		_shoot(_gun.global_transform * (_gun.get_meta("muzzle") as Vector3), v)
+	elif what == Net.HURT:
+		hits += 1; if puppet: puppet.struck(v)
 	elif what == Net.SWING: swing(v.x > .5); world.sfx.at("heavy" if _heavy else "swing", global_position + Vector3.UP, .7)
 
 func swing(big: bool): _swing = 0; _swing_clip = ""; _heavy = big; _left = not _left and not _heavy

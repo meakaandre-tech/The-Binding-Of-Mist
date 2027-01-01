@@ -10,7 +10,7 @@ else
 	for i in $(seq 300); do grep -q "Camp cleared" "$D/a" && break; sleep .5; done
 	run c join=127.0.0.1:$P name=Cal testnet-c; C=$!; wait $C
 	for i in $(seq 300); do grep -q READY "$D/a" && break; sleep .5; done; sleep 2; pkill -P $S; kill $S 2>/dev/null; wait $A $B 2>/dev/null
-	NEED=24
+	NEED=25
 fi
 cat "$D"/{a,b,c} | grep -E "^(PASS|FAIL)"; echo "--- server"; grep -E "playing|Hosting" "$D/s"; grep -h -A3 -E "ERROR" "$D"/* | grep -v "^--" | awk '!s[$0]++' | head -${LINES_MAX:-20}
 ok=$(cat "$D"/{a,b,c} | grep -c ^PASS); bad=$(cat "$D"/{a,b,c} | grep -c ^FAIL); echo "ONLINE: $ok passed, $bad failed"; [ $bad = 0 ] && [ $ok -ge $NEED ]
