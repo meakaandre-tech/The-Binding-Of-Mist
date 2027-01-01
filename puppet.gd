@@ -165,7 +165,8 @@ func update(dt: float):
 	if u < 1 and not inside:
 		var z := minf(u / (.80 if _roll else 1.0), 1.0) # out of a roll you are upright before you open up
 		spin = (lerpf(_curve[mini(int(z * 32), 32)], _curve[mini(int(z * 32) + 1, 32)], z * 32 - floorf(z * 32)) - .03 * sin(PI * minf(z / .25, 1))) * TAU # a small wind-up first
-	var hub := lerpf(leg, .48, tuck) if _roll else leg; _pivot.basis = Basis(_axis, spin); _pivot.position = Vector3(0, hub, 0); _model.position = Vector3(0, -hub, 0); if _roll: high = lerpf(high, .44, tuck)
+	var hub := lerpf(leg, .37, tuck) if _roll else leg; _pivot.basis = Basis(_axis, spin); _pivot.position = Vector3(0, hub, 0); _model.position = Vector3(0, -hub, 0); if _roll: high = lerpf(high, .25, tuck) # the middle of the ball he makes, just off the ground
+	if _roll and u < 1: _pivot.position.y -= .15 * smoothstep(.34, .50, u) * (1 - smoothstep(.70, .84, u)) # flat on his back he is thinner
 	_G[0] = Transform3D(Basis(_q[0]), P.at[0]); _G[hips] = Transform3D(lean * ry(_turn * (1 - _air)) * _G[0].basis * Basis(_q[hips]), Vector3(0, high, -.045)); _q[hips] = (_G[0].basis.inverse() * _G[hips].basis).get_rotation_quaternion()
 	if dead: _die(dt); return
 	_dead_t = 0
