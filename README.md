@@ -33,6 +33,7 @@ Open `project.godot` in Godot 4.8 and press F5.
 | `poses.gd` | The still poses your body is made from: walking, running, standing, holding a gun and dying come from a soldier animation pack |
 | `art/soldier.gd` | Turns that pack into moves for our skeleton. The result, `models/soldier.res`, may not be shared, so it's in the private repository `binding-of-mist-private`, where the package build gets it. Without it the older poses are used |
 | `puppet.gd` | Everything between the poses, worked out each frame: stride, bounce, lean, feet on the ground, hands on the gun |
+| `stow.gd` | The weapon you aren't holding, on your back or hip, and what falls out of your hands when you die |
 | `world.gd` | Builds the land, desert, trails, grass, mist and times of day |
 | `nature.gd`, `art/nature.py` | Plants every tree, rock, cactus and flower, and hangs the rope and ziplines. What grows where is in `build()` |
 | `kit.gd` | Small modelling kit: rounded boxes, lathed shapes, tubes, rivets |

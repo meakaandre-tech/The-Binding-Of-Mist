@@ -30,6 +30,8 @@ const RUNNING_SEEN := [Vector3(.20, -.26, .34), Vector3(-.20, 1.20, .10)] # thro
 const LOADING := [Vector3(.07, -.15, .24), Vector3(.28, .10, .30)]
 const AT_WALL := [Vector3(.08, -.22, .14), Vector3(.95, .15, 0)]
 const AWAY := [Vector3(.10, -.75, .20), Vector3(-.9, .2, 0)]
+const AWAY_SEEN := [Vector3(.19, .02, -.06), Vector3(2.1, .35, 0)] # from outside: up over the shoulder, onto your back. The trigger hand's place again
+const AT_HIP := Vector3(.16, .06, .17) # where the hand puts the sword away, from the hips
 
 # what to show, filled in by avatar.gd every frame
 var speed := Vector3.ZERO       # velocity in the world
@@ -90,6 +92,7 @@ var _moving := 0.0
 var _slip := {}                 # shoulders rolled forward to reach
 var _slid := 0.0                # 1 when lying down in a slide
 var _armed := 0.0               # 1 with a gun in hand, 0 with a sword
+var _had := false               # the gun was in your hands a frame ago
 var _carry := 0.0               # 1 when the gun is carried across the chest
 var _backing := 0.0             # 1 when walking backwards
 var _death := ""
@@ -196,6 +199,7 @@ func update(dt: float):
 	# 5 ---- the arms, and 6 the gun
 	if hands == "sword": _sword(dt)
 	else: _swing_w = 0; _gun(dt, sp)
+	if hands == "sword": _had = false
 	# 7 ---- softness: an arm that hangs free trails behind and swings
 	for b in _soft:
 		var s: Spring = _soft[b]; var q: Quaternion = _q[b]
@@ -280,6 +284,8 @@ func _sword(dt: float):
 	var hold_: Array[Quaternion] = P.all.sword.q; var loose := _moving * (1 - _air) * .75
 	for n in ["clavicle_r", "upperarm_r", "lowerarm_r", "hand_r"]: var b: int = _id[n]; _q[b] = hold_[b].slerp(_q[b], loose * .22)
 	for n in ["clavicle_l", "upperarm_l", "lowerarm_l", "hand_l"]: var b: int = _id[n]; _q[b] = hold_[b].slerp(_q[b], maxf(maxf(loose, _air * .6), _slid))
+	if away > .02: # the hand goes to the hip, where the sword hangs
+		_arm("r"); var h := _G[_id.hand_r]; var to := Transform3D(h.basis, _G[_id.pelvis].origin + Basis(_G[_id.pelvis].basis.get_rotation_quaternion() * sk.get_bone_global_rest(_id.pelvis).basis.get_rotation_quaternion().inverse()) * AT_HIP); _reach("upperarm_r", "lowerarm_r", "hand_r", h.orthonormalized().interpolate_with(to.orthonormalized(), smoothstep(0, 1, away)), Vector3(-1, -.6, .3))
 	# swings come from the library: how someone cuts is a performance, not physics
 	if swing[0] != "": _last_swing = swing.duplicate()
 	_swing_w = move_toward(_swing_w, 1.0 if swing[0] != "" else 0.0, dt * (14.0 if swing[0] != "" else 4.5)); if _swing_w <= 0: return
@@ -288,30 +294,36 @@ func _sword(dt: float):
 func _gun_pose(n: String) -> Quaternion: return (P.all.gun.q[_id[n]] as Quaternion).slerp(P.all.carry.q[_id[n]], _carry)
 func _gun(dt: float, sp: float):
 	# where it should be: a few places, and springs between them
-	var mode := READY; if away > .02: mode = AWAY
+	var mode := READY; if away > .02: mode = AWAY if inside else AWAY_SEEN
 	elif load_t >= 0: mode = LOADING
 	elif sprint: mode = RUNNING_SEEN if inside else RUNNING
 	var near := _near_wall(); var a := aim * aim * (3 - 2 * aim); var at := (mode[0] as Vector3).lerp(AIM[0], a if mode == READY else 0.0).lerp(AT_WALL[0], near); var turn := (mode[1] as Vector3).lerp(AT_WALL[1], near)
-	if mode == RUNNING or mode == RUNNING_SEEN: var r := Basis.from_euler(mode[1]) * ((gun.get_meta("eye") as Vector3) - (hold.right_hold.at as Transform3D).origin); at = ((mode[0] as Vector3) + Vector3(r.x, r.y, -r.z)).lerp(AT_WALL[0], near)
+	if mode == RUNNING or mode == RUNNING_SEEN or mode == AWAY_SEEN: var r := Basis.from_euler(mode[1]) * ((gun.get_meta("eye") as Vector3) - (hold.right_hold.at as Transform3D).origin); at = ((mode[0] as Vector3) + Vector3(r.x, r.y, -r.z)).lerp(AT_WALL[0], near)
 	# weight: it lags when you turn, and rocks with your steps. Nearly nothing while aiming
 	var k := 1 - .85 * a; var dy := wrapf(yaw - _was_yaw, -PI, PI) / dt; var dp := (pitch - _was_pitch) / dt; _was_yaw = yaw; _was_pitch = pitch; turn += Vector3(clampf(-dp * .022, -.14, .14), clampf(-dy * .022, -.16, .16), clampf(dy * .012, -.1, .1)) * k * sqrt(heavy); at.x += clampf(dy * .0045, -.035, .035) * k
 	var beat := wheel * TAU; var w := clampf(sp / 9.5, 0, 1) * (1 - _air) * k; at += Vector3(cos(beat) * .011, -absf(sin(beat)) * .014, 0) * w; turn += Vector3(0, 0, cos(beat) * .02) * w; at.y += clampf(-speed.y * .002, -.02, .035) * _air * k
-	var speed_ := clampf(17.0 / sqrt(heavy), 10, 24); _gp.speed = speed_; _gr.speed = speed_ * .9; _gp.step(at, dt); _gr.step(turn, dt)
+	var speed_ := clampf(17.0 / sqrt(heavy), 10, 24); _gp.speed = speed_; _gr.speed = speed_ * .9
+	if not _had: _had = true; _gp.at = at; _gr.at = turn; _gp.vel = Vector3.ZERO; _gr.vel = Vector3.ZERO # it comes from where it was put away
+	_gp.step(at, dt); _gr.step(turn, dt)
 	var R := rx(-pitch * (1.0 if inside else 1 - .75 * _carry)); var ahead := Basis(Vector3(-1, 0, 0), Vector3.UP, Vector3(0, 0, -1)); var eyes := _eye_at; var e: Vector3 = gun.get_meta("eye"); var m: Vector3 = gun.get_meta("muzzle"); var s := eyes + R * Vector3(-_gp.at.x, _gp.at.y, _gp.at.z); var b := R * ahead
 	if far > 1: b = Basis.looking_at(eyes + R * Vector3(0, 0, far) - (s + b * (Vector3(m.x, m.y, 0) - Vector3(e.x, e.y, 0))), Vector3.UP if absf(pitch) < 1.4 else Vector3.BACK)
 	b = b * Basis.from_euler(Vector3(_gr.at.x, _gr.at.y, _gr.at.z)); var G := Transform3D(b.orthonormalized(), s - b * e)
 	# both hands must reach: the shoulders roll forward a little, and if that isn't enough the gun comes closer. Never the hands off the gun
-	var give := .22 if inside else .05
+	var give := .22 if inside else .05; var off := 0.0 if inside else smoothstep(.1, .6, away) # putting it on your back takes one hand: the left lets go
 	for n in ["clavicle_r", "clavicle_l"]: _q[_id[n]] = _gun_pose(n); _bone(_id[n])
 	var L: Dictionary = _left(); var holds := {"r": hold.right_hold, "l": L}
 	for i in 3: for x in ["r", "l"]:
 		if holds[x].is_empty(): continue
-		_bone(_id["upperarm_" + x]); var o := _G[_id["upperarm_" + x]].origin; var d := G * (holds[x].at as Transform3D).origin - o; var most: float = (_len["upperarm_" + x][0] + _len["upperarm_" + x][1]) * .97 + give; if d.length() > most and (x == "r" or load_t < 0): G.origin -= d.normalized() * (d.length() - most)
+		_bone(_id["upperarm_" + x]); var o := _G[_id["upperarm_" + x]].origin; var d := G * (holds[x].at as Transform3D).origin - o; var most: float = (_len["upperarm_" + x][0] + _len["upperarm_" + x][1]) * .97 + give + (off * 1.5 if x == "l" else 0.0); if d.length() > most and (x == "r" or load_t < 0): G.origin -= d.normalized() * (d.length() - most)
 	for x in ["r", "l"]:
 		if holds[x].is_empty(): continue
 		var i: int = _id["upperarm_" + x]; var d := G * (holds[x].at as Transform3D).origin - _G[i].origin; var far_ := d.length() - ((_len["upperarm_" + x][0] + _len["upperarm_" + x][1]) * .97 as float)
 		if far_ > 0: _slip[i] = _G[P.up[i]].basis.inverse() * (d.normalized() * minf(far_, give))
-		_reach("upperarm_" + x, "lowerarm_" + x, "hand_" + x, G * (holds[x].at as Transform3D), R * Vector3(-.55 if x == "r" else .45, -1, -.25), .999)
+		var to := G * (holds[x].at as Transform3D)
+		if x == "l" and off > 0:
+			for n in ["upperarm_l", "lowerarm_l", "hand_l"]: _q[_id[n]] = P.all.sword.q[_id[n]]; _bone(_id[n])
+			to = to.orthonormalized().interpolate_with(_G[_id.hand_l].orthonormalized(), off)
+		_reach("upperarm_" + x, "lowerarm_" + x, "hand_" + x, to, R * Vector3(-.55 if x == "r" else .45, -1, -.25), .999)
 
 ## The barrel would poke into something: pull the gun in and point it up. Measured from where the gun would be, so it can't flicker.
 func _near_wall() -> float:
