@@ -21,14 +21,22 @@ var ease_: Ease
 var reach: Reach
 var hold: Hold
 
-func setup(w, look: int):
+func setup(w, look: int, parts := Gear.PARTS):
 	world = w; for c in get_children(): c.free()
 	_model = Avatar.body(look); add_child(_model); _model.rotation.y = PI; sk = _model.find_children("*", "Skeleton3D", true, false)[0]; sk.name = "Skeleton3D"; mesh = _model.find_children("*", "MeshInstance3D", true, false)[0]
 	var M := Avatar.dress(world, look, true); mesh.mesh = Avatar.part(mesh.mesh, sk, "arms"); mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mesh.extra_cull_margin = 16
 	for i in mesh.mesh.get_surface_count(): mesh.set_surface_override_material(i, M[mesh.mesh.surface_get_material(i).resource_name])
 	var h := sk.get_bone_global_rest(sk.find_bone("Head")).origin; eye = Vector3(0, h.y + .09, h.z + .09) # the face looks towards +Z until it is turned round
-	sword = Gear.sword(world, true); gun = Gear.gun(world, true); Gear.hold(sk, sword, "hand_r"); ease_ = Ease.new(); sk.add_child(ease_); reach = Reach.new(); reach.setup(sk, eye); sk.add_child(reach)
-	hold = Hold.new(); hold.free = .20; hold.setup(sk, gun, look); mag = gun.find_child("Magazine", true, false); var h0: Transform3D = Gear.fk(sk, "Pistol_Aim_Neutral", 0.0)[sk.find_bone("hand_r")]; reach.sight = Reach.view(h0.basis.orthonormalized() * (hold.lv * (gun.get_meta("eye") as Vector3))); _tree()
+	sword = Gear.sword(world, true); gun = Gear.gun(world, true, parts); Gear.hold(sk, sword, "hand_r"); ease_ = Ease.new(); sk.add_child(ease_); reach = Reach.new(); reach.setup(sk, eye); sk.add_child(reach)
+	hold = Hold.new(); hold.free = .20; hold.setup(sk, gun, look); mag = gun.find_child("Magazine", true, false); var h0: Transform3D = Gear.fk(sk, "Pistol_Aim_Neutral", 0.0)[sk.find_bone("hand_r")]; reach.shift = _stance(gun); reach.sight = Reach.view(h0.basis.orthonormalized() * (hold.lv * (gun.get_meta("eye") as Vector3))); _tree()
+
+## Every gun sits a little differently: pistols are held out in front, and a bulky back end goes lower and further aside.
+static func _stance(g: Node3D) -> Vector3:
+	var at: Dictionary = g.get_meta("at"); var back: float = (at.get("Grip", Vector3.ZERO) as Vector3).z - .02; var top := 0.0; var wide := 0.0
+	for i in g.get_children():
+		if i.name in ["Sight", "Magazine", "Grip"]: continue
+		var b: AABB = i.transform * i.mesh.get_aabb(); if b.end.z > back: top = maxf(top, b.end.y); wide = maxf(wide, b.end.x)
+	return Vector3(clampf((wide - .042) * 1.3, 0, .05), -clampf((top - .04) * 1.5, 0, .09), 0) + (Vector3.ZERO if at.has("Stock") else Vector3(-.015, .01, .17))
 
 func _tree():
 	var par := sk.get_parent(); var ap := AnimationPlayer.new(); par.add_child(ap); ap.add_animation_library("", Avatar.moves()); ap.root_node = ap.get_path_to(par); _bt = AnimationNodeBlendTree.new(); var bt := _bt
@@ -75,7 +83,7 @@ class Reach extends SkeletonModifier3D:
 	const RUN := {"r": Vector3(.25, -.22, .44), "l": Vector3(-.25, -.24, .44), "k": Vector3(.7, .8, .9), "joined": 0.0}
 	var eye := Vector3.ZERO
 	var refs := {}                 # where each hand is at the calm point of a move, seen from the eyes
-	var now := {"r": SWORD.r, "l": SWORD.l, "k": SWORD.k, "joined": 0.0, "rr": Vector3.ZERO, "rl": Vector3.ZERO}
+	var now := {"r": SWORD.r, "l": SWORD.l, "k": SWORD.k, "joined": 0.0, "rr": Vector3.ZERO, "rl": Vector3.ZERO, "sh": Vector3.ZERO}
 	var ids := {}
 	var chest := 0
 	var chest0 := Transform3D()
@@ -84,6 +92,7 @@ class Reach extends SkeletonModifier3D:
 	var move := 1.0                # how much of the animation's own hand movement is used
 	var load_ := 0.0               # 1 while reloading, which happens a little further in
 	var sight := Vector3.ZERO      # from the hand to the sight
+	var shift := Vector3.ZERO      # how this gun differs from the usual place
 	static func view(v: Vector3) -> Vector3: return Vector3(-v.x, v.y, v.z) # right, up, forward
 	func setup(sk: Skeleton3D, e: Vector3):
 		eye = e; chest = sk.find_bone("spine_03"); chest0 = sk.get_bone_global_rest(chest)
@@ -95,13 +104,13 @@ class Reach extends SkeletonModifier3D:
 		var sr: Array = refs.run; var m: Vector3 = Vector3(.5, .5, .5) * (sr[0] + Vector3(-sr[1].x, sr[1].y, sr[1].z)); refs.run = [m, Vector3(-m.x, m.y, m.z)]; use("sword", 1.0)
 	func use(kind: String, f: float): # glide over to another way of holding the arms
 		var K: Dictionary = {"sword": SWORD, "gun": GUN, "run": RUN}[kind]; var L: Vector3 = K.l if K.joined < .5 else K.r + refs[kind][1] - refs[kind][0]
-		for q in [["r", K.r], ["l", L], ["k", K.k], ["rr", refs[kind][0]], ["rl", refs[kind][1]]]: now[q[0]] = (now[q[0]] as Vector3).lerp(q[1], f)
+		for q in [["r", K.r], ["l", L], ["k", K.k], ["rr", refs[kind][0]], ["rl", refs[kind][1]], ["sh", shift if kind == "gun" else Vector3.ZERO]]: now[q[0]] = (now[q[0]] as Vector3).lerp(q[1], f)
 	func _process_modification_with_delta(_dt: float):
 		var sk := get_skeleton(); if sk == null: return
 		var C := sk.get_bone_global_pose(chest); var shift := chest0.origin - C.origin; var yaw := (C.basis * chest0.basis.inverse()).get_euler().y; var half := Basis(Vector3.UP, wrapf(yaw, -PI, PI) * .35); var set_ := []
 		for s in ["r", "l"]:
 			var side := 1.0 if s == "r" else -1.0; var U := sk.get_bone_global_pose(ids[s][0]); var F := sk.get_bone_global_pose(ids[s][1]); var H := sk.get_bone_global_pose(ids[s][2]); var v := view(H.origin + shift - eye)
-			var t: Vector3 = eye + view(now[s] + (Vector3(-sight.x, -sight.y, .13) - GUN.r) * aim + Vector3(-.08, .0, .31) * load_ + now.k * move * (v - now["rr" if s == "r" else "rl"])); var a := eye + half * view(Vector3(.19 * side, -.27, -.02)); var d := t - a; var far: float = (len_[0] + len_[1]) * .985
+			var t: Vector3 = eye + view(now[s] + now.sh * (1 - aim) + (Vector3(-sight.x, -sight.y, .13 + shift.z * .8) - GUN.r) * aim + Vector3(-.08, .0, .31) * load_ + now.k * move * (v - now["rr" if s == "r" else "rl"])); var a := eye + half * view(Vector3(.19 * side, -.27, -.02)); var d := t - a; var far: float = (len_[0] + len_[1]) * .985
 			if d.length() > far: a += d.normalized() * minf(d.length() - far, .22); d = t - a; if d.length() > far: d = d.normalized() * far # lean the shoulder in first, then let the hand fall short
 			var L := d.length(); var x := d / L; var pole := view(Vector3(.75 * side, -1.0, -.35)); pole = (pole - x * pole.dot(x)).normalized(); var c := clampf((len_[0] * len_[0] + L * L - len_[1] * len_[1]) / (2 * len_[0] * L), -1, 1); var el: Vector3 = a + (x * c + pole * sqrt(1 - c * c)) * len_[0]
 			set_.append([ids[s], Transform3D(Basis(Quaternion((F.origin - U.origin).normalized(), (el - a).normalized())) * U.basis, a), Transform3D(Basis(Quaternion((H.origin - F.origin).normalized(), (a + d - el).normalized())) * F.basis, el), Transform3D(H.basis, a + d)])

@@ -1,5 +1,5 @@
 class_name View extends Camera3D
-## Third person: the same game seen from behind your shoulder. V switches, holding Alt swings the camera round you without turning you.
+## Third person: the same game seen from behind your shoulder. F5 switches, holding Alt swings the camera round you without turning you.
 ## It only looks. Aiming, shooting and moving still go through the player's own camera, so nothing plays differently.
 
 const SHOULDER := Vector3(.55, .20, 2.4)   # right, up and back from the eyes

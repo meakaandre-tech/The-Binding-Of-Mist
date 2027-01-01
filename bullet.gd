@@ -7,9 +7,11 @@ var vel := Vector3.ZERO
 var mine := true                # only your own rounds do damage here. Everyone else's are shown, and the server hears about hits from them
 var to := Vector3.INF           # where someone else's round ended
 var _gone := 0.0
+var dmg := Weapons.SHOT
+var far := Weapons.RANGE
 var _m: MeshInstance3D
 static func fire(w, from: Vector3, dir: Vector3) -> Bullet: var b := Bullet.new(); b.world = w; b.vel = dir * SPEED; w.add_child(b); b.global_position = from; return b
-static func show_from(w, from: Vector3, end: Vector3): var b := fire(w, from, (end - from).normalized()); b.mine = false; b.to = end
+static func show_from(w, from: Vector3, end: Vector3): var b := fire(w, from, (end - from).normalized()); b.far = Guns.MOST_RANGE; b.mine = false; b.to = end
 func _ready():
 	add_to_group("bullet"); if DisplayServer.get_name() == "headless": return
 	_m = MeshInstance3D.new(); _m.mesh = world.shared("round", func(): return Kit.cyl(.016, 1.0, .005, 6)); _m.material_override = world.fx.hot; _m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _m.visible = false; add_child(_m)
@@ -29,13 +31,13 @@ func _physics_process(dt):
 		var h := meets(world, a - vel.normalized() * (.35 if _gone == 0 else 0.0), b)
 		if not h.is_empty():
 			end = true; b = h.at; var f := vel.normalized()
-			if h.has("enemy"): h.enemy.hit(Weapons.SHOT * (Weapons.HEAD if h.head else 1.0), f * 4 + Vector3.UP, false); world.fx.chips(b, -f, world.mats.bone, 5, 4); world.hud.mark(h.head)
+			if h.has("enemy"): h.enemy.hit(dmg * (Weapons.HEAD if h.head else 1.0), f * 4 + Vector3.UP, false); world.fx.chips(b, -f, world.mats.bone, 5, 4); world.hud.mark(h.head)
 			else: world.impact(h.wall, 3, 3.0)
 	elif a.distance_to(to) <= L: end = true; b = to
 	_gone += L; global_position = b
 	if _m: # a short glowing streak, never longer than the way it has come
 		var s := minf(_gone, 3.2); _m.visible = true; var x := Kit.X(Vector3.ZERO, vel); _m.global_transform = Transform3D(x.basis.scaled_local(Vector3(1, maxf(s, .01), 1)), b - vel.normalized() * s * .5)
-	if not end and _gone < Weapons.RANGE: return
+	if not end and _gone < far: return
 	set_physics_process(false)
 	if _m: get_tree().create_timer(.03).timeout.connect(queue_free) # the streak stays for a blink where it hit
 	else: queue_free()

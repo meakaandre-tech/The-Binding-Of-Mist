@@ -10,6 +10,7 @@ var rng := RandomNumberGenerator.new()
 var nz := FastNoiseLite.new()
 var player: Player
 var hud
+var pack: Inventory             # the screen E opens
 var foot: Array = []       # Rect2 footprints where no grass grows
 var grass: Array = []
 var sun: DirectionalLight3D
@@ -127,7 +128,7 @@ func _ready():
 	_land(); _camp_spots(); foot.append_array(Town.footprints()); town = Town.new(); town.world = self; add_child(town); town.build(); nature = Nature.new(); nature.world = self; add_child(nature); nature.build(); _mist_and_light(); _grass()
 	hud = preload("res://hud.gd").new(); hud.world = self; add_child(hud)
 	sfx = Sfx.new(); sfx.world = self; add_child(sfx); fx = Fx.new(); fx.world = self; add_child(fx); fx.setup()
-	own = Avatar.new(); own.own = true; own.world = self; add_child(own); weapons = Weapons.new(); weapons.world = self; weapons.player = player; player.cam.add_child(weapons); view = View.new(); view.world = self; add_child(view); debug = DebugDraw.new(); debug.world = self; add_child(debug); player.died.connect(_on_died); _make_camps()
+	own = Avatar.new(); own.own = true; own.world = self; add_child(own); weapons = Weapons.new(); weapons.world = self; weapons.player = player; player.cam.add_child(weapons); view = View.new(); view.world = self; add_child(view); debug = DebugDraw.new(); debug.world = self; add_child(debug); player.died.connect(_on_died); pack = Inventory.new(); pack.world = self; add_child(pack); _make_camps()
 	respawn(); net.start_from_args()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("testnet"): var tn = load("res://tests_net.gd").new(); tn.world = self; tn.mode = a; add_child(tn); continue
@@ -136,7 +137,7 @@ func _ready():
 		if a.begins_with("test") or a.begins_with("shots") or a.begins_with("fight"):
 			var t = load("res://tests.gd").new(); t.world = self; t.mode = a; add_child(t)
 
-func _keys(): return [["fwd", [KEY_W, KEY_UP]], ["back", [KEY_S, KEY_DOWN]], ["left", [KEY_A, KEY_LEFT]], ["right", [KEY_D, KEY_RIGHT]], ["jump", [KEY_SPACE]], ["dash", [KEY_SHIFT]], ["crouch", [KEY_CTRL, KEY_C]], ["grab", [KEY_E]], ["restart", [KEY_T]], ["reload", [KEY_R]], ["attack", [-1]], ["aim", [-2]], ["weapon1", [KEY_1]], ["weapon2", [KEY_2]], ["swap", [-4, -5, KEY_Q]], ["help", [KEY_H]], ["pause", [KEY_ESCAPE]], ["night", [KEY_N]], ["view", [KEY_V]], ["debug", [KEY_F3]]]
+func _keys(): return [["fwd", [KEY_W, KEY_UP]], ["back", [KEY_S, KEY_DOWN]], ["left", [KEY_A, KEY_LEFT]], ["right", [KEY_D, KEY_RIGHT]], ["jump", [KEY_SPACE]], ["dash", [KEY_SHIFT]], ["crouch", [KEY_CTRL, KEY_C]], ["grab", [KEY_F]], ["bag", [KEY_E, KEY_TAB]], ["bash", [KEY_V]], ["restart", [KEY_T]], ["reload", [KEY_R]], ["attack", [-1]], ["aim", [-2]], ["weapon1", [KEY_1]], ["weapon2", [KEY_2]], ["swap", [-4, -5, KEY_Q]], ["help", [KEY_H]], ["pause", [KEY_ESCAPE]], ["night", [KEY_N]], ["view", [KEY_F5]], ["debug", [KEY_F3]]]
 func _bind(n, ks):
 	if InputMap.has_action(n): return
 	InputMap.add_action(n)

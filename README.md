@@ -1,6 +1,6 @@
 # The Binding of Mist
 
-A first-person online RPG in the making. Playable so far: every move, a world of meadow, pine forest, autumn wood and desert with a town, a climbing rope and two ziplines, and three skeleton camps to fight with a sword or a submachine gun, alone or online with up to 16 friends.
+A first-person online RPG in the making. Playable so far: every move, a world of meadow, pine forest, autumn wood and desert with a town, a climbing rope and two ziplines, and three skeleton camps to fight with a sword and guns you build from parts, alone or online with up to 16 friends.
 
 ## Install on Arch or CachyOS
 
@@ -39,15 +39,18 @@ Open `project.godot` in Godot 4.8 and press F5.
 | `skeleton.gd`, `camp.gd` | The skeletons and their camps |
 | `shot.gd`, `zone.gd` | Arrows, bolts, hatchets and hexes; shockwaves, arrow rain and bone spikes |
 | `art/` | Blender files. `gear.py` recolours the guns. `people.py` dresses the characters. `gun_parts.py` takes all 29 guns apart into `gun_parts.blend` and `models/gun_parts.glb`, with the joining points in `models/gun_parts.json`. `smg.py` makes the older gun, no longer used |
-| `view.gd`, `debug.gd` | Third person (V) and the lines that show what the animation works from (F3) |
+| `view.gd`, `debug.gd` | Third person (F5) and the lines that show what the animation works from (F3) |
 | `arms.gd`, `gear.gd` | Your own arms in first person, moved by the library animations, and the sword and gun, put together from parts |
 | `hold.gd` | Locks both hands to the hold points of the gun's parts, whatever the animation does. The points are in `models/gun_holds.json`, made by `art/holds.py` |
 | `spring.gd` | A spring that moves the same at any frame rate. The lean in `avatar.gd` is the first thing on one |
 | `ease.gd` | Makes one animation flow into the next, for you, other players and skeletons |
+| `guns.gd` | Every number a gun part brings, random guns and their names. The place to tune guns |
+| `bag.gd`, `inventory.gd` | What you carry, and the screen E opens: editing guns, stats, loose parts |
 | `bullet.gd` | Rounds that fly from the tip of the barrel to the crosshair |
 | `net.gd`, `avatar.gd` | Online play: the server, joining, and how other players look |
 | `town.gd`, `art/town.py` | The first town, and the script that builds its houses from the village pack |
 | `art/skeleton.py`, `art/fights.py` | Rigs the skeleton, readies the weapons, and animates the attacks |
+| `art/gun_icons.py` | Draws the little pictures of parts in the inventory |
 | `art/people.py` | Dresses the character models and gathers the animations they use |
 | `sfx.gd`, `fx.gd` | Sounds made in code, and chips, puffs and tracers |
 | `tests.gd`, `tests_combat.gd`, `gym.gd` | Movement, world and combat checks: `godot --headless --fixed-fps 120 --path . -- test`. The gym is a test course that only exists while they run |

@@ -2,14 +2,14 @@ class_name Net extends Node
 ## Playing online. One game is the server and runs the enemies; everyone moves their own character.
 ## Start one with Host in the menu, or without a window: binding-of-mist --headless -- server
 
-const VERSION := 4              # goes up whenever old and new games can't play together
+const VERSION := 5              # goes up whenever old and new games can't play together
 const PORT := 24500
 const MAX := 16
 const SEND := 4                 # physics ticks between player updates: 30 a second
 const SNAP := 6                 # and between enemy updates: 20 a second
 const BEHIND := .10             # others are shown this far in the past, so movement stays smooth
-const MOST_HIT := 90.0          # the hardest single hit anyone can claim
-const MOST_RATE := 700.0        # and the most damage a second
+const MOST_HIT := 330.0          # the hardest single hit anyone can claim
+const MOST_RATE := 1300.0       # and the most damage a second
 const BACK := 90.0              # a cleared camp comes back after this long
 
 enum { OFF, SERVER, CLIENT }
@@ -63,7 +63,7 @@ static func now() -> float: return Time.get_ticks_usec() * .000001
 func _ready():
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	multiplayer.peer_connected.connect(func(_id): pass); multiplayer.peer_disconnected.connect(_gone)
-	multiplayer.connected_to_server.connect(func(): _hello.rpc_id(1, VERSION, me)); multiplayer.connection_failed.connect(func(): leave("Couldn't reach that game")); multiplayer.server_disconnected.connect(func(): leave("Lost the connection"))
+	multiplayer.connected_to_server.connect(func(): _hello.rpc_id(1, VERSION, me, Guns.look(world.weapons.bag.gun()))); multiplayer.connection_failed.connect(func(): leave("Couldn't reach that game")); multiplayer.server_disconnected.connect(func(): leave("Lost the connection"))
 
 func start_from_args():
 	if note != "": world.hud.toast(note); note = ""
@@ -111,26 +111,37 @@ func look() -> int: return 0 if mode != CLIENT else multiplayer.get_unique_id() 
 func count() -> int: return avatars.size() + (0 if alone else 1)
 
 # ---- people coming and going
-@rpc("any_peer", "reliable") func _hello(v: int, nm: String):
+@rpc("any_peer", "reliable") func _hello(v: int, nm: String, gear := {}):
 	if mode != SERVER: return
 	var id := multiplayer.get_remote_sender_id(); if _greeted.has(id): return
 	if v != VERSION: _sorry.rpc_id(id, "That game is a different version. Update both and try again."); return
-	nm = clean(nm); var who := {}; if not alone: who[1] = me
-	for k in avatars: who[k] = avatars[k].title
+	nm = clean(nm); gear = Guns.clean_look(gear); var who := {}; if not alone: who[1] = [me, Guns.look(world.weapons.bag.gun())]
+	for k in avatars: who[k] = [avatars[k].title, avatars[k].gear]
 	var gone := []; for c in world.camps: gone.append(range(c.members.size()).filter(func(i): return not is_instance_valid(c.members[i]) or c.members[i].dead))
-	_greeted[id] = true; _claim[id] = MOST_RATE; _welcome.rpc_id(id, who, gone, world.hour); _add(id, nm)
-	for k in avatars: if k != id: _joined.rpc_id(k, id, nm)
+	_greeted[id] = true; _claim[id] = MOST_RATE; _welcome.rpc_id(id, who, gone, world.hour); _add(id, nm, gear)
+	for k in avatars: if k != id: _joined.rpc_id(k, id, nm, gear)
 	print("%s joined, %d playing" % [nm, count()])
 @rpc("authority", "reliable") func _sorry(why: String): leave.call_deferred(why)
 @rpc("authority", "reliable") func _welcome(who: Dictionary, gone: Array, hour: int):
 	_enter(); for i in mini(gone.size(), world.camps.size()): world.camps[i].catch_up(gone[i])
-	world.set_time(hour); for id in who: _add(id, who[id])
+	world.set_time(hour); for id in who: _add(id, who[id][0], Guns.clean_look(who[id][1]))
 	world.hud.toast("You're in. %d playing." % count())
-@rpc("authority", "reliable") func _joined(id: int, nm: String): _add(id, nm)
+@rpc("authority", "reliable") func _joined(id: int, nm: String, gear: Dictionary): _add(id, nm, Guns.clean_look(gear))
 @rpc("authority", "reliable") func _left(id: int): _remove(id)
-func _add(id: int, nm: String):
+func _add(id: int, nm: String, gear: Dictionary = Gear.PARTS):
 	if avatars.has(id): return
-	var a := Avatar.new(); a.id = id; a.title = nm; a.world = world; world.add_child(a); avatars[id] = a; world.hud.feed("%s joined" % nm)
+	var a := Avatar.new(); a.id = id; a.title = nm; a.gear = gear; a.world = world; world.add_child(a); avatars[id] = a; world.hud.feed("%s joined" % nm)
+## Someone built or picked another gun, so everyone sees the new one in their hands.
+func tell_gear():
+	var g := Guns.look(world.weapons.bag.gun())
+	if mode == CLIENT and _ready_to_talk(): _out(func(): _gear.rpc_id(1, 0, g))
+	elif mode == SERVER and not alone: for k in avatars: _out(_gear.rpc_id.bind(k, 1, g))
+@rpc("any_peer", "reliable") func _gear(id: int, g: Dictionary):
+	var from := multiplayer.get_remote_sender_id(); if mode == SERVER: id = from
+	elif from != 1: return
+	if not avatars.has(id): return
+	g = Guns.clean_look(g); if avatars[id].gear != g: avatars[id].gear = g; avatars[id].rebuild()
+	if mode == SERVER: for k in avatars: if k != id: _out(_gear.rpc_id.bind(k, id, g))
 func _remove(id: int):
 	if not avatars.has(id): return
 	world.hud.feed("%s left" % avatars[id].title); avatars[id].queue_free(); avatars.erase(id)
@@ -207,7 +218,7 @@ func send_hit(id: int, dmg: float, push: Vector3, big: bool): _out(func(): _hit.
 	var id := multiplayer.get_remote_sender_id(); if mode != SERVER or not avatars.has(id): return
 	var g := foe(gid); if g == null or g.dead: return
 	var a: Avatar = avatars[id]; dmg = clampf(dmg, 0, MOST_HIT) if is_finite(dmg) else 0.0
-	if a.dead or not push.is_finite() or a.newest().distance_to(g.global_position) > Weapons.RANGE + 6 or _claim[id] < dmg: return
+	if a.dead or not push.is_finite() or a.newest().distance_to(g.global_position) > Guns.reach(a.gear) + 6 or _claim[id] < dmg: return
 	_claim[id] -= dmg; g.hit(dmg, push.limit_length(22), big, id)
 func tell_hit(g: Skeleton, push: Vector3, big: bool, by: int): if g.gid >= 0: for k in avatars: _out(_was_hit.rpc_id.bind(k, g.gid, g.hp, push, big, by if by > 0 else 1))
 @rpc("authority", "reliable") func _was_hit(gid: int, hp: float, push: Vector3, big: bool, by: int):

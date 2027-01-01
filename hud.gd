@@ -26,7 +26,7 @@ func _ready():
 	draw_c = Control.new(); draw_c.set_anchors_preset(Control.PRESET_FULL_RECT); draw_c.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(draw_c); draw_c.draw.connect(_draw_hud)
 	move_l = lab(30, Control.PRESET_CENTER_BOTTOM, Vector2(0, -190)); tip = lab(22, Control.PRESET_CENTER_BOTTOM, Vector2(0, -235)); info = lab(17, Control.PRESET_TOP_LEFT, Vector2(20, 16), HORIZONTAL_ALIGNMENT_LEFT)
 	help = lab(18, Control.PRESET_TOP_LEFT, Vector2(20, 52), HORIZONTAL_ALIGNMENT_LEFT)
-	help.text = "Sword: tap to swing, hold for a heavy hit  Left mouse\nGun: shoot  Left mouse     Aim  Right mouse     Reload  R\nSwap weapon  Q, 1, 2 or scroll\nSprint attack  swing while sprinting\nMove  WASD\nSprint  double-tap W, keep holding\nJump, double jump, wall jump  Space\nDash, air dash  Shift\nDash jump  Space during a dash\nSlide  Ctrl or C at speed\nDown dash  double-tap Ctrl in the air\nClimb a ledge  hold W into it\nRide a zipline, climb a rope  E\nBack to the start  T\nChange time of day  N\nThird person  V, hold Alt to look round yourself\nAnimation lines  F3\nHide this  H     Settings  Esc"
+	help.text = "Your guns and parts  E\nSword: tap to swing, hold for a heavy hit  Left mouse\nGun: shoot  Left mouse     Aim  Right mouse     Reload  R     Shove  V\nSwap weapon  Q, 1, 2 or scroll\nSprint attack  swing while sprinting\nMove  WASD\nSprint  double-tap W, keep holding\nJump, double jump, wall jump  Space\nDash, air dash  Shift\nDash jump  Space during a dash\nSlide  Ctrl or C at speed\nDown dash  double-tap Ctrl in the air\nClimb a ledge  hold W into it\nRide a zipline, climb a rope  F\nBack to the start  T\nChange time of day  N\nThird person  F5, hold Alt to look round yourself\nAnimation lines  F3\nHide this  H     Settings  Esc"
 	toast_l = lab(40, Control.PRESET_CENTER_TOP, Vector2(0, 130)); toast_l.modulate.a = 0
 	world.player.was_hurt.connect(func(from): _hits.append([from, 1.0]); _red = 1.0; world.sfx.play("hurt", .5))
 	world.player.moved.connect(func(s): move_l.text = s; move_l.modulate.a = 1.6)
@@ -84,7 +84,9 @@ func feed(s: String):
 func toast(s: String): toast_l.text = s; toast_l.modulate.a = 3.0
 func mark(big: bool): _mark = 1.0; _mark_big = big; world.sfx.play("hit", .22, 1.0 if not big else .75)
 func _process(dt):
-	if Input.is_action_just_pressed("pause"): pause(not menu.visible)
+	if Input.is_action_just_pressed("pause"):
+		if world.pack.visible: world.pack.close()
+		else: pause(not menu.visible)
 	if not menu.visible and Input.is_action_just_pressed("help"): help.visible = not help.visible
 	if Input.is_action_just_pressed("restart") and not menu.visible:
 		world.respawn(); if world.net.mode == Net.OFF: world._make_camps()
@@ -102,7 +104,7 @@ func _process(dt):
 	for c in world.camps:
 		if c.awake and not c.cleared and world.player.global_position.distance_to(c.global_position) < 45: tip.text = "Skeletons left: %d" % c.left()
 	if tip.text == "" and world.player.state == Player.S.NORMAL:
-		var n: Dictionary = world.player.nearest_line(); if not n.is_empty(): tip.text = "Press E to climb the rope" if n.l.rope else "Press E to ride the zipline"
+		var n: Dictionary = world.player.nearest_line(); if not n.is_empty(): tip.text = "Press F to climb the rope" if n.l.rope else "Press F to ride the zipline"
 	draw_c.queue_redraw()
 
 func _draw_hud():
@@ -151,7 +153,7 @@ func _draw_hud():
 	var fy := s.y * .5 + 60
 	for q in _feed: draw_c.draw_string_outline(font, Vector2(s.x * .5 + 60, fy), q[0], 0, -1, 24, 8, Color(.06, .03, .07, .8 * minf(1, q[1]))); draw_c.draw_string(font, Vector2(s.x * .5 + 60, fy), q[0], 0, -1, 24, Color(1, .97, .90, minf(1, q[1]))); fy += 30
 	# weapon pill
-	var wr := Rect2(s.x - 268, s.y - 162, 240, 58); _pill(wr, cream); var wt := "Sword" if W.current == 0 else ("Reloading" if W.reload_t > 0 else "%d / %d" % [W.ammo, Weapons.MAG]); draw_c.draw_string(font, wr.position + Vector2(120 - font.get_string_size(wt, 0, -1, 32).x * .5, 40), wt, 0, -1, 32, navy)
+	var wr := Rect2(s.x - 268, s.y - 162, 240, 58); _pill(wr, cream); var wt := "Sword" if W.current == 0 else ("Reloading" if W.reload_t > 0 else "%d / %d" % [W.ammo, W.st.mag]); draw_c.draw_string(font, wr.position + Vector2(120 - font.get_string_size(wt, 0, -1, 32).x * .5, 40), wt, 0, -1, 32, navy)
 	# speed pill
 	var v := "%.0f" % p.velocity.length(); var sq := Rect2(s.x - 188, s.y - 88, 160, 58); _pill(sq, cream); var w := font.get_string_size(v, 0, -1, 38).x
 	draw_c.draw_string(font, sq.position + Vector2(64 - w * .5, 43), v, 0, -1, 38, navy); draw_c.draw_string(font, sq.position + Vector2(98, 41), "m/s", 0, -1, 24, Color(.55, .52, .56))
