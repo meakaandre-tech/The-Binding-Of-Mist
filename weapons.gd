@@ -28,6 +28,8 @@ var st := Guns.stats(Guns.first())  # the numbers of the gun in hand, see guns.g
 var _bash := 0.0                # a shove with the gun
 var _bashed := false
 var reload_t := 0.0
+var load_from := 0              # guns loaded by hand: the first empty place, and how many cells are going in
+var load_n := 0
 var _fires := {}                # who is burning because of you: how much is still to come
 var _fire_t := 0.0
 var _steam := 0.0               # Full Steam: how far the gun has worked itself up
@@ -198,12 +200,14 @@ func _gun(dt):
 	elif Inp.tap("bash") and reload_t <= 0 and _swap < .3: _bash = BASH; _bashed = false; _ready_t = 0; world.sfx.play("swing", .6, 1.2); return
 	if st.mode == "sticky" and Inp.tap("aim"): detonate()
 	aim = move_toward(aim, 1.0 if Inp.held("aim") and st.mode != "sticky" and reload_t <= 0 else 0.0, dt * 7)
-	if reload_t > 0:
+	if reload_t > 0 and st.cells > 0:
+		if not _load_cells(dt): return
+	elif reload_t > 0:
 		var was: float = 1 - reload_t / st.reload; reload_t -= dt; var now: float = 1 - reload_t / st.reload
 		for e in [[.02, "cloth", .35], [.05, "magout", .6], [.27, "cloth", .3], [.515, "magin", .8], [.60, "rack", .45], [.76, "cloth", .3]]: if was < e[0] and now >= e[0]: world.sfx.play(e[1], e[2])
 		if reload_t <= 0: ammo = st.mag
 		return
-	if (Inp.tap("reload") and ammo < st.mag) or (ammo <= 0 and Inp.tap("attack")): reload_t = st.reload; return
+	if (Inp.tap("reload") and ammo < st.mag) or (ammo <= 0 and Inp.tap("attack")): reload(); return
 	bloom = move_toward(bloom, 0, SPREAD.settle * dt) if _ready_t > .10 else bloom
 	if st.mode == "bow": # hold to draw, let go to shoot
 		if Inp.held("attack") and _shot_t <= 0 and ammo > 0 and _swap < .3:
@@ -220,6 +224,23 @@ func _gun(dt):
 	if Inp.held("attack") and _shot_t <= 0 and ammo > 0 and _swap < .3:
 		_ready_t = minf(_ready_t, .3); _raise += dt; if _raise > .20 or _off_by() < 5.0: _fire() # out of a sprint the gun has to come up first
 	elif not Inp.held("attack"): _raise = 0
+
+## Starts loading. Guns that take cells only need the ones that aren't full any more.
+func reload():
+	if st.cells == 0: reload_t = st.reload; return
+	load_from = ammo / st.shots; load_n = st.cells - load_from; reload_t = Guns.cell_time(load_n) / st.swap if load_n > 0 else 0.0
+## How far along that is, in seconds at the usual speed. Less than 0: not loading
+func loading() -> float: return Guns.cell_time(load_n) - reload_t * st.swap if reload_t > 0 else -1.0
+## Spent cells out, then one at a time by hand. Every cell counts as soon as it is in. True if you would rather shoot with what you have.
+func _load_cells(dt: float) -> bool:
+	var was := loading(); reload_t -= dt; var now := loading() if reload_t > 0 else 99.0; var past := func(t: float) -> bool: return was < t and now >= t
+	if past.call(.05): ammo = load_from * st.shots; world.sfx.play("magout", .5, 1.25)
+	for i in load_n:
+		var t := Guns.CELL_START + i * Guns.CELL_EACH
+		if past.call(t + .22 * Guns.CELL_EACH): world.sfx.play("cloth", .3)
+		if past.call(t + Guns.CELL_IN * Guns.CELL_EACH): ammo = (load_from + i + 1) * st.shots; world.sfx.play("magin", .7, 1.15 + .12 * (load_from + i)) # each one a little higher, so you hear it filling up
+	if reload_t > 0 and ammo > 0 and was > .05 and Inp.tap("attack"): reload_t = 0; return true
+	return false
 
 ## How far a round may stray right now, in degrees.
 func spread() -> float:
@@ -242,12 +263,12 @@ func _fire():
 	var u := f.cross(Vector3.UP).normalized(); var ended := from
 	if st.mode != "gun": _special(from, at, harder, two); return
 	for i in st.pellets * (2 if two else 1):
-		var w := tan(deg_to_rad(spread())) * sqrt(randf()); var t := randf() * TAU; var g := (f + (u * cos(t) + u.cross(f) * sin(t)) * w).normalized(); var b := Bullet.fire(world, from, g); b.dmg = st.damage; b.far = st.range; b.boost = harder; b.fx = st.fx
+		var w := tan(deg_to_rad(spread())) * sqrt(randf()); var t := randf() * TAU; var g := (f + (u * cos(t) + u.cross(f) * sin(t)) * w).normalized(); var b := Bullet.fire(world, from, g, "storm" if st.cells > 0 else ""); b.dmg = st.damage; b.far = st.range; b.boost = harder; b.fx = st.fx
 		if i == 0: ended = Bullet.meets(world, from, from + g * st.range).get("at", from + g * st.range)
 	var heavy: float = clampf(sqrt(st.damage * st.pellets / SHOT) / st.steady, .5, 2.4); world.sfx.play("shot", clampf(.34 + .08 * heavy, .3, .6), clampf(1.25 - .25 * heavy, .62, 1.2)); world.net.act(Net.SHOT, ended); bloom = minf(bloom + SPREAD.shot * clampf(heavy, .4, 1.6), SPREAD.most)
 	_muzzle.visible = true; _muzzle.position = player.cam.global_transform.affine_inverse() * muzzle(); _muzzle.rotation.z = randf() * TAU; _muzzle.scale = Vector3.ONE * randf_range(.45, .75); _kick_v += 52.0 * heavy; if world.own.puppet: world.own.puppet.shot(heavy)
-	_flash.light_color = Color(1, .72, .36); _flash.light_energy = 3.0
-	if ammo <= 0: reload_t = st.reload
+	_flash.light_color = Color(1, .72, .36) if st.cells == 0 else Color(.35, 1, .95); _flash.light_energy = 3.0; (_muzzle.material_override as StandardMaterial3D).albedo_color = Color(2.6, 1.75, .70) if st.cells == 0 else Color(.75, 2.5, 2.4)
+	if ammo <= 0: reload()
 
 ## A round hits someone: the damage, and whatever else the gun does.
 func land(g: Skeleton, dmg: float, push: Vector3, at: Vector3, fx: Dictionary, big := false, kind := 0):
@@ -321,8 +342,8 @@ func _special(from: Vector3, at: Vector3, harder: float, two: bool):
 	_beam_to = tell if m == "beam" else Vector3.INF; var heavy: float = clampf(sqrt(st.damage / SHOT) / st.steady, .5, 2.4) * k; bloom = minf(bloom + SPREAD.shot * heavy, SPREAD.most); _kick_v += 52.0 * heavy
 	if world.own.puppet: world.own.puppet.shot(heavy)
 	_flash.light_color = Guns.FX[{"beam": "last", "rail": "chill", "flame": "ember"}.get(m, "boom")].c; _flash.light_energy = 2.5
-	if m in ["missile", "grenade", "sticky"]: _muzzle.visible = true; _muzzle.position = player.cam.global_transform.affine_inverse() * muzzle(); _muzzle.rotation.z = randf() * TAU; _muzzle.scale = Vector3.ONE * .7
-	if ammo <= 0: reload_t = st.reload
+	if m in ["missile", "grenade", "sticky"]: _muzzle.visible = true; _muzzle.position = player.cam.global_transform.affine_inverse() * muzzle(); _muzzle.rotation.z = randf() * TAU; _muzzle.scale = Vector3.ONE * .7; (_muzzle.material_override as StandardMaterial3D).albedo_color = Color(2.6, 1.75, .70)
+	if ammo <= 0: reload()
 func _ray_hit(h: Dictionary, d: float, way: Vector3): # lasers and rails: straight to the one they touch
 	land(h.enemy, d * worth(h.enemy, st.fx) * (HEAD * (1 + st.fx.get("dead", 0.0)) if h.head else 1.0), way * (1.0 if st.mode == "beam" else 12.0) + Vector3.UP, h.at, st.fx, st.mode == "rail", 2 if st.mode == "beam" and randf() > .2 else 0); world.hud.mark(h.head)
 func _bombs() -> Array: return get_tree().get_nodes_in_group("payload").filter(func(q): return q.whose == self and q.what == "sticky")

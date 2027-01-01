@@ -21,8 +21,9 @@ func gob(d: Vector3, kind := 0, awake := false, pick := 0) -> Skeleton:
 func wipe(): for g in c.members: if is_instance_valid(g): g.queue_free()
 func fresh(yaw := 0.0): wipe(); c.members = []; c.tokens = 2; c.downs = 0; for a in ["attack", "aim"]: Input.action_release(a)
 func at(): fresh(); await t.f(2); world.weapons._swing = {}; world.weapons.reload_t = 0; world.weapons.ammo = 20; p.stamina = 3; await t.at(O); p.head.rotation.x = -.25; p.hp = 100; p._safe = 0; await t.f(4)
+func old_bag() -> Bag: var b := Bag.new(); b.guns = [Guns.faithful()]; return b # these checks were written for the old first gun
 func run() -> bool:
-	p = world.player; c = FakeCamp.new(); world.add_child(c); var W: Weapons = world.weapons; var F := Vector3(0, 0, -1)
+	var new_bag: Bag = world.weapons.bag; world.weapons.bag = old_bag(); world.pack.bag = world.weapons.bag; world.weapons.wear(); p = world.player; c = FakeCamp.new(); world.add_child(c); var W: Weapons = world.weapons; var F := Vector3(0, 0, -1)
 	W.current = 0; await at(); var g := gob(O + F * 1.9); await t.f(3); await t.tap("attack"); await t.f(50); t.ok("Sword light hit", absf(g.hp - 50) < .1, "%.0f left" % g.hp)
 	await at(); g = gob(O + F * 1.9); var b := gob(O - F * 1.9); await t.f(3); await t.tap("attack"); await t.f(50); t.ok("Swings only hit in front", g.hp < 80 and b.hp > 79)
 	await at(); g = gob(O + F * 5.4); await t.f(3); await t.tap("attack"); await t.f(50); t.ok("Out of reach misses", g.hp > 79)
@@ -127,21 +128,21 @@ func run() -> bool:
 	var miss := []; for c_ in Guns.pool("Chamber"): for s_ in Guns.SLOTS: if s_ != "Chamber" and not (s_ == "Barrel" and c_ in Guns.FUSED): for g2 in Guns.pool(s_): if not Gear._fit.fit[c_][s_].has(g2): miss.append([c_, s_, g2])
 	t.ok("Every part has its own seat on every core", miss.is_empty(), miss.slice(0, 3))
 	t.ok("Random guns make sense, and hands fit every mix of parts", odd.is_empty() and fam.size() == 13, "%s %s" % [fam, odd.slice(0, 3)]); print("      ranges: ", Array(lo.keys()).map(func(k_): return "%s %.1f-%.1f" % [k_, lo[k_], hi[k_]]))
-	var f0 := Guns.stats(Guns.first()); t.ok("The first gun is the one you know", f0.damage == 34 and f0.rate == 8 and f0.mag == 20 and f0.reload == 1.5 and f0.range == 44 and absf(f0.weight - 3.2) < .01, f0)
-	var bg := Bag.new(); var m0 := bg.gun(); var np := Guns.part("Grip", "rifle_1", 3); bg.add_part(np); var e1 := bg.fit(m0, np); var big: bool = Guns.stats(m0).mag > 20 and bg.parts.size() == 1 and bg.parts[0].g == "smg_6"
+	var f0 := Guns.stats(Guns.faithful()); t.ok("The first gun is the one you know", f0.damage == 34 and f0.rate == 8 and f0.mag == 20 and f0.reload == 1.5 and f0.range == 44 and absf(f0.weight - 3.2) < .01, f0)
+	var bg := old_bag(); var m0 := bg.gun(); var np := Guns.part("Grip", "rifle_1", 3); bg.add_part(np); var e1 := bg.fit(m0, np); var big: bool = Guns.stats(m0).mag > 20 and bg.parts.size() == 1 and bg.parts[0].g == "smg_6"
 	var fu := Guns.part("Chamber", "pistol_1", 1); bg.add_part(fu); var e2 := bg.fit(m0, fu); var lost_: bool = not m0.p.has("Barrel") and bg.parts.any(func(q): return q.s == "Barrel"); var e3 := bg.fit(m0, bg.parts.filter(func(q): return q.s == "Barrel")[0]); var core_: Dictionary = bg.parts.filter(func(q): return q.s == "Chamber")[0]; var e4 := bg.fit(m0, core_)
 	t.ok("Parts swap, and nothing is lost", e1 == "" and e2 == "" and e4 == "" and big and lost_ and e3 != "" and m0.p.Barrel.g == "smg_6" and bg.parts.size() == 2, [e1, e2, e3, e4, bg.parts.size()])
 	var one := bg.apart(0); bg.add_gun(Guns.random_gun(rr)); var pc: int = bg.guns[1].p.size(); var had := bg.parts.size(); var two := bg.apart(1); t.ok("Taking a gun apart gives its parts back", one != "" and two == "" and bg.parts.size() == had + pc and bg.guns.size() == 1)
 	var js = JSON.parse_string(JSON.stringify({"p": bg.parts})); t.ok("Parts survive saving", js.p.map(func(q): return Guns.clean(q)) == bg.parts)
 	t.ok("Nonsense from other computers is thrown away", Guns.clean_look({"Chamber": "laser_9"}) == Gear.PARTS and not Guns.clean_look({"Chamber": "smg_1", "Grip": "../x"}).has("Grip") and Guns.clean_look(7) == Gear.PARTS)
 	# a different gun really behaves differently
-	var keep := W.bag; W.bag = Bag.new(); var sg := {"n": "Test", "p": {}}
+	var keep := W.bag; W.bag = old_bag(); var sg := {"n": "Test", "p": {}}
 	for sn in Guns.SLOTS: if sn != "Sight": sg.p[sn] = Guns.part(sn, "shotgun_2" if sn in ["Chamber", "Barrel", "Grip"] else "rifle_1")
 	W.bag.guns.append(sg); W.bag.using = 1; W.current = 1; W.wear(); W.reload_t = W.st.reload; await t.sec(W.st.reload + .1); await at(); g = gob(O + F * 5); p.head.rotation.x = -atan2(p.cam.global_position.y - (O.y + 1.1), 5.0); await t.sec(.3); W.ammo = W.st.mag; var a0 := W.ammo; await t.tap("attack"); var n0 := get_tree().get_nodes_in_group("bullet").size(); await t.f(14)
 	t.ok("A shotgun fires a cloud", a0 == W.st.mag and W.ammo == a0 - 1 and n0 == 8 and g.hp < 40, "%d pellets, %.0f left, ammo %d then %d of %d" % [n0, g.hp, a0, W.ammo, W.st.mag]); g = gob(O + F * 1.8); await t.sec(.3); var h1: float = g.hp; await t.tap("bash"); await t.sec(.3); t.ok("Shoving with the gun hurts", h1 - g.hp > 20, "%.0f" % (h1 - g.hp))
 	# every effect does what it says
 	var fxs := {}; var tell := func(n_: String, good: bool, d_): fxs[n_] = good; if not good: print("      ", n_, " ", d_)
-	var arm := func(id: String): var g_ := Guns.first(); var s_: String = Guns.FX[id].s; g_.p[s_] = Guns.part(s_, "smg_6", 4, 0.0, id); W.bag.guns = [g_]; W.bag.using = 0; W.wear(); W.ammo = W.st.mag; W._shot_t = 0; W._fires = {}; W._steam = 0
+	var arm := func(id: String): var g_ := Guns.faithful(); var s_: String = Guns.FX[id].s; g_.p[s_] = Guns.part(s_, "smg_6", 4, 0.0, id); W.bag.guns = [g_]; W.bag.using = 0; W.wear(); W.ammo = W.st.mag; W._shot_t = 0; W._fires = {}; W._steam = 0
 	var clear_ := func(): for x in get_tree().get_nodes_in_group("enemy"): if x.camp == c: x.dead = true; x.queue_free()
 	for id in Guns.FX:
 		clear_.call(); await at(); await t.f(3); arm.call(id); var a_ := gob(O + F * 6); var b_ := gob(O + F * 7.5 + F.cross(Vector3.UP) * 1.4); for x in [a_, b_]: x.hp = 500; x.hp_max = 500; x.set_physics_process(false)
@@ -169,7 +170,7 @@ func run() -> bool:
 	var ways := {}
 	for id in Guns.MODE:
 		clear_.call(); for q in get_tree().get_nodes_in_group("payload"): q.free()
-		await at(); var gg := Guns.first(); gg.p.Chamber = Guns.part("Chamber", id); if id in Guns.FUSED: gg.p.erase("Barrel")
+		await at(); var gg := Guns.faithful(); gg.p.Chamber = Guns.part("Chamber", id); if id in Guns.FUSED: gg.p.erase("Barrel")
 		W.bag.guns = [gg]; W.bag.using = 0; W.wear(); W.ammo = W.st.mag; W.reload_t = 0; W._shot_t = 0; W._fires = {}; W.bloom = 0; var md: String = W.st.mode; var x1 := gob(O + F * 6); var x2 := gob(O + F * 7.3); for x in [x1, x2]: x.hp = 2000; x.hp_max = 2000; x.set_physics_process(false)
 		p.velocity = Vector3.ZERO; p.head.rotation.x = -atan2(p.cam.global_position.y - (O.y + 1.05), 6.0); await t.sec(.3); var a1 := W.ammo; t.dn("attack"); await t.sec(.75); t.up("attack"); await t.sec(.9 if md != "sticky" else .3)
 		if md == "sticky": var held := W._bombs().size(); var before := x1.hp; t.dn("aim"); await t.f(3); t.up("aim"); ways[md] = held >= 1 and before == 2000 and x1.hp < 1900 and W._bombs().is_empty()
@@ -180,7 +181,7 @@ func run() -> bool:
 	var old_ := Guns.clean({"s": "Magazine", "g": "shotgun_1", "q": 3, "r": .02}); t.ok("Old loose magazines become handles", old_.s == "Grip" and old_.g == "shotgun_2" and old_.q == 3 and old_.x != "", old_)
 	W.bag = keep; W.wear(); W.ammo = 20; await t.sec(.6); p.head.rotation.x = 0
 	Input.action_press("bag"); await t.f(4); Input.action_release("bag"); await t.f(4); var shut_: bool = world.pack.visible and not Inp.on; world.pack._random(); world.pack._wield(); var before_ := W.st; Input.action_press("bag"); await t.f(4); Input.action_release("bag"); await t.f(4)
-	t.ok("E opens the bag, and the gun you pick there ends up in your hands", shut_ and not world.pack.visible and Inp.on and W.bag.using == W.bag.guns.size() - 1 and W.st != before_, [shut_, world.pack.visible, Inp.on, W.bag.using, W.bag.guns.size(), W.st.kind]); W.bag = Bag.new(); world.pack.bag = W.bag; W.wear(); W.ammo = 20
+	t.ok("E opens the bag, and the gun you pick there ends up in your hands", shut_ and not world.pack.visible and Inp.on and W.bag.using == W.bag.guns.size() - 1 and W.st != before_, [shut_, world.pack.visible, Inp.on, W.bag.using, W.bag.guns.size(), W.st.kind]); W.bag = old_bag(); world.pack.bag = W.bag; W.wear(); W.ammo = 20
 	await at(); await t.sec(.3); W.ammo = 20; var look0 := p.head.rotation.x; var yaw0 := p.rotation.y; t.dn("attack"); await t.sec(1.0); t.up("attack"); await t.sec(.8); t.ok("Shooting never drags your aim away", absf(p.head.rotation.x - look0) < .0001 and absf(p.rotation.y - yaw0) < .0001 and p.cam.rotation.length() < .001, "%d shots, %.4f off" % [20 - W.ammo, absf(p.head.rotation.x - look0) + p.cam.rotation.length()])
 	# blending: change the pose at once, and what is shown must not jump, then arrive. The second change comes in the middle of the first
 	var es := Skeleton3D.new(); add_child(es)
@@ -198,7 +199,36 @@ func run() -> bool:
 	t.ok("Every move has its animation", missing.is_empty(), missing)
 	t.ok("Trees are wood, ground is ground", kinds.get("wood", 0) > 10 and kinds.get("ground", 0) == 1 and not kinds.has("none"), kinds)
 	for mk in ["wood", "metal", "cloth", "ground", "stone"]: var sb := StaticBody3D.new(); sb.set_meta("made_of", mk); world.impact({"collider": sb, "position": p.global_position, "normal": Vector3.UP}); sb.free()
-	fresh(); return true
+	await spark(); W.bag = new_bag; world.pack.bag = new_bag; W.wear(); fresh(); return true
+func spark(): # our own guns: one of them in your hands from the start, loaded by hand
+	var W: Weapons = world.weapons; var F := Vector3(0, 0, -1); var b := Bag.new(); W.bag = b; world.pack.bag = b; W.current = 1; W.wear(); W.ammo = W.st.mag; W.reload_t = 0; var S := W.st
+	t.ok("You start with the spark rifle", b.gun().p.Chamber.g == "mist_rifle" and S.cells == 3 and S.shots == 10 and S.mag == 30 and S.damage == 34 and S.rate == 8 and S.range == 44 and S.kind == "Rifle", "%.0f damage, %.1f kg, %.2f s to fill" % [S.damage, S.weight, S.reload])
+	var n: Node3D = world.own._gun; var H := ["right", "left", "magazine"].map(func(w): return Gear.hold_of(n, world.own._sk, w, 0)); t.ok("It has all its parts, its cells, and a place for both hands", ["Chamber", "Barrel", "Stock", "Sight", "Foregrip", "Cell0", "Cell1", "Cell2", "CellHand"].all(func(k): return n.has_node(k)) and not n.get_node("CellHand").visible and H.all(func(h): return h.has("at") and h.bend.size() == 15))
+	await at(); W.ammo = 30; var g := gob(O + F * 8); p.head.rotation.x = -atan2(p.cam.global_position.y - (O.y + 1.15), 8.0); t.dn("aim"); await t.sec(.4); await t.tap("attack"); t.up("aim"); await t.f(20); t.ok("It shoots what you aim at", g.hp < 80 - 30 and W.ammo == 29, "%.0f left, %d shots" % [g.hp, W.ammo])
+	# every cell counts on its own
+	var got := []; W.ammo = 0; W._shot_t = 0; await t.tap("reload"); var t0 := 0.0
+	for i in 600:
+		if got.is_empty() or got[-1][0] != W.ammo: got.append([W.ammo, snappedf(t0, .01)])
+		if W.reload_t <= 0: break
+		await t.f(); t0 += 1 / 120.0
+	t.ok("An empty rifle takes three cells, one at a time", got.map(func(q): return q[0]) == [0, 10, 20, 30] and absf(t0 - Guns.cell_time(3)) < .06, got)
+	W.ammo = 14; await t.tap("reload"); var two := W.load_n; await t.sec(Guns.cell_time(2) + .05); var full_ := W.ammo; W.ammo = 30; await t.tap("reload"); t.ok("It only takes the cells it needs", two == 2 and full_ == 30 and W.reload_t <= 0, [two, full_])
+	W.ammo = 0; await t.tap("reload"); await t.sec(Guns.CELL_START + Guns.CELL_EACH * 1.2); var had := W.ammo; W._shot_t = 0; await t.tap("attack", 2); await t.f(4); t.ok("Shooting stops the loading, with what is in by then", had == 10 and W.reload_t <= 0 and W.ammo == 9, [had, W.ammo]); await t.f(10)
+	# the connectors keep the two families apart, and old bags get one
+	var old_ := Guns.part("Barrel", "rifle_1", 1); b.add_part(old_); var e1 := b.fit(b.gun(), old_); var f := Guns.faithful(); b.add_gun(f); var mine := Guns.part("Barrel", "mist_rifle"); b.add_part(mine); var e2 := b.fit(f, mine); t.ok("Old parts and spark parts don't mix", e1 != "" and e2 != "" and b.parts.size() == 2 and b.gun().p.Barrel.g == "mist_rifle" and f.p.Barrel.g == "smg_6" and b.apart(0) != "", [e1, e2])
+	t.ok("Others see it, and nonsense is thrown out", Guns.clean_look(Guns.look(Guns.first())).Foregrip == "mist_rifle" and Guns.clean_look({"Chamber": "mist_rifle", "Barrel": "rifle_1"}) == Gear.PARTS and Guns.clean_look({"Chamber": "mist_rifle", "Sight": "mist_nothing"}) == {"Chamber": "mist_rifle"} and Guns.reach(Guns.look(Guns.first())) >= 44)
+	var keep = FileAccess.get_file_as_string(Bag.FILE) if FileAccess.file_exists(Bag.FILE) else null; var w := FileAccess.open(Bag.FILE, FileAccess.WRITE); var many := []; for i in Bag.GUNS: many.append(Guns.faithful())
+	w.store_string(JSON.stringify({"guns": many, "parts": [], "using": 4, "v": 2})); w.close(); var nb := Bag.new(); nb.load_save(); nb.saving = true; nb.save(); var again := Bag.new(); again.load_save()
+	t.ok("A full old bag keeps every gun and gets the rifle on top, once", nb.guns.size() == Bag.GUNS + 1 and nb.gun().p.Chamber.g == "mist_rifle" and again.guns.size() == nb.guns.size() and again.gun().p.Chamber.g == "mist_rifle", [nb.guns.size(), again.guns.size()])
+	if keep == null: DirAccess.remove_absolute(Bag.FILE)
+	else: w = FileAccess.open(Bag.FILE, FileAccess.WRITE); w.store_string(keep); w.close()
+	# on screen it loads the same way for someone else
+	var a := Avatar.new(); a.id = 3; a.title = "Friend"; a.gear = Guns.look(Guns.first()); a.world = world; world.add_child(a); var q := a.puppet; q.gun_on = true; q.load_from = 0; q.load_n = 3; q.leg = Hero.TALL; var bad := 0.0; var seen_ := 0; var was := Vector3.INF
+	for i in range(-120, 400): # first it takes hold of the gun
+		q.load_t = i / 120.0 if i >= 0 and i < int(Guns.cell_time(3) * 120) else -1.0; q.update(1 / 120.0); var hand: Vector3 = (a._gun.global_transform.affine_inverse() * a._sk.global_transform * a._sk.get_bone_global_pose(a._sk.find_bone("hand_l"))).origin; if i > 0:
+			bad = maxf(bad, hand.distance_to(was))
+		was = hand; seen_ += int(a._gun.get_node("CellHand").visible)
+	t.ok("The left hand carries the cells without jumping", bad < .05 and seen_ > 90 and not a._gun.get_node("CellHand").visible, "fastest %.1f cm in a tick, %d ticks with a cell" % [bad * 100, seen_]); a.free()
 func lambda_(v: Vector3) -> String: return "(%.2f %.2f %.2f)" % [-v.x, v.y, v.z] # right, up, forward
 func shots(m: String):
 	p = world.player; world.hud.pause(false); world.hud.help.visible = false; c = FakeCamp.new(); world.add_child(c); var W: Weapons = world.weapons; var k: Camp = world.camps[1]; var cp := k.global_position
@@ -216,7 +246,7 @@ func shots(m: String):
 		for id in ["rifle_4", "sniper_3", "rifle_7", "sniper_1", "flamethrower"]:
 			for q in get_tree().get_nodes_in_group("payload") + get_tree().get_nodes_in_group("enemy").filter(func(x): return x.camp == c): q.free()
 			var fw := -p.global_basis.z; for s in [[7.0, 0.0], [8.5, 1.4]]: var g := gob(p.global_position + fw * s[0] + fw.cross(Vector3.UP) * s[1]); g.hp = 900; g.hp_max = 900; g.set_physics_process(false); g._yaw = p.rotation.y + PI; g._rig.rotation.y = g._yaw
-			var gg := Guns.first(); gg.p.Chamber = Guns.part("Chamber", id); if id in Guns.FUSED: gg.p.erase("Barrel")
+			var gg := Guns.faithful(); gg.p.Chamber = Guns.part("Chamber", id); if id in Guns.FUSED: gg.p.erase("Barrel")
 			W.bag.guns = [gg]; W.bag.using = 0; W.wear(); W.ammo = W.st.mag; W.reload_t = 0; W._shot_t = 0; p.head.rotation.x = -.05; var wait: float = {"missile": .20, "grenade": .12, "sticky": .8, "saw": .09, "beam": .5, "rail": .60, "bow": .60, "flame": .8}[W.st.mode]
 			await t.sec(.7); t.dn("attack"); await t.sec(wait); get_viewport().disable_3d = false; RenderingServer.render_loop_enabled = true; for y in 2: await RenderingServer.frame_post_draw
 			var im: Image = get_viewport().get_texture().get_image(); im.resize(640, 360); im.convert(Image.FORMAT_RGB8); img.blit_rect(im, Rect2i(0, 0, 640, 360), Vector2i(640 * (z % 3), 360 * (z / 3))); z += 1; t.up("attack")
@@ -233,11 +263,33 @@ func shots(m: String):
 		for k0 in ["missile", "grenade", "sticky", "saw", "arrow"]: var q := Payload.fire(world, k0, p.cam.global_transform * Vector3(-.62 + .31 * n_, 0, -.9), Vector3.ZERO, W); q.set_physics_process(false); n_ += 1; q._m.rotation = Vector3(.5, 0, .5) if k0 != "arrow" else Vector3(0, 0, .5)
 		get_viewport().disable_3d = false; RenderingServer.render_loop_enabled = true; for y in 2: await RenderingServer.frame_post_draw
 		var ip: Image = get_viewport().get_texture().get_image(); ip.resize(1280, 720); ip.convert(Image.FORMAT_RGB8); img.blit_rect(ip, Rect2i(0, 0, 1280, 720), Vector2i(640, 720)); img.save_png("/tmp/cores.png"); get_tree().quit(); return
+	if m == "fightsparkbag": # its page in the inventory
+		RenderingServer.render_loop_enabled = false; get_viewport().disable_3d = true; W.bag.guns = [Guns.first(), Guns.faithful()]; W.bag.using = 0; W.bag.parts = [Guns.part("Barrel", "rifle_1", 1), Guns.part("Stock", "mist_rifle", 2)]; W.wear(); world.pack.open(); world.pack.set_process(false); world.pack._turn.rotation = Vector3(.14, PI / 2 + .35, 0); await t.f(6)
+		RenderingServer.render_loop_enabled = true; for y in 3: await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("/tmp/fightsparkbag.png"); get_tree().quit(); return
+	if m.begins_with("fightspark"): # the spark rifle: held, aimed, fired, every moment of loading it, and from outside
+		RenderingServer.render_loop_enabled = false; get_viewport().disable_3d = true; for g0 in world.grass: g0.visible = false
+		W.bag.guns = [Guns.first()]; W.bag.using = 0; W.current = 1; W.wear(); W.ammo = 30; world.hud.visible = false
+		if "bare" in m: for n0 in world.get_children(): if n0 is VisualInstance3D and not n0 is Light3D or n0 in [world.nature, world.town] or n0 is Camp: n0.visible = false
+		if "bare" in m: world.env.volumetric_fog_enabled = false; world.sun.shadow_enabled = false
+		await t.sec(.9); var shots_ := []; var out_ := m.ends_with("out"); if out_: world.view.toggle(true); await t.sec(.3); var fc := Camera3D.new(); p.add_child(fc); fc.position = Vector3(-1.1, 1.6, -1.5); fc.fov = 50; fc.look_at(p.global_position + Vector3(0, 1.3, 0)); fc.make_current()
+		var pic := func(): get_viewport().disable_3d = false; RenderingServer.render_loop_enabled = true; for y in 2: await RenderingServer.frame_post_draw
+		for what in ["hold", "run", .07, .16, .66, .74, 1.10, 2.02, 2.25] if "bare" in m else ["hold", "aim", "fire", "run", .16, .66, .74, 1.10, 2.25]:
+			if what is String:
+				if what == "aim": t.dn("aim"); await t.sec(.6)
+				elif what == "fire": t.up("aim"); await t.sec(.6); W._fire(); await get_tree().process_frame
+				elif what == "run": await t.sprint(); await t.sec(.7)
+			else:
+				if shots_.size() == (2 if "bare" in m else 4): t.clear(); await t.sec(.8); W.ammo = 4; W.reload()
+				while W.loading() >= 0 and W.loading() < what: await t.f()
+			await pic.call(); var im: Image = get_viewport().get_texture().get_image(); im.resize(640, 360); im.convert(Image.FORMAT_RGB8); shots_.append(im); RenderingServer.render_loop_enabled = false; get_viewport().disable_3d = true
+		var img := Image.create(1920, 360 * ceili(shots_.size() / 3.0), false, Image.FORMAT_RGB8); for z in shots_.size(): img.blit_rect(shots_[z], Rect2i(0, 0, 640, 360), Vector2i(640 * (z % 3), 360 * (z / 3)))
+		img.save_png("/tmp/%s.png" % m); get_tree().quit(); return
 	if m == "fightload": # reloading guns with swapped handles, a row of moments each
 		RenderingServer.render_loop_enabled = false; get_viewport().disable_3d = true; for g0 in world.grass: g0.visible = false
 		W.current = 1; world.hud.visible = false; var img := Image.create(1920, 1080, false, Image.FORMAT_RGB8); var row := 0
 		for gr in [["smg_6", "smg_6"], ["rifle_1", "smg_2"], ["flamethrower", "rifle_4"]]:
-			var g_ := Guns.first(); g_.p.Grip = Guns.part("Grip", gr[0], 4, 0.0, "feast"); g_.p.Stock = Guns.part("Stock", gr[1], 2); g_.p.Chamber = Guns.part("Chamber", "smg_6" if row == 0 else "rifle_6", 4, 0.0, "ember"); W.bag.guns = [g_]; W.bag.using = 0; W.wear(); W.ammo = 1; await t.sec(.8); W.reload_t = W.st.reload; var z := 0
+			var g_ := Guns.faithful(); g_.p.Grip = Guns.part("Grip", gr[0], 4, 0.0, "feast"); g_.p.Stock = Guns.part("Stock", gr[1], 2); g_.p.Chamber = Guns.part("Chamber", "smg_6" if row == 0 else "rifle_6", 4, 0.0, "ember"); W.bag.guns = [g_]; W.bag.using = 0; W.wear(); W.ammo = 1; await t.sec(.8); W.reload_t = W.st.reload; var z := 0
 			for u in [.06, .17, .33, .45]:
 				while 1 - W.reload_t / W.st.reload < u: await t.f()
 				get_viewport().disable_3d = false; RenderingServer.render_loop_enabled = true; for y in 2: await RenderingServer.frame_post_draw

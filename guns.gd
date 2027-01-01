@@ -13,7 +13,18 @@ const GRIP := {"smg": [1.06, .30], "rifle": [1.0, .35], "pistol": [1.16, .25], "
 const STOCK := {"smg": [34.0, 1.0, .4], "rifle": [44.0, 1.18, .7], "pistol": [28.0, .95, .3], "shotgun": [58.0, 1.15, .9], "sniper": [46.0, 1.35, 1.0], "flamethrower": [50.0, 1.05, .8]} # melee damage, steadiness, kg
 const MAG := {"smg": [34.0, 1.45, .4], "rifle": [42.0, 1.75, .6], "pistol": [26.0, 1.15, .25], "shotgun": [32.0, 1.9, .5], "sniper": [30.0, 2.0, .5], "flamethrower": [54.0, 2.4, 1.1]} # space for bullets, seconds to reload, kg
 const SIGHT := {"smg": [.72, 1.0, .1], "rifle": [.62, .85, .2], "pistol": [.76, 1.0, .1], "shotgun": [.76, 1.0, .1], "sniper": [.36, .5, .4], "flamethrower": [.78, 1.0, .1]} # zoom, spread while aiming, kg
-# the gun you start with, exactly as it always was
+# Our own guns, made by art/spark_guns.py. They run on spark and are loaded by hand, cell by cell. Their connectors only fit each other.
+# Every part has its own numbers, in the order of the tables above. cells: how many go in, shots: what one is worth
+const SPARK := {
+	"mist_rifle": {"n": "Rifle", "cells": 3, "shots": 10, "Chamber": [34.0, 8.0, 1.8, 1, 1.0, 1.9], "Barrel": [44.0, 1.0, .6], "Stock": [36.0, 1.0, .5], "Sight": [.72, 1.0, .1]}}
+const BY_HAND := [1.0, .1] # nothing but the core's own handle: speed, kg
+# loading a cell by hand, in seconds: letting go and throwing out the spent ones, every cell, and back to the gun. CELL_IN: when it is home, as a share of EACH
+const CELL_START := .30
+const CELL_EACH := .60
+const CELL_END := .28
+const CELL_IN := .88
+const WITH_FOREGRIP := ["rifle_2", "smg_2", "smg_3", "smg_6", "mist_rifle"] # barrels that bring one
+# the old gun you started with, exactly as it always was
 const FIRST := {"Chamber": [34.0, 8.0, 1.8, 1, 1.0, 1.5], "Barrel": [44.0, 1.0, .6], "Grip": [1.0, .3], "Stock": [36.0, 1.0, .4], "Magazine": [36.0, 1.5, .3], "Sight": [.72, 1.0, .1]}
 const MOST_RANGE := 110.0
 const FUSED := ["rifle_4", "rifle_5", "rifle_7", "pistol_1", "pistol_2", "pistol_3", "pistol_4", "pistol_6", "sniper_1"] # core and barrel are one piece
@@ -24,7 +35,7 @@ const EXTRA := [.5, .15, .3]      # what that is worth: more rounds, longer to r
 const LINE := {"rifle_1": "Ironjaw", "rifle_2": "Razorback", "rifle_3": "Gravetick", "rifle_4": "Juggernaut", "rifle_5": "Direwolf", "rifle_6": "Stagheart", "rifle_7": "Sunlance",
 	"pistol_1": "Copperhead", "pistol_2": "Nightjar", "pistol_3": "Jackdaw", "pistol_4": "Bloodhound", "pistol_5": "Stiletto", "pistol_6": "Wasp", "shotgun_1": "Stormdoor", "shotgun_2": "Graveknock",
 	"sniper_1": "Skybreaker", "sniper_2": "Widowmaker", "sniper_3": "Hollow King", "flamethrower": "Hellkettle", "smg_1": "Buzzsaw", "smg_2": "Locust", "smg_3": "Ravager", "smg_4": "Ratcatcher", "smg_5": "Twinfang",
-	"smg_6": "Faithful", "smg_7": "Spitfire", "smg_8": "Mantis", "smg_9": "Thunderjack", "smg_10": "Hornet"}
+	"smg_6": "Faithful", "smg_7": "Spitfire", "smg_8": "Mantis", "smg_9": "Thunderjack", "smg_10": "Hornet", "mist_rifle": "Spark"}
 # cores that don't fire bullets at all. core: the same numbers as in CORE, far: how far they reach, blast: how wide they blow up. How each one works is in weapons.gd and payload.gd
 const MODE := {
 	"rifle_4": {"m": "missile", "n": "Missile launcher", "d": "Rockets that bend towards enemies. The blast can launch you too", "core": [125.0, 1.15, 8.5, 1, .4, 3.0], "far": 85.0, "blast": 3.8},
@@ -64,35 +75,43 @@ static func pool(slot: String) -> Array:
 		for g in d: for s in SLOTS: if d[g].parts.has(s) and not (s == "Stock" and g in ["shotgun_1", "rifle_5"]): _has[s].append(g) # one is a grip as well, the other a shield as tall as the gun
 	return _has[slot]
 ## A real part for this place, also the one that is no longer handed out.
-static func known(slot: String, g: String) -> bool: return g in pool(slot) or slot == "Stock" and g == "rifle_5"
+static func known(slot: String, g: String) -> bool: return g in pool(slot) or slot in SLOTS and SPARK.has(g) and SPARK[g].has(slot) or slot == "Stock" and g == "rifle_5"
 static func part(slot: String, g: String, q := 0, luck := 0.0, fx := "") -> Dictionary: return {"s": slot, "g": g, "q": q, "r": luck, "x": fx}
 static func can_have(slot: String) -> Array: return FX.keys().filter(func(k): return FX[k].s == slot)
 ## How strong the effect of a part is.
 static func power(p: Dictionary) -> float: return FX[p.x].v[p.q] if p.x != "" else 0.0
 static func tells(p: Dictionary) -> String: return FX[p.x].d % int(power(p)) if p.x != "" else ""
+static func spark(g: String) -> bool: return SPARK.has(g)
+## How long it takes to load this many cells.
+static func cell_time(n: int) -> float: return CELL_START + CELL_EACH * n + CELL_END
+## The gun you start with.
 static func first() -> Dictionary:
+	var p := {}; for s in ["Chamber", "Barrel", "Stock", "Sight"]: p[s] = part(s, "mist_rifle")
+	return {"n": "Spark Rifle", "p": p}
+static func faithful() -> Dictionary:
 	var p := {}; for s in SLOTS: p[s] = part(s, "smg_6")
 	return {"n": "Old Faithful", "p": p}
 ## How much better than plain this part is: quality counts most, luck a little.
 static func lift(p: Dictionary) -> float: return 1.0 + .07 * p.q + p.r
-static func _base(p: Dictionary) -> Array: return FIRST[p.s] if p.g == "smg_6" else {"Chamber": CORE, "Barrel": BARREL, "Grip": GRIP, "Stock": STOCK, "Sight": SIGHT}[p.s][family(p.g)]
+static func _base(p: Dictionary) -> Array: return SPARK[p.g][p.s] if spark(p.g) else FIRST[p.s] if p.g == "smg_6" else {"Chamber": CORE, "Barrel": BARREL, "Grip": GRIP, "Stock": STOCK, "Sight": SIGHT}[p.s][family(p.g)]
 ## Two parts of one family still differ a bit, always the same way.
-static func _own(p: Dictionary, i: int) -> float: return 1.0 if p.g == "smg_6" else 1.0 + .10 * (((p.g + p.s + str(i)).hash() % 1000) / 500.0 - 1.0)
+static func _own(p: Dictionary, i: int) -> float: return 1.0 if p.g == "smg_6" or spark(p.g) else 1.0 + .10 * (((p.g + p.s + str(i)).hash() % 1000) / 500.0 - 1.0)
 ## Everything the parts add up to.
 static func stats(gun: Dictionary) -> Dictionary:
-	var P: Dictionary = gun.p; var c: Dictionary = P.Chamber; var C: Array = MODE[c.g].core if MODE.has(c.g) else _base(c); var k := lift(c); var fused: bool = c.g in FUSED; var b: Dictionary = c if fused or not P.has("Barrel") else P.Barrel; var B: Array = BARREL[family(c.g)] if b == c else _base(b); var o := {}
+	var P: Dictionary = gun.p; var c: Dictionary = P.Chamber; var C: Array = MODE[c.g].core if MODE.has(c.g) else _base(c); var k := lift(c); var fused: bool = c.g in FUSED; var b: Dictionary = c if fused or not P.has("Barrel") else P.Barrel; var hand := spark(c.g); var B: Array = [20.0, 1.3, 0.0] if b == c and hand else BARREL[family(c.g)] if b == c else _base(b); var o := {}
 	o.damage = C[0] * _own(c, 0) * k; o.rate = C[1] * _own(c, 1) * (1 + (k - 1) * .35); o.size = C[2]; o.pellets = int(C[3]); var kg: float = C[5] + B[2]
 	o.range = minf(B[0] * _own(b, 0) * lift(b), MOST_RANGE - 8); o.spread = C[4] * B[1] * _own(b, 1) / lift(b)
 	o.mode = mode_of(c.g); o.blast = 0.0; if MODE.has(c.g): o.range = minf(MODE[c.g].far * _own(b, 0) * lift(b), MOST_RANGE - 8); o.blast = MODE[c.g].get("blast", 0.0)
-	var G := _base(P.Grip) if P.has("Grip") else [.9, .2]; var quick: float = G[0] * (_own(P.Grip, 0) * lift(P.Grip) if P.has("Grip") else 1.0); kg += G[1]
+	var G := _base(P.Grip) if P.has("Grip") else BY_HAND if hand else [.9, .2]; var quick: float = G[0] * (_own(P.Grip, 0) * lift(P.Grip) if P.has("Grip") else 1.0); kg += G[1]
 	if P.has("Stock"): var S := _base(P.Stock); o.melee = S[0] * _own(P.Stock, 0) * lift(P.Stock); o.steady = S[1] * lift(P.Stock); kg += S[2]
 	else: o.melee = BARE.best; o.steady = BARE.steady; quick *= BARE.quick
 	var M: Array = [18.0, 2.2, .1] if not P.has("Grip") else FIRST.Magazine if P.Grip.g == "smg_6" else MAG[family(P.Grip.g)]; var room: float = M[0] * (_own(P.Grip, 2) * lift(P.Grip) if P.has("Grip") else 1.0); var slow: float = M[1] * (_own(P.Grip, 3) if P.has("Grip") else 1.0); kg += M[2]
 	if P.has("Stock") and P.Stock.g in FED: room *= 1 + EXTRA[0] * lift(P.Stock); slow *= 1 + EXTRA[1]; kg += EXTRA[2]
-	o.mag = clampi(roundi(room / o.size), 1, 150); o.reload = clampf(slow / quick, .7, 3.2); o.swap = quick; o.fx = {}
+	o.mag = clampi(roundi(room / o.size), 1, 150); o.reload = clampf(slow / quick, .7, 3.2); o.swap = quick; o.fx = {}; o.cells = 0; o.shots = 0
+	if hand: o.cells = SPARK[c.g].cells; o.shots = SPARK[c.g].shots; o.mag = o.cells * o.shots; o.reload = cell_time(o.cells) / quick; kg -= M[2]
 	for s in P: if P[s].x != "": o.fx[P[s].x] = power(P[s]) * (1.0 if P[s].x in ["bounce", "lance", "leech", "quake"] else .01)
 	var Z := _base(P.Sight) if P.has("Sight") else [.84, 1.35, 0.0]; o.zoom = Z[0]; o.aimed = Z[1] / (lift(P.Sight) if P.has("Sight") else 1.0); kg += Z[2]
-	o.weight = kg; o.dps = o.damage * o.pellets * o.rate; o.kind = MODE[c.g].n if MODE.has(c.g) else KIND[family(c.g)]; return o
+	o.weight = kg; o.dps = o.damage * o.pellets * o.rate; o.kind = MODE[c.g].n if MODE.has(c.g) else SPARK[c.g].n if hand else KIND[family(c.g)]; return o
 ## The average quality, for its colour and name.
 static func grade(gun: Dictionary) -> int:
 	var t := 0.0
@@ -101,7 +120,7 @@ static func grade(gun: Dictionary) -> int:
 ## Which model each slot shows. A foregrip always comes with its barrel.
 static func look(gun: Dictionary) -> Dictionary:
 	var o := {}; for s in gun.p: o[s] = gun.p[s].g
-	if o.get("Barrel", "") in ["rifle_2", "smg_2", "smg_3", "smg_6"]: o.Foregrip = o.Barrel
+	if o.get("Barrel", "") in WITH_FOREGRIP: o.Foregrip = o.Barrel
 	return o
 ## Only real parts in real places, for looks that come in from other computers.
 static func clean_look(d) -> Dictionary:
@@ -109,7 +128,8 @@ static func clean_look(d) -> Dictionary:
 	for s in SLOTS: if d.get(s) is String and known(s, d[s]): o[s] = d[s]
 	if not o.has("Chamber"): return Gear.PARTS
 	if o.Chamber in FUSED: o.erase("Barrel")
-	if o.get("Barrel", "") in ["rifle_2", "smg_2", "smg_3", "smg_6"]: o.Foregrip = o.Barrel
+	for s in o.keys(): if spark(o[s]) != spark(o.Chamber): return Gear.PARTS # these connectors don't fit each other
+	if o.get("Barrel", "") in WITH_FOREGRIP: o.Foregrip = o.Barrel
 	return o
 
 ## The furthest a gun that looks like this could possibly shoot, for the server to check claims against.

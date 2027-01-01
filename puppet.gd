@@ -28,6 +28,7 @@ const AIM := [Vector3(0, 0, .20), Vector3.ZERO]
 const RUNNING := [Vector3(.13, -.46, .10), Vector3(-.27, 1.36, .10)]
 const RUNNING_SEEN := [Vector3(.20, -.26, .34), Vector3(-.20, 1.20, .10)] # through your own eyes, higher and further out so you can see it
 const LOADING := [Vector3(.07, -.15, .24), Vector3(.28, .10, .30)]
+const LOADING_CELLS := [Vector3(.17, -.13, .36), Vector3(.10, .95, -.12)] # its left side up and towards you, where the cells go in
 const AT_WALL := [Vector3(.08, -.22, .14), Vector3(.95, .15, 0)]
 const AWAY := [Vector3(.10, -.75, .20), Vector3(-.9, .2, 0)]
 const AWAY_SEEN := [Vector3(.19, .02, -.06), Vector3(2.1, .35, 0)] # from outside: up over the shoulder, onto your back. The trigger hand's place again
@@ -47,6 +48,9 @@ var gun_on := false
 var aim := 0.0
 var sprint := false
 var load_t := -1.0              # moment of the reload, or less than 0
+var load_from := 0              # guns loaded by hand: the first place to fill, how many cells go in, and how many are full now
+var load_n := 0
+var full := 0.0
 var swing := ["", 0.0]          # sword move and its moment
 var far := 20.0                 # distance to what you look at
 var inside := false             # seen through your own eyes
@@ -59,6 +63,7 @@ var sk: Skeleton3D
 var gun: Node3D
 var hold: Hold
 var mag: Node3D
+var seats: Array = []           # where its cells sit, on guns loaded by hand
 var wheel := 0.0
 var feet := {"l": Foot.new(), "r": Foot.new()}
 var _model: Node3D
@@ -114,7 +119,7 @@ class Foot:
 	var rise := 0.0                # the ground here, against the ground under the body
 
 func setup(model: Node3D, s: Skeleton3D, lib: AnimationLibrary, g: Node3D, h: Hold):
-	_model = model; sk = s; gun = g; hold = h; P = Poses.new(s, lib); mag = gun.find_child("Magazine", true, false)
+	_model = model; sk = s; gun = g; hold = h; P = Poses.new(s, lib); mag = gun.find_child("Magazine", true, false); seats = gun.get_meta("seats", [])
 	model.get_parent().remove_child(model) if model.get_parent() else null; add_child(model); model.rotation.y = PI
 	for b in sk.get_bone_count(): _id[sk.get_bone_name(b)] = b; _G.append(Transform3D())
 	for x in ["l", "r"]:
@@ -295,7 +300,7 @@ func _gun_pose(n: String) -> Quaternion: return (P.all.gun.q[_id[n]] as Quaterni
 func _gun(dt: float, sp: float):
 	# where it should be: a few places, and springs between them
 	var mode := READY; if away > .02: mode = AWAY if inside else AWAY_SEEN
-	elif load_t >= 0: mode = LOADING
+	elif load_t >= 0: mode = LOADING_CELLS if seats.size() > 0 else LOADING
 	elif sprint: mode = RUNNING_SEEN if inside else RUNNING
 	var near := _near_wall(); var a := aim * aim * (3 - 2 * aim); var at := (mode[0] as Vector3).lerp(AIM[0], a if mode == READY else 0.0).lerp(AT_WALL[0], near); var turn := (mode[1] as Vector3).lerp(AT_WALL[1], near)
 	if mode == RUNNING or mode == RUNNING_SEEN or mode == AWAY_SEEN: var r := Basis.from_euler(mode[1]) * ((gun.get_meta("eye") as Vector3) - (hold.right_hold.at as Transform3D).origin); at = ((mode[0] as Vector3) + Vector3(r.x, r.y, -r.z)).lerp(AT_WALL[0], near)
@@ -311,10 +316,10 @@ func _gun(dt: float, sp: float):
 	# both hands must reach: the shoulders roll forward a little, and if that isn't enough the gun comes closer. Never the hands off the gun
 	var give := .22 if inside else .05; var off := 0.0 if inside else smoothstep(.1, .6, away) # putting it on your back takes one hand: the left lets go
 	for n in ["clavicle_r", "clavicle_l"]: _q[_id[n]] = _gun_pose(n); _bone(_id[n])
-	var L: Dictionary = _left(); var holds := {"r": hold.right_hold, "l": L}
+	var L: Dictionary = _cells(dt) if seats.size() > 0 else _left(); _left_now = L; var busy := load_t >= 0 or _load_w > 0; var holds := {"r": hold.right_hold, "l": L}
 	for i in 3: for x in ["r", "l"]:
 		if holds[x].is_empty(): continue
-		_bone(_id["upperarm_" + x]); var o := _G[_id["upperarm_" + x]].origin; var d := G * (holds[x].at as Transform3D).origin - o; var most: float = (_len["upperarm_" + x][0] + _len["upperarm_" + x][1]) * .97 + give + (off * 1.5 if x == "l" else 0.0); if d.length() > most and (x == "r" or load_t < 0): G.origin -= d.normalized() * (d.length() - most)
+		_bone(_id["upperarm_" + x]); var o := _G[_id["upperarm_" + x]].origin; var d := G * (holds[x].at as Transform3D).origin - o; var most: float = (_len["upperarm_" + x][0] + _len["upperarm_" + x][1]) * .97 + give + (off * 1.5 if x == "l" else 0.0); if d.length() > most and (x == "r" or not busy): G.origin -= d.normalized() * (d.length() - most)
 	for x in ["r", "l"]:
 		if holds[x].is_empty(): continue
 		var i: int = _id["upperarm_" + x]; var d := G * (holds[x].at as Transform3D).origin - _G[i].origin; var far_ := d.length() - ((_len["upperarm_" + x][0] + _len["upperarm_" + x][1]) * .97 as float)
@@ -346,10 +351,43 @@ func _left() -> Dictionary:
 	for b in hold.mag_hold.bend: mix[b] = (hold.left_hold.bend[b] as Quaternion).slerp(hold.mag_hold.bend[b], go)
 	var x := here.orthonormalized().interpolate_with(there.orthonormalized(), go); x.origin += Vector3(-.05, -.05, 0) * sin(PI * go) * (1.0 if go < 1 else 0.0); return {"at": x, "bend": mix}
 var _loaded := 0.0
+var _left_now := {}              # what the left hand does this frame
+
+## Loading by hand. The spent cells jump out, then the left hand takes one cell after another from your belt and pushes it into the side.
+const BELT := Vector3(-.13, -.36, .16)   # where the cells come from, seen from the gun: left, down, back
+const LINED_UP := Vector3(-.105, -.004, 0) # right in front of its hole
+var _load_w := 0.0               # 1 when the hand has left its hold
+var _load_at := Vector3.ZERO     # where it is, as the place of the cell it holds
+var _shown_full := -1.0
+func _cells(dt: float) -> Dictionary:
+	var t := load_t; var here: Dictionary = hold.left_hold; var H: Dictionary = hold.mag_hold; var new_: Node3D = gun.get_node("CellHand"); new_.visible = false; _load_w = move_toward(_load_w, 0, dt / .24); var flat := 0.0
+	if ceilf(full) != _shown_full or t >= 0: _shown_full = ceilf(full); Gear.cells(gun, _shown_full)
+	for i in seats.size():
+		var c: Node3D = gun.get_node("Cell%d" % i); c.transform = Transform3D(Basis(), seats[i]); c.visible = true
+		if t < 0 or i < load_from or ceilf(full) > i and t > .05: continue
+		var d := t - .05 - .03 * (i - load_from); c.visible = d < .30 # thrown out by a spring
+		if d > 0: c.transform = Transform3D(Basis(Vector3(0, 0, 1), 7.0 * d) * Basis(Vector3(0, 1, 0), 3.0 * d * (i - load_from - 1)), seats[i] + Vector3(-1.5 * d, .9 * d - 7.0 * d * d, 0))
+	if t >= 0 and load_n > 0 and not H.is_empty():
+		var S := Guns.CELL_START; var E := Guns.CELL_EACH; var k := clampi(int((t - S) / E), 0, load_n - 1); var u := (t - S - k * E) / E; var to: Vector3 = seats[mini(load_from + k, seats.size() - 1)]; var before: Vector3 = seats[mini(load_from + maxi(k - 1, 0), seats.size() - 1)]; var out := 0.0
+		if t < S + .30 * E: _load_at = to + BELT; _load_w = maxf(_load_w, smoothstep(.03, S + .30 * E, t)) # from the foregrip to the belt
+		elif u < .36: var v := smoothstep(0, .36, u); _load_at = before.lerp(to + BELT, v) + Vector3(-.10, 0, 0) * sin(PI * v) # back for the next one, clear of the gun
+		elif u < .70: var v := smoothstep(.36, .70, u); _load_at = (to + BELT).lerp(to + LINED_UP, v) + Vector3(-.05, 0, .02) * sin(PI * v)
+		else: var v := clampf((u - .70) / (Guns.CELL_IN - .70), 0, 1); _load_at = (to + LINED_UP).lerp(to, v * v)
+		if t >= S + .30 * E: _load_w = 1.0 if t < S + load_n * E else maxf(0, 1 - smoothstep(S + load_n * E, S + load_n * E + Guns.CELL_END, t))
+		flat = smoothstep(.70, .80, u) if u < 1 else 1.0; if k > 0: flat = maxf(flat, 1 - smoothstep(.0, .18, u)) # the fingers open so the palm can push it home
+		new_.visible = u > .33 and u < Guns.CELL_IN; new_.position = _load_at
+		var home := k if u >= Guns.CELL_IN else k - 1; if home > _home: bump(Vector3(.55, 0, 0), Vector3(0, -1.0, .9)) # you feel it in the gun
+		_home = home
+	else: _home = -1
+	if _load_w <= 0 or here.is_empty() or H.is_empty(): return here
+	var go := _load_w * _load_w * (3 - 2 * _load_w); var there: Transform3D = H.at; there.origin += _load_at; var x := (here.at as Transform3D).orthonormalized().interpolate_with(there.orthonormalized(), go); x.origin += Vector3(-.07, -.03, 0) * sin(PI * go); var mix := {}
+	for b in H.bend: mix[b] = (here.bend[b] as Quaternion).slerp((H.bend[b] as Quaternion).slerp(Quaternion(sk.get_bone_rest(b).basis.orthonormalized()), flat), go)
+	return {"at": x, "bend": mix}
+var _home := -1
 
 func _grip(hands: String):
 	if hands == "gun":
-		for h in [hold.right_hold, _left() if load_t >= 0 else hold.left_hold]: if not h.is_empty(): for b in h.bend: sk.set_bone_pose_rotation(b, h.bend[b])
+		for h in [hold.right_hold, _left_now]: if not h.is_empty(): for b in h.bend: sk.set_bone_pose_rotation(b, h.bend[b])
 	elif _fingers != hands: var c := P.clip("Sword_Hold", 0.0); for b in sk.get_bone_count(): if b not in P.bones and not "leaf" in sk.get_bone_name(b): sk.set_bone_pose_rotation(b, c.q[b])
 	_fingers = hands
 
