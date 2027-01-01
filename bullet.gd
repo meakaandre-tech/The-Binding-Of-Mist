@@ -8,7 +8,6 @@ var mine := true                # only your own rounds do damage here. Everyone 
 var to := Vector3.INF           # where someone else's round ended
 var fx := {}                    # what the gun it came from can do, see FX in guns.gd
 var boost := 1.0                # extra damage this round carries
-var hue := ""                   # its colour: spark is the blue-green of lightning
 var _through := []              # who it has already gone through
 var _bounced := 0
 var _since := 0.0               # how far since the last bounce
@@ -16,11 +15,11 @@ var _gone := 0.0
 var dmg := Weapons.SHOT
 var far := Weapons.RANGE
 var _m: MeshInstance3D
-static func fire(w, from: Vector3, dir: Vector3, hue_ := "") -> Bullet: var b := Bullet.new(); b.world = w; b.hue = hue_; b.vel = dir * SPEED; w.add_child(b); b.global_position = from; return b
-static func show_from(w, from: Vector3, end: Vector3, hue_ := ""): var b := fire(w, from, (end - from).normalized(), hue_); b.far = Guns.MOST_RANGE; b.mine = false; b.to = end
+static func fire(w, from: Vector3, dir: Vector3) -> Bullet: var b := Bullet.new(); b.world = w; b.vel = dir * SPEED; w.add_child(b); b.global_position = from; return b
+static func show_from(w, from: Vector3, end: Vector3): var b := fire(w, from, (end - from).normalized()); b.far = Guns.MOST_RANGE; b.mine = false; b.to = end
 func _ready():
 	add_to_group("bullet"); if DisplayServer.get_name() == "headless": return
-	_m = MeshInstance3D.new(); _m.mesh = world.shared("round", func(): return Kit.cyl(.016, 1.0, .005, 6)); _m.material_override = world.fx.hot if hue == "" else world.fx.hue(hue); for k in fx: if Guns.FX[k].s == "Chamber": _m.material_override = world.fx.hue(k)
+	_m = MeshInstance3D.new(); _m.mesh = world.shared("round", func(): return Kit.cyl(.016, 1.0, .005, 6)); _m.material_override = world.fx.hue("storm"); for k in fx: if Guns.FX[k].s == "Chamber": _m.material_override = world.fx.hue(k)
 	_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _m.visible = false; add_child(_m)
 ## What a straight line from a to b meets first: {at, enemy, head, wall}, or nothing.
 static func meets(w, a: Vector3, b: Vector3, skip := []) -> Dictionary:

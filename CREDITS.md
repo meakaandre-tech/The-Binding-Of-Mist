@@ -2,7 +2,7 @@
 
 Models, animations and music made by other people. Every pack used in the game is listed here with a link to its creator.
 
-**In the game now:** Universal Base Characters, Modular Character Outfits - Fantasy (colours brightened), Universal Animation Library 1 and 2, Medieval Village MegaKit, Stylized Nature MegaKit and Poly Desert (both recoloured to match the grass), PSX Low Poly Skeleton (given a rig and new attack animations), Low Poly Weapon Pack, and Low Poly Guns (green parts recoloured to brass). The rest have been chosen and are still being added.
+**In the game now:** Universal Base Characters, Modular Character Outfits - Fantasy (colours brightened), Universal Animation Library 1 and 2, Medieval Village MegaKit, Stylized Nature MegaKit and Poly Desert (both recoloured to match the grass), PSX Low Poly Skeleton (given a rig and new attack animations) and Low Poly Weapon Pack. The guns are our own. The rest have been chosen and are still being added.
 
 ## Characters and animation
 
@@ -32,7 +32,7 @@ Models, animations and music made by other people. Every pack used in the game i
 | Pack | By | Licence |
 | --- | --- | --- |
 | [Low Poly Weapon Pack](https://kickin-it-studios.itch.io/low-poly-weapon-pack) | Kickin' It Studios | Free to use, not to be resold |
-| [Low Poly Guns](https://cosmo-art.itch.io/low-poly-guns) | Cosmo Art | CC0 |
+| [Low Poly Guns](https://cosmo-art.itch.io/low-poly-guns) (no longer in the game; the look of our own guns was inspired by it) | Cosmo Art | CC0 |
 
 ## Music
 

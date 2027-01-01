@@ -43,11 +43,11 @@ Open `project.godot` in Godot 4.8 and press F5.
 | `arsenal.gd` | Every enemy weapon and attack: timing, reach, damage. The place to add or tune them |
 | `skeleton.gd`, `camp.gd` | The skeletons and their camps |
 | `shot.gd`, `zone.gd` | Arrows, bolts, hatchets and hexes; shockwaves, arrow rain and bone spikes |
-| `art/` | Blender files. `gear.py` recolours the guns. `people.py` dresses the characters. `gun_parts.py` takes all 29 guns apart into `gun_parts.blend` and `models/gun_parts.glb`, with the joining points in `models/gun_parts.json`. `gun_fit.py` then works out where every part sits on every core, and the collar between them, into `models/gun_fit.json`: run it after `gun_parts.py`. `gun_mags.py` builds the magazines into the handles and stocks (`models/gun_mags.glb`). Names, numbers and effects of the parts are in `guns.gd`, and so are the special cores (missiles, grenades, sticky bombs, saws, laser, railgun, bow, flamethrower). `payload.gd` is everything they throw. `smg.py` makes the older gun, no longer used |
-| `art/spark_guns.blend`, `art/spark_guns.py` | Our own guns, which run on spark and are loaded by hand, cell by cell. The script turns the blend file into `models/spark_guns.glb`, works out where the hands go, and holds their colours. Their numbers are in `SPARK` in `guns.gd`, the loading is `_load_cells` in `weapons.gd`, and the hand that does it `_cells` in `puppet.gd` |
+| `art/` | Blender files. `people.py` dresses the characters. `holds.py` works out how hands close round things. `payload.gd` holds the rockets and bombs for guns that fire those |
+| `art/spark_guns.blend`, `art/spark_guns.py` | All the guns, our own, which run on spark and are loaded by hand, cell by cell. The script turns the blend file into `models/spark_guns.glb`, works out where the hands go, draws their pictures for the inventory, and holds their colours. Their numbers are in `SPARK` in `guns.gd`, the loading is `_load_cells` in `weapons.gd`, and the hand that does it `_cells` in `puppet.gd` |
 | `view.gd`, `debug.gd` | Third person (F5) and the lines that show what the animation works from (F3) |
 | `arms.gd`, `gear.gd` | Your own arms in first person, moved by the library animations, and the sword and gun, put together from parts |
-| `hold.gd` | Locks both hands to the hold points of the gun's parts, whatever the animation does. The points are in `models/gun_holds.json`, made by `art/holds.py` |
+| `hold.gd` | Locks both hands to the hold points of the gun's parts, whatever the animation does. The points are in `models/spark_guns.json`, made by `art/spark_guns.py` |
 | `stride.gd` | Standing upright, and running from two poses rolled along by how far you have moved (F4 switches to the old run) |
 | `spring.gd` | A spring that moves the same at any frame rate. The lean in `avatar.gd` is the first thing on one |
 | `ease.gd` | Makes one animation flow into the next, for you, other players and skeletons |
@@ -57,7 +57,6 @@ Open `project.godot` in Godot 4.8 and press F5.
 | `net.gd`, `avatar.gd` | Online play: the server, joining, and how other players look |
 | `town.gd`, `art/town.py` | The first town, and the script that builds its houses from the village pack |
 | `art/skeleton.py`, `art/fights.py` | Rigs the skeleton, readies the weapons, and animates the attacks |
-| `art/gun_icons.py` | Draws the little pictures of parts in the inventory |
 | `art/people.py` | Dresses the character models and gathers the animations they use |
 | `sfx.gd`, `fx.gd` | Sounds made in code, and chips, puffs and tracers |
 | `tests.gd`, `tests_combat.gd`, `gym.gd` | Movement, world and combat checks: `godot --headless --fixed-fps 120 --path . -- test`. The gym is a test course that only exists while they run |

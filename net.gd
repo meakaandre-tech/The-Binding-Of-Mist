@@ -2,7 +2,7 @@ class_name Net extends Node
 ## Playing online. One game is the server and runs the enemies; everyone moves their own character.
 ## Start one with Host in the menu, or without a window: binding-of-mist --headless -- server
 
-const VERSION := 7              # goes up whenever old and new games can't play together
+const VERSION := 8              # goes up whenever old and new games can't play together
 const PORT := 24500
 const MAX := 16
 const SEND := 4                 # physics ticks between player updates: 30 a second
@@ -13,7 +13,7 @@ const MOST_RATE := 2200.0       # and the most damage a second
 const BACK := 90.0              # a cleared camp comes back after this long
 
 enum { OFF, SERVER, CLIENT }
-enum { SHOT, SWING, DET, HURT }
+enum { SHOT, SWING, HURT }
 
 static var note := ""           # shown after going back to your own world
 static var _used_args := false
