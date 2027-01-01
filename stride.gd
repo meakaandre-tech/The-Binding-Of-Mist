@@ -10,7 +10,7 @@ const PASS := .11                  # left foot under the body, right leg swingin
 const REACH := .36                 # off the ground, legs furthest apart
 ## How high the hips are: in the two running poses, and standing. Straight legs put them at .96
 const TALL := Vector2(.895, .945)
-const STAND := .925
+const STAND := .948
 const FEET := Vector2(.72, .5)     # how far apart the feet are when standing, sideways and front to back, against the library's wide stance
 const HUNCH := .25                # how much of the sprinter's bent back to keep. 0 holds the chest, and so the gun, as level as when standing
 ## Ground covered by one turn of the wheel (two steps), in metres, at a run and at a sprint
