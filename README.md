@@ -42,6 +42,7 @@ Open `project.godot` in Godot 4.8 and press F5.
 | `view.gd`, `debug.gd` | Third person (F5) and the lines that show what the animation works from (F3) |
 | `arms.gd`, `gear.gd` | Your own arms in first person, moved by the library animations, and the sword and gun, put together from parts |
 | `hold.gd` | Locks both hands to the hold points of the gun's parts, whatever the animation does. The points are in `models/gun_holds.json`, made by `art/holds.py` |
+| `stride.gd` | Running from two poses, rolled along by how far you have moved (F4 switches to the old run) |
 | `spring.gd` | A spring that moves the same at any frame rate. The lean in `avatar.gd` is the first thing on one |
 | `ease.gd` | Makes one animation flow into the next, for you, other players and skeletons |
 | `guns.gd` | Every number a gun part brings, random guns and their names. The place to tune guns |

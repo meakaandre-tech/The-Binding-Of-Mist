@@ -3,6 +3,7 @@ class_name DebugDraw extends MeshInstance3D
 ##   white capsule  the physics body          green   velocity (where you will be in a fifth of a second)
 ##   orange         push: acceleration along the ground, which the body leans into
 ##   blue           the way you face          red     where the barrel points
+##   teal           the wheel the legs roll on. Its four spokes are the four poses, the white one is the left foot down
 ##   yellow         hold points on the gun    pink    the hand bones, which should sit exactly on the yellow ones
 
 const AHEAD := .2
@@ -11,6 +12,7 @@ const GREEN := Color(.2, 1, .3)
 const ORANGE := Color(1, .55, .1)
 const BLUE := Color(.3, .6, 1)
 const RED := Color(1, .2, .15)
+const TEAL := Color(.1, .95, .85)
 const YELLOW := Color(1, .9, .1)
 const PINK := Color(1, .3, .9)
 
@@ -23,7 +25,9 @@ func _ready():
 	var s := StandardMaterial3D.new(); s.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; s.vertex_color_use_as_albedo = true; s.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; s.no_depth_test = true; s.disable_fog = true; material_override = s
 	RenderingServer.frame_pre_draw.connect(_draw) # after the skeletons have moved, so nothing is a frame behind
 
-func _process(_dt): if Inp.tap("debug"): on = not on; visible = on
+func _process(_dt):
+	if Inp.tap("debug"): on = not on; visible = on
+	if Inp.tap("oldrun"): Avatar.rolling = not Avatar.rolling; world.hud.toast("New run" if Avatar.rolling else "Old run")
 
 ## How far the hands are from where they should hold the gun, in centimetres: right, left. Empty without a gun in hand.
 static func gap(a: Avatar) -> Array:
@@ -48,6 +52,7 @@ func _body(a: Avatar, at: Vector3, yaw: float, h: float, r: float, all: bool):
 	var mid := at + Vector3.UP * h * .5; _arrow(mid, a.velocity * AHEAD, GREEN)
 	if not all: return # from inside your own head the rest would only be in the way
 	_arrow(mid + Vector3.UP * .1, a.push * .03, ORANGE); _arrow(mid, Basis(Vector3.UP, yaw) * Vector3(0, 0, -.8), BLUE); _capsule(at, h, r)
+	if a._loco == Stride.NAME: _wheel(a, at, r)
 	if not a._gun.visible or not a.visible: return
 	var g := a._gun.global_transform; var m: Vector3 = a._gun.get_meta("muzzle"); _line(g * m, g * (m + Vector3(0, 0, -6)), RED)
 	for k in ["right_hold", "left_hold", "mag_hold"]: var d: Dictionary = a._hold.get(k); if not d.is_empty(): _cross(g * (d.at as Transform3D).origin, .05, YELLOW)
@@ -59,6 +64,12 @@ func _arrow(p: Vector3, v: Vector3, c: Color):
 	if v.length() < .02: return
 	var e := p + v; var s := v.cross(Vector3.UP if absf(v.normalized().y) < .95 else Vector3.RIGHT).normalized() * .07; var back := v.normalized() * .14
 	_line(p, e, c); _line(e, e - back + s, c); _line(e, e - back - s, c)
+## Rolls along beside you, on the side your right hand is.
+func _wheel(a: Avatar, at: Vector3, r: float):
+	var v := a.velocity; v.y = 0; if v.length() < .5: return
+	var f := v.normalized(); var R := Stride.length(v.length()) / TAU; var c := at + f.cross(Vector3.UP) * (r + .25) + Vector3.UP * R
+	for i in 32: _line(c + (f * sin(TAU * i / 32) + Vector3.UP * cos(TAU * i / 32)) * R, c + (f * sin(TAU * (i + 1) / 32) + Vector3.UP * cos(TAU * (i + 1) / 32)) * R, TEAL)
+	for i in 4: var t := TAU * (a.wheel - i * .25) + PI; _line(c, c + (f * sin(t) + Vector3.UP * cos(t)) * R, Color.WHITE if i == 0 else TEAL)
 func _capsule(at: Vector3, h: float, r: float):
 	for i in 16:
 		var a := TAU * i / 16; var b := TAU * (i + 1) / 16

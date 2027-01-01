@@ -137,7 +137,7 @@ func _ready():
 		if a.begins_with("test") or a.begins_with("shots") or a.begins_with("fight"):
 			var t = load("res://tests.gd").new(); t.world = self; t.mode = a; add_child(t)
 
-func _keys(): return [["fwd", [KEY_W, KEY_UP]], ["back", [KEY_S, KEY_DOWN]], ["left", [KEY_A, KEY_LEFT]], ["right", [KEY_D, KEY_RIGHT]], ["jump", [KEY_SPACE]], ["dash", [KEY_SHIFT]], ["crouch", [KEY_CTRL, KEY_C]], ["grab", [KEY_F]], ["bag", [KEY_E, KEY_TAB]], ["bash", [KEY_V]], ["restart", [KEY_T]], ["reload", [KEY_R]], ["attack", [-1]], ["aim", [-2]], ["weapon1", [KEY_1]], ["weapon2", [KEY_2]], ["swap", [-4, -5, KEY_Q]], ["help", [KEY_H]], ["pause", [KEY_ESCAPE]], ["night", [KEY_N]], ["view", [KEY_F5]], ["debug", [KEY_F3]]]
+func _keys(): return [["fwd", [KEY_W, KEY_UP]], ["back", [KEY_S, KEY_DOWN]], ["left", [KEY_A, KEY_LEFT]], ["right", [KEY_D, KEY_RIGHT]], ["jump", [KEY_SPACE]], ["dash", [KEY_SHIFT]], ["crouch", [KEY_CTRL, KEY_C]], ["grab", [KEY_F]], ["bag", [KEY_E, KEY_TAB]], ["bash", [KEY_V]], ["restart", [KEY_T]], ["reload", [KEY_R]], ["attack", [-1]], ["aim", [-2]], ["weapon1", [KEY_1]], ["weapon2", [KEY_2]], ["swap", [-4, -5, KEY_Q]], ["help", [KEY_H]], ["pause", [KEY_ESCAPE]], ["night", [KEY_N]], ["view", [KEY_F5]], ["debug", [KEY_F3]], ["oldrun", [KEY_F4]]]
 func _bind(n, ks):
 	if InputMap.has_action(n): return
 	InputMap.add_action(n)

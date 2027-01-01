@@ -2,7 +2,7 @@ class_name Avatar extends Node3D
 ## Another player, as you see them. Bodies and moves are Quaternius's, dressed by art/people.py.
 const SKINS := [[Color(1.0, .96, .92), Color(.62, .50, .66)], [Color(.62, 1.02, .55), Color(.22, .46, .42)], [Color(.62, .86, 1.10), Color(.26, .34, .66)], [Color(.78, .60, .50), Color(.36, .24, .36)], [Color(1.10, .66, .60), Color(.56, .22, .38)], [Color(.80, .72, 1.05), Color(.36, .28, .64)]]
 const OUTFITS := ["peasant", "ranger"]
-const LOCO := ["Idle_Loop", "Jog_Fwd_Loop", "Sprint_Loop", "Crouch_Idle_Loop", "Crouch_Fwd_Loop", "Jump_Loop", "Slide_Loop", "NinjaJump_Idle_Loop", "Death01", "Walk_Loop"]
+const LOCO := ["Idle_Loop", "Jog_Fwd_Loop", "Sprint_Loop", "Crouch_Idle_Loop", "Crouch_Fwd_Loop", "Jump_Loop", "Slide_Loop", "NinjaJump_Idle_Loop", "Death01", "Walk_Loop", Stride.NAME]
 const ARMS := ["Sword_Idle", "Sword_Regular_A", "Sword_Regular_B", "Sword_Regular_C", "Pistol_Reload"]
 const PACE := {"Jog_Fwd_Loop": 5.2, "Sprint_Loop": 8.2, "Crouch_Fwd_Loop": 1.9, "Walk_Loop": 1.6} # how fast each one looks right, in m/s
 
@@ -54,6 +54,8 @@ var _flags := 2
 var _step := 0.0
 var _air := 0.0                 # how long since the feet touched something. Small bumps don't count as jumping
 var _turn := 0.0
+static var rolling := true      # run on the two poses in stride.gd. F4 goes back to the finished animations, to compare
+var wheel := 0.0                # how far round the stride is, 0 to 1
 var _way := 0.0                 # the way the hips point
 var _tilt := Spring.new(LEAN_SPRING.x, LEAN_SPRING.y)
 var _usual := Vector3.ZERO      # the speed a moment ago, smoothed
@@ -127,11 +129,12 @@ func outside(on: bool):
 ## Legs play one move while the arms hold, swing, aim or reload over the top of it.
 func _build_tree(sk: Skeleton3D):
 	var ap := AnimationPlayer.new(); sk.get_parent().add_child(ap); ap.add_animation_library("", moves()); ap.root_node = ap.get_path_to(sk.get_parent())
+	if not _lib.has_animation(Stride.NAME): _lib.add_animation(Stride.NAME, Stride.build(sk, _lib))
 	var bt := AnimationNodeBlendTree.new(); var clip := func(n: String) -> AnimationNodeAnimation: var a := AnimationNodeAnimation.new(); a.animation = n; return a
 	var pick := func(nm: String, list: Array):
 		var tr := AnimationNodeTransition.new(); tr.xfade_time = 0.0; tr.input_count = list.size(); bt.add_node(nm, tr)
 		for i in list.size(): tr.set_input_name(i, list[i]); tr.set_input_reset(i, not list[i].ends_with("Loop") or list[i] == "Slide_Loop"); bt.add_node(nm + list[i], clip.call(list[i])); bt.connect_node(nm, i, nm + list[i])
-	pick.call("loco", LOCO); pick.call("arms", ARMS)
+	pick.call("loco", LOCO); pick.call("arms", ARMS); var at := LOCO.find(Stride.NAME); bt.disconnect_node("loco", at); bt.add_node("wheel", AnimationNodeTimeSeek.new()); bt.connect_node("wheel", 0, "loco" + Stride.NAME); bt.connect_node("loco", at, "wheel")
 	bt.add_node("pace", AnimationNodeTimeScale.new()); bt.connect_node("pace", 0, "loco"); bt.add_node("beat", AnimationNodeTimeScale.new()); bt.connect_node("beat", 0, "arms")
 	var aim := AnimationNodeBlend3.new(); bt.add_node("aim", aim); for q in [["down", "Pistol_Aim_Down", 0], ["level", "Pistol_Aim_Neutral", 1], ["up", "Pistol_Aim_Up", 2]]: bt.add_node(q[0], clip.call(q[1])); bt.connect_node("aim", q[2], q[0])
 	bt.add_node("which", AnimationNodeBlend2.new()); bt.connect_node("which", 0, "beat"); bt.connect_node("which", 1, "aim")
@@ -167,6 +170,9 @@ func _process(dt):
 	if hp < was - 1: _flash = 1
 	_flash = maxf(0, _flash - dt * 6); _swing += dt; if DisplayServer.get_name() != "headless": pose(dt, e[3])
 
+## Your own view rides on your face, so through your own eyes the old run stays until the new one is approved.
+func rolls() -> bool: return rolling and (not own or world.view.on)
+
 ## Tips the whole body around the feet, towards whatever way it is speeding up.
 func _lean(dt: float, flat: Vector3, ground: bool) -> Basis:
 	push = (flat - _usual) * LEAN_SENSE; _usual += (flat - _usual) * (1 - exp(-LEAN_SENSE * dt))
@@ -185,11 +191,13 @@ func pose(dt: float, yaw: float):
 	elif sp > (7.4 if _loco == "Sprint_Loop" else 7.9): go = "Sprint_Loop"
 	elif sp > (2.3 if _loco in ["Jog_Fwd_Loop", "Sprint_Loop"] else 2.8): go = "Jog_Fwd_Loop"
 	elif sp > (.25 if _loco != "Idle_Loop" else .5): go = "Walk_Loop"
+	if go in ["Sprint_Loop", "Jog_Fwd_Loop", "Walk_Loop"] and state == Player.S.NORMAL and rolls(): go = Stride.NAME if sp > (1.0 if _loco == Stride.NAME else 1.5) else "Idle_Loop"
 	var lie := dead or state == Player.S.SLIDE and not gun and _swing > .55; var mix := "%s %s %s %s" % [go, gun, _flags & 16, lie]
 	if mix != _mix: if _mix != "": _ease.cut(.18 if go == "Jump_Loop" or _loco == "Jump_Loop" else .28)
 	_mix = mix
 	if go != _loco: _loco = go; _tree.set("parameters/loco/transition_request", go)
 	var back := -1.0 if sp > .5 and flat.normalized().dot(face) < -.35 else 1.0
+	if go == Stride.NAME: wheel = fposmod(wheel + back * sp * dt / Stride.length(sp), 1.0); _tree.set("parameters/wheel/seek_request", wheel)
 	_tree.set("parameters/pace/scale", back * clampf(sp / PACE[go], .5, 1.7) if PACE.has(go) else 1.0)
 	# what the arms do
 	var arm := "Sword_Idle"; var beat := 1.0
