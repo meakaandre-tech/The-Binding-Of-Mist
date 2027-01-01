@@ -30,8 +30,9 @@ Open `project.godot` in Godot 4.8 and press F5.
 | --- | --- |
 | `player.gd` | Every move and its rules: speeds, stamina, dashes, wall jumps, ledges. The numbers worth tuning are at the top |
 | `hero.gd` | The physics that carries them out: one mass on a spring for legs, moved only by forces. Start with `-- old` for the player before it |
-| `poses.gd` | The 13 still poses your body is made from |
-| `puppet.gd` | Everything between the poses, worked out each frame: stride, bounce, lean, flips, feet on the ground, hands on the gun |
+| `poses.gd` | The still poses your body is made from |
+| `limp.gd` | Half a ragdoll, for sliding: loose limbs with weight, weakly holding a pose |
+| `puppet.gd` | Everything between the poses, worked out each frame: stride, bounce, lean, feet on the ground, hands on the gun |
 | `world.gd` | Builds the land, desert, trails, grass, mist and times of day |
 | `nature.gd`, `art/nature.py` | Plants every tree, rock, cactus and flower, and hangs the rope and ziplines. What grows where is in `build()` |
 | `kit.gd` | Small modelling kit: rounded boxes, lathed shapes, tubes, rivets |

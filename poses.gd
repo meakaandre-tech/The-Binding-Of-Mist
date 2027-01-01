@@ -1,6 +1,6 @@
 class_name Poses
-## The 13 still poses the new body is made of, the same set as David Rosen's: standing, crouching, two each for walking, running and
-## crouch-walking, two for jumping, one for flipping and two for rolling. All are single frames borrowed from the library's animations,
+## The still poses the new body is made of, after David Rosen's: standing, crouching, two each for walking, running, crouch-walking
+## and jumping, and one for sliding. All are single frames borrowed from the library's animations,
 ## straightened up where they slouch. Everything between them is worked out by puppet.gd.
 
 var sk: Skeleton3D
@@ -22,11 +22,10 @@ func _init(s: Skeleton3D, lib: AnimationLibrary):
 			["walk_pass", "Walk_Loop", .27, .935, .5, "l"], ["walk_reach", "Walk_Loop", .52, .90, .5, ""],
 			["run_pass", "Sprint_Loop", .11, .895, .25, "l"], ["run_reach", "Sprint_Loop", .36, .945, .25, ""],
 			["crawl_pass", "Crouch_Fwd_Loop", .25, .55, .6, "l"], ["crawl_reach", "Crouch_Fwd_Loop", .5, .52, .6, ""],
-			["rise", "Jump_Loop", 0.0, .87, .3, ""], ["fall", "Jump_Land", 0.0, .93, .5, ""],
-			["tuck", "NinjaJump_Idle_Loop", 0.0, .88, 0.0, ""], ["roll", "Roll", .5, .88, 0.0, ""], ["roll_side", "Roll", .5, .88, 0.0, ""]]: _take(p)
-	_stance(); _twist("roll_side", .6)
+			["rise", "Jump_Loop", 0.0, .87, .3, ""], ["fall", "Jump_Land", 0.0, .93, .5, ""]]: _take(p)
+	_stance()
 	for g in ["walk", "run", "crawl"]: all[g] = [all[g + "_pass"], all[g + "_reach"], _mirror(all[g + "_pass"]), _mirror(all[g + "_reach"])]
-	all["slide"] = clip("Slide_Loop", 0.0) # not one of the 13: you lie down in it
+	all["slide"] = clip("Slide_Loop", 0.0) # you lie down in it, loosely: see limp.gd
 	all["sword"] = clip("Sword_Hold", 0.0)
 
 func _take(p: Array):
@@ -54,7 +53,6 @@ func _unpack(p: Dictionary) -> Array:
 		if sk.get_bone_name(b) == "pelvis": P[b].origin = p.hips
 	return P
 func _mirror(p: Dictionary) -> Dictionary: return _pack(Stride._mirror(sk, _unpack(p)))
-func _twist(n: String, by: float): var b := sk.find_bone("spine_01"); all[n].q[b] = Quaternion(Vector3.UP, by) * all[n].q[b]
 
 ## One moment of a library animation, for the sword swings and for dying. Only the bones in "only", if given.
 func clip(n: String, t: float, only: Array = []) -> Dictionary:
