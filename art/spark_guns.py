@@ -44,6 +44,8 @@ def holds(g,O,HD):
                     if best is None or cost<best[0]: best=(cost,W,T,pose,sum(near)/3,pen,0.)
         both[look]=best
     out['magazine']=hold('Cell',both); out['slide']=[1,0,0]; return out
+def post(P): # a handle as a line the hand can slide round: its direction, upwards, and a point in the middle
+    V=P[0]; z0,z1=V[:,2].min(),V[:,2].max(); at=lambda a,b:(lambda q:(q.max(0)+q.min(0))/2)(V[(V[:,2]>=z0+(z1-z0)*a)&(V[:,2]<=z0+(z1-z0)*b)]); lo,hi=at(0,.45),at(.55,1); d=(hi-lo)/np.linalg.norm(hi-lo); return {'way':god(d),'mid':god((lo+hi)/2)}
 def icons(O): # small side views
     s=bpy.context.scene; s.render.engine='BLENDER_WORKBENCH'; d=s.display.shading; d.light='STUDIO'; d.color_type='MATERIAL'; d.show_cavity=True; s.render.film_transparent=True; s.view_settings.view_transform='Standard'; s.render.resolution_x,s.render.resolution_y=256,192; s.render.image_settings.color_mode='RGBA'
     cam=bpy.data.objects.new('c',bpy.data.cameras.new('c')); s.collection.objects.link(cam); s.camera=cam; cam.data.type='ORTHO'; cam.rotation_euler=(math.pi/2,0,-math.pi/2)
@@ -63,7 +65,9 @@ if __name__=='__main__':
         e['tip']=god((0,max(v.co.y for v in c.data.vertices),0)) # where shots come from without a barrel
         if g+'_Sight' in O: # the middle of the red dot
             m=O[g+'_Sight'].data; k=[i for i,x in enumerate(m.materials) if x.name=='red'][0]; z=[m.vertices[v].co.z for p in m.polygons if p.material_index==k for v in p.vertices]; e['eye']=god((0,0,(min(z)+max(z))/2))
-        s=list(c['seats']); e['seats']=[god(s[i:i+3]) for i in range(0,len(s),3)]; e['light']=round(c['light'],4); print(g,e); e['holds']=old[g]['holds'] if fast else holds(g,O,HD); D[g]=e
+        s=list(c['seats']); e['seats']=[god(s[i:i+3]) for i in range(0,len(s),3)]; e['light']=round(c['light'],4); e['handle']=post(tris(c,[((0,0,-.045),(0,0,1)),((0,-.060,0),(0,1,0))]))
+        if g+'_Foregrip' in O: e['foregrip']=post(tris(O[g+'_Foregrip'],[((0,0,-.066),(0,0,1))]))
+        print(g,e); e['holds']=old[g]['holds'] if fast else holds(g,O,HD); D[g]=e
     json.dump(D,open(JSON,'w'),separators=(',',':')); icons(O)
     # colours: every face points at the middle of its square. Two materials: what is painted and what glows
     im=Image.new('RGB',(N*16,N*16)); K=list(PAINT)

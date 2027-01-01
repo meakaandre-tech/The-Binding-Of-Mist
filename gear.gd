@@ -26,6 +26,7 @@ static func gun(world, view := false, parts := PARTS) -> Node3D:
 	for i in n.get_children():
 		for s in i.mesh.get_surface_count(): i.set_surface_override_material(s, from["spark_" + i.mesh.surface_get_material(s).resource_name])
 		if view: i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; i.extra_cull_margin = 16
+	n.set_meta("handle", [v3(J.handle.way).normalized(), v3(J.handle.mid)]); if parts.has("Foregrip"): n.set_meta("foregrip", [v3(_joins[parts.Foregrip].foregrip.way).normalized(), v3(_joins[parts.Foregrip].foregrip.mid)])
 	n.set_meta("dead", from.spark_dead); n.set_meta("glow", from.spark_glow); return n
 static func mesh_of(g: String, s: String) -> Mesh: return _mesh["%s_%s" % [g, s]]
 ## Shows how much is left: full cells glow, and a spent one is dark. full: how many cells, 1.5 is one and a half

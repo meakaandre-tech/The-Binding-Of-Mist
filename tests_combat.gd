@@ -220,10 +220,19 @@ func spark(): # our own guns: one of them in your hands from the start, loaded b
 	# on screen it loads the same way for someone else
 	var a := Avatar.new(); a.id = 3; a.title = "Friend"; a.gear = Guns.look(Guns.rifle()); a.world = world; world.add_child(a); var q := a.puppet; q.gun_on = true; q.load_from = 0; q.load_n = 3; q.leg = Hero.TALL; var bad := 0.0; var seen_ := 0; var was := Vector3.INF
 	for i in range(-120, 400): # first it takes hold of the gun
-		q.load_t = i / 120.0 if i >= 0 and i < int(Guns.cell_time(3) * 120) else -1.0; q.update(1 / 120.0); var hand: Vector3 = (a._gun.global_transform.affine_inverse() * a._sk.global_transform * a._sk.get_bone_global_pose(a._sk.find_bone("hand_l"))).origin; if i > 0:
+		q.load_t = i / 120.0 if i >= 0 and i < int(Guns.cell_time(3) * 120) else -1.0; q.update(1 / 120.0); var hand: Vector3 = ((a._sk.get_bone_global_pose(a._sk.find_bone("hand_r")) * a._gun.transform).affine_inverse() * a._sk.get_bone_global_pose(a._sk.find_bone("hand_l"))).origin; if i > 0:
 			bad = maxf(bad, hand.distance_to(was))
 		was = hand; seen_ += int(a._gun.get_node("CellHand").visible)
 	t.ok("The left hand carries the cells without jumping", bad < .05 and seen_ > 90 and not a._gun.get_node("CellHand").visible, "fastest %.1f cm in a tick, %d ticks with a cell" % [bad * 100, seen_]); a.free()
+	# holding, sprinting, aiming and back: the hands find a new grip, no wrist breaks, and neither the hands nor the gun jump
+	for g_ in [Guns.first(), Guns.rifle()]:
+		a = Avatar.new(); a.id = 3; a.title = "Friend"; a.gear = Guns.look(g_); a.world = world; world.add_child(a); q = a.puppet; q.gun_on = true; q.leg = Hero.TALL; var worst := {}; var jump := 0.0; var drift := 0.0; was = Vector3.INF; var clock_ := Time.get_ticks_usec()
+		for i in 720:
+			q.sprint = i >= 180 and i < 420; q.speed = Vector3(0, 0, -9.5) if q.sprint else Vector3.ZERO; q.aim = clampf((i - 540) / 20.0, 0, 1); q.update(1 / 120.0); var how := "sprint" if q.sprint else "aim" if q.aim > .5 else "hold"
+			if i % 180 > 90 and not (i >= 420 and i < 540): for x_ in ["r", "l"]: if x_ == "r" or g_.p.size() > 1: var bent := q.wrist(x_); var k_: String = how + " " + x_; worst[k_] = Vector2(absf(bent.x), absf(bent.y)).max(worst.get(k_, Vector2.ZERO))
+			var hr: Transform3D = a._sk.global_transform * a._sk.get_bone_global_pose(a._sk.find_bone("hand_r")); var gt: Transform3D = hr * q.gun.transform; var on_gun := gt.affine_inverse() * hr.origin; if was.is_finite() and i > 60: jump = maxf(jump, on_gun.distance_to(was))
+			was = on_gun; drift = maxf(drift, absf(q.gun.transform.basis.determinant() - 1))
+		var each := (Time.get_ticks_usec() - clock_) / 720.0; t.ok("Wrists stay whole with %s" % ("the bare core" if g_.p.size() == 1 else "a finished rifle"), worst.values().all(func(v): return v.x < 75 and v.y < 58) and jump < .02 and drift < .001, "%s, hand slides %.1f mm in a tick at most, %.2f ms each" % [worst.keys().map(func(k_): return "%s %.0f/%.0f" % [k_, worst[k_].x, worst[k_].y]), jump * 1000, each / 1000]); a.free()
 func lambda_(v: Vector3) -> String: return "(%.2f %.2f %.2f)" % [-v.x, v.y, v.z] # right, up, forward
 func shots(m: String):
 	p = world.player; world.hud.pause(false); world.hud.help.visible = false; c = FakeCamp.new(); world.add_child(c); var W: Weapons = world.weapons; var k: Camp = world.camps[1]; var cp := k.global_position
@@ -239,6 +248,23 @@ func shots(m: String):
 			if z == 3: I.pick("Sight"); I._swing = Vector2(.7, -.2); I._held = Vector2.ZERO
 			await t.sec(.6); print("SCREEN ", z); get_viewport().disable_3d = false; RenderingServer.render_loop_enabled = true; for y in 2: await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png("/tmp/gunscreen%d.png" % z); RenderingServer.render_loop_enabled = false; get_viewport().disable_3d = true
+		get_tree().quit(); return
+	if m.begins_with("fightgrip"): # the hands close up: holding, sprinting, loading, for the bare core and a finished gun. Prints how far each wrist is bent
+		RenderingServer.render_loop_enabled = false; get_viewport().disable_3d = true; for n0 in world.get_children(): if n0 is VisualInstance3D and not n0 is Light3D or n0 in [world.nature, world.town] or n0 is Camp: n0.visible = false
+		world.env.volumetric_fog_enabled = false; world.sun.shadow_enabled = false; world.hud.visible = false; W.current = 1; var pics := []; var q := world.own.puppet as Puppet; var fc := Camera3D.new(); p.add_child(fc); fc.near = .02; var from := p.global_position; var yaw_ := p.rotation.y
+		for g_ in [Guns.first(), Guns.rifle()]: for out_ in [false, true]:
+			W.bag.guns = [g_]; W.wear(); q = world.own.puppet; if world.view.on != out_: world.view.toggle(out_)
+			for what in ["hold", "aim", "run", "load"]:
+				t.clear(); t.up("aim"); W.reload_t = 0; W.ammo = 30; await t.at(from, yaw_); p.head.rotation.x = 0; await t.sec(.7)
+				if what == "aim": t.dn("aim"); await t.sec(.6)
+				if what == "run": await t.sprint(); await t.sec(1.2)
+				if what == "load": W.ammo = 0; W.reload(); await t.sec(.5)
+				print("GRIP %-8s %-7s %-5s right %s left %s" % ["core" if g_.p.size() == 1 else "rifle", "outside" if out_ else "inside", what, q.wrist("r").round(), q.wrist("l").round()], " slid ", (q._slide.r as Vector2).snappedf(.01), (q._slide.l as Vector2).snappedf(.01))
+				if "pics" in m:
+					if out_: var at_: Vector3 = (world.own._gun.global_transform * Vector3(0, -.05, .05)); var B: Basis = p.global_basis; fc.fov = 40; fc.global_position = at_ + B * Vector3(-.60, .22, -.80); fc.look_at(at_); fc.make_current()
+					get_viewport().disable_3d = false; RenderingServer.render_loop_enabled = true; for y in 2: await RenderingServer.frame_post_draw
+					var im: Image = get_viewport().get_texture().get_image(); im.resize(640, 360); im.convert(Image.FORMAT_RGB8); pics.append(im); RenderingServer.render_loop_enabled = false; get_viewport().disable_3d = true
+		if not pics.is_empty(): var img := Image.create(2560, 360 * (pics.size() / 4), false, Image.FORMAT_RGB8); for z in pics.size(): img.blit_rect(pics[z], Rect2i(0, 0, 640, 360), Vector2i(640 * (z % 4), 360 * (z / 4))); img.save_png("/tmp/grip.png")
 		get_tree().quit(); return
 	if m.begins_with("fightspark"): # the spark rifle: held, aimed, fired, every moment of loading it, and from outside
 		RenderingServer.render_loop_enabled = false; get_viewport().disable_3d = true; for g0 in world.grass: g0.visible = false

@@ -27,6 +27,7 @@ const AIM := [Vector3(0, 0, .20), Vector3.ZERO]
 # Here the place is the trigger hand's, because the gun turns around that
 const RUNNING := [Vector3(.13, -.46, .10), Vector3(-.27, 1.36, .10)]
 const RUNNING_SEEN := [Vector3(.20, -.26, .34), Vector3(-.20, 1.20, .10)] # through your own eyes, higher and further out so you can see it
+const ARMS_OUT := Vector2(.07, .24) # a gun without a stock is held this much further out: ready, and aiming
 const LOADING := [Vector3(.17, -.13, .36), Vector3(.10, .95, -.12)] # its left side up and towards you, where the cells go in
 const AT_WALL := [Vector3(.08, -.22, .14), Vector3(.95, .15, 0)]
 const AWAY := [Vector3(.10, -.75, .20), Vector3(-.9, .2, 0)]
@@ -239,6 +240,39 @@ func _reach(a: String, b: String, c: String, to: Transform3D, pole: Vector3, str
 	_G[i].basis = b1.orthonormalized(); _q[i] = (_G[P.up[i]].basis.inverse() * _G[i].basis).get_rotation_quaternion(); _bone(j); var q2 := Quaternion((_G[j].basis * P.at[k]).normalized(), (end - _G[j].origin).normalized()); _G[j].basis = (Basis(q2) * _G[j].basis).orthonormalized(); _q[j] = (_G[i].basis.inverse() * _G[j].basis).get_rotation_quaternion()
 	_bone(k); _G[k].basis = to.basis.orthonormalized(); _q[k] = (_G[j].basis.inverse() * _G[k].basis).get_rotation_quaternion()
 
+## Where this hand goes and which way its elbow points, so that the wrist bends as little as it can. loose: 1 when nothing has to be fired
+func _settle(x: String, G: Transform3D, at: Transform3D, pole: Vector3, loose: float, dt: float) -> Array:
+	var post: Array = gun.get_meta("handle" if x == "r" or not gun.has_meta("foregrip") else "foregrip"); var far_ := lerpf(SLIDE.x, SLIDE.y, smoothstep(0, 1, loose)); if x == "l": far_ *= 1 - smoothstep(0, .25, _load_w)
+	var o := _G[_id["upperarm_" + x]].origin; var l0: float = _len["upperarm_" + x][0]; var l1: float = _len["upperarm_" + x][1]; var h := _id["hand_" + x] as int; var inv := sk.get_bone_global_rest(h).basis.orthonormalized().inverse(); var s := 1.0 if x == "l" else -1.0; var shared := x == "l" and not gun.has_meta("foregrip") # both hands on one handle turn together
+	var put := func(v: Vector2) -> Transform3D: var b := Basis(post[0], v.x); return G * Transform3D(b, (post[1] as Vector3) - b * (post[1] as Vector3)) * at
+	var point := func(v: Vector2, to: Transform3D) -> Vector3: return pole.rotated((to.origin - o).normalized(), v.y * s)
+	var cost := func(v: Vector2) -> float:
+		var to: Transform3D = put.call(v); var d := to.origin - o; var L := clampf(d.length(), absf(l0 - l1) + .02, (l0 + l1) * .999); var w := d.normalized(); var p: Vector3 = point.call(v, to); var e := (p - w * p.dot(w)).normalized(); var c := clampf((l0 * l0 + L * L - l1 * l1) / (2 * l0 * L), -1, 1)
+		var f := (w * L - (w * c + e * sqrt(1 - c * c)) * l0).normalized(); var H := to.basis.orthonormalized() * inv; var bend := atan2(f.dot(H * Vector3.UP), f.dot(H * Vector3(s, 0, 0))); var side := asin(clampf(-f.dot(H * Vector3.BACK), -1, 1))
+		return bend * bend + 4.0 * side * side + .10 * v.x * v.x + .05 * v.y * v.y + 1.5 * pow(maxf(0, -e.x * s), 2) + 1.2 * pow(maxf(0, e.y - .15), 2)
+	var a: Vector2 = _slide[x]; if shared: a.x = (_slide.r as Vector2).x * (1 - smoothstep(0, .25, _load_w))
+	if dt > 0:
+		var gx: float = 0.0 if shared else cost.call(a + Vector2(.04, 0)) - cost.call(a - Vector2(.04, 0)); var gy: float = cost.call(a + Vector2(0, .04)) - cost.call(a - Vector2(0, .04)); var g := Vector2(gx, gy) / .08
+		a -= (g * EASY * minf(dt, .03)).limit_length(.16)
+		a = Vector2(a.x if shared else clampf(a.x, -far_, far_), clampf(a.y, -.35 if x == "r" else -.6, ELBOW))
+	_slide[x] = a; var to: Transform3D = put.call(a); return [to, point.call(a, to)]
+
+## A left arm with nothing to hold, running: bent at the elbow, and forward when the right leg is.
+func _pumping() -> Transform3D:
+	var o := _G[_id.upperarm_l].origin; var l: Array = _len.upperarm_l; var go := clampf((_G[_id.foot_r].origin.z - _G[_id.foot_l].origin.z) * 1.1, -.75, .75) - .10; var up_ := rx(-go) * Vector3(.20, -1, 0).normalized(); var fore := rx(-go - 1.45 - .25 * go) * Vector3(-.16, -1, 0).normalized()
+	var palm := (Vector3(-1, -.15, 0) - fore * Vector3(-1, -.15, 0).dot(fore)).normalized(); return Transform3D(Basis(fore, -palm, fore.cross(-palm)) * sk.get_bone_global_rest(_id.hand_l).basis.orthonormalized(), o + up_ * l[0] + fore * l[1])
+
+## The skin of a wrist can't take a whole turn: the forearm turns along.
+func _share_twist(x: String):
+	var j: int = _id["lowerarm_" + x]; var k: int = _id["hand_" + x]; var tw := clampf(deg_to_rad(wrist(x).z), -2.2, 2.2); _G[j].basis = (Basis((_G[k].origin - _G[j].origin).normalized(), tw * .6) * _G[j].basis).orthonormalized()
+	_q[j] = (_G[P.up[j]].basis.inverse() * _G[j].basis).get_rotation_quaternion(); _q[k] = (_G[j].basis.inverse() * _G[k].basis).get_rotation_quaternion()
+
+## How a wrist is bent, in degrees: towards the palm or back, sideways, and twisted against the forearm.
+func wrist(x: String) -> Vector3:
+	var h: int = _id["hand_" + x]; var f: int = _id["lowerarm_" + x]; var R := sk.get_bone_global_rest(h).basis.orthonormalized(); var s := 1.0 if x == "l" else -1.0; var H := _G[h].basis.orthonormalized() * R.inverse()
+	var along := H * Vector3(s, 0, 0); var palm := H * Vector3.DOWN; var thumb := H * Vector3.BACK; var d := (_G[h].origin - _G[f].origin).normalized(); var F := _G[f].basis.orthonormalized() * sk.get_bone_global_rest(f).basis.orthonormalized().inverse(); var q := Quaternion(along, d) if along.dot(d) > -.999 else Quaternion.IDENTITY
+	return Vector3(rad_to_deg(atan2(-d.dot(palm), d.dot(along))), rad_to_deg(asin(clampf(-d.dot(thumb), -1, 1))), rad_to_deg((F * Vector3.DOWN).signed_angle_to(q * palm, d)))
+
 func _feet(dt: float, pose: Dictionary, lean: Basis, t: Vector3, sp: float, lie: float):
 	var W := sk.global_transform; var hips: Transform3D = _G[_id.pelvis]; var still := sp < .35 and ground; var body := hips; var h0: Vector3 = pose.hips; var flat_hips := Transform3D(Basis(pose.q[_id.pelvis]), Vector3.ZERO); var need := 0.0; var free := maxf(_air, _wall_w)
 	free = maxf(free, lie)
@@ -301,6 +335,7 @@ func _gun(dt: float, sp: float):
 	elif load_t >= 0: mode = LOADING
 	elif sprint: mode = RUNNING_SEEN if inside else RUNNING
 	var near := _near_wall(); var a := aim * aim * (3 - 2 * aim); var at := (mode[0] as Vector3).lerp(AIM[0], a if mode == READY else 0.0).lerp(AT_WALL[0], near); var turn := (mode[1] as Vector3).lerp(AT_WALL[1], near)
+	if mode == READY and not (gun.get_meta("at") as Dictionary).has("Stock"): at.z += lerpf(ARMS_OUT.x, ARMS_OUT.y, a) * (1 - near)
 	if mode == RUNNING or mode == RUNNING_SEEN or mode == AWAY_SEEN: var r := Basis.from_euler(mode[1]) * ((gun.get_meta("eye") as Vector3) - (hold.right_hold.at as Transform3D).origin); at = ((mode[0] as Vector3) + Vector3(r.x, r.y, -r.z)).lerp(AT_WALL[0], near)
 	# weight: it lags when you turn, and rocks with your steps. Nearly nothing while aiming
 	var k := 1 - .85 * a; var dy := wrapf(yaw - _was_yaw, -PI, PI) / dt; var dp := (pitch - _was_pitch) / dt; _was_yaw = yaw; _was_pitch = pitch; turn += Vector3(clampf(-dp * .022, -.14, .14), clampf(-dy * .022, -.16, .16), clampf(dy * .012, -.1, .1)) * k * sqrt(heavy); at.x += clampf(dy * .0045, -.035, .035) * k
@@ -313,6 +348,7 @@ func _gun(dt: float, sp: float):
 	b = b * Basis.from_euler(Vector3(_gr.at.x, _gr.at.y, _gr.at.z)); var G := Transform3D(b.orthonormalized(), s - b * e)
 	# both hands must reach: the shoulders roll forward a little, and if that isn't enough the gun comes closer. Never the hands off the gun
 	var give := .22 if inside else .05; var off := 0.0 if inside else smoothstep(.1, .6, away) # putting it on your back takes one hand: the left lets go
+	var alone := not gun.has_meta("foregrip"); var swings := smoothstep(.15, .9, _carry) if alone else 0.0; off = maxf(off, swings) # so does running with something this small
 	for n in ["clavicle_r", "clavicle_l"]: _q[_id[n]] = _gun_pose(n); _bone(_id[n])
 	var L: Dictionary = _cells(dt); _left_now = L; var busy := load_t >= 0 or _load_w > 0; var holds := {"r": hold.right_hold, "l": L}
 	for i in 3: for x in ["r", "l"]:
@@ -322,11 +358,16 @@ func _gun(dt: float, sp: float):
 		if holds[x].is_empty(): continue
 		var i: int = _id["upperarm_" + x]; var d := G * (holds[x].at as Transform3D).origin - _G[i].origin; var far_ := d.length() - ((_len["upperarm_" + x][0] + _len["upperarm_" + x][1]) * .97 as float)
 		if far_ > 0: _slip[i] = _G[P.up[i]].basis.inverse() * (d.normalized() * minf(far_, give))
-		var to := G * (holds[x].at as Transform3D)
+		var pole := R * Vector3(-.55 if x == "r" else .45, -1, -.25); var easy := _settle(x, G, holds[x].at, pole, maxf(maxf(_carry, away), .5 if load_t >= 0 else 0.0), dt); var to: Transform3D = easy[0]; pole = easy[1]
+		if x == "r": gun.transform = (G.affine_inverse() * to).affine_inverse().orthonormalized() # it hangs on this hand, so it has to turn back as much as the hand slides
 		if x == "l" and off > 0:
-			for n in ["upperarm_l", "lowerarm_l", "hand_l"]: _q[_id[n]] = P.all.sword.q[_id[n]]; _bone(_id[n])
-			to = to.orthonormalized().interpolate_with(_G[_id.hand_l].orthonormalized(), off)
-		_reach("upperarm_" + x, "lowerarm_" + x, "hand_" + x, to, R * Vector3(-.55 if x == "r" else .45, -1, -.25), .999)
+			var free: Transform3D; var at_: Vector3
+			if swings > 0: free = _pumping(); at_ = Vector3(.25, -.2, -1)
+			else:
+				for n in ["upperarm_l", "lowerarm_l", "hand_l"]: _q[_id[n]] = P.all.sword.q[_id[n]]; _bone(_id[n])
+				free = _G[_id.hand_l]; at_ = _G[_id.lowerarm_l].origin - _G[_id.upperarm_l].origin
+			pole = pole.normalized().lerp(at_.normalized(), off); to = to.orthonormalized().interpolate_with(free.orthonormalized(), off)
+		_reach("upperarm_" + x, "lowerarm_" + x, "hand_" + x, to, pole, .999); _share_twist(x)
 
 ## The barrel would poke into something: pull the gun in and point it up. Measured from where the gun would be, so it can't flicker.
 func _near_wall() -> float:
@@ -334,6 +375,11 @@ func _near_wall() -> float:
 	var W := global_transform; var f := W.basis * (Basis(Vector3.RIGHT, pitch) * Vector3.FORWARD); var o := W * Vector3(.08, eye - .08, 0); var long: float = .30 + absf((gun.get_meta("muzzle") as Vector3).z); var h := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(o, o + f * long, 1))
 	return 0.0 if h.is_empty() else clampf((long - o.distance_to(h.position)) / .28, 0, 1)
 
+# Wrists. A hand is not glued to the gun at one angle: it slides round the handle, and the elbow swings out, until the wrist is comfortable
+const SLIDE := Vector2(.30, 1.35) # how far round the handle it may go, in radians: ready to shoot, and carrying the gun
+const ELBOW := 1.45              # how far the elbow may swing out
+const EASY := 8.0                # how quickly they settle
+var _slide := {"r": Vector2.ZERO, "l": Vector2.ZERO} # round the handle, and the elbow
 var _left_now := {}              # what the left hand does this frame
 
 ## Loading by hand. The spent cells jump out, then the left hand takes one cell after another from your belt and pushes it into the side.
@@ -371,6 +417,8 @@ var _home := -1
 func _grip(hands: String):
 	if hands == "gun":
 		for h in [hold.right_hold, _left_now]: if not h.is_empty(): for b in h.bend: sk.set_bone_pose_rotation(b, h.bend[b])
+		var off_ := smoothstep(.35, .8, absf((_slide.r as Vector2).x)); if off_ > 0: for n in ["index_01_r", "index_02_r", "index_03_r"]: var b := sk.find_bone(n); sk.set_bone_pose_rotation(b, (hold.right_hold.bend[b] as Quaternion).slerp(Quaternion(sk.get_bone_rest(b).basis.orthonormalized()), off_ * .8)) # the finger comes off the trigger
+
 	elif _fingers != hands: var c := P.clip("Sword_Hold", 0.0); for b in sk.get_bone_count(): if b not in P.bones and not "leaf" in sk.get_bone_name(b): sk.set_bone_pose_rotation(b, c.q[b])
 	_fingers = hands
 
