@@ -26,7 +26,7 @@ func _ready():
 	draw_c = Control.new(); draw_c.set_anchors_preset(Control.PRESET_FULL_RECT); draw_c.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(draw_c); draw_c.draw.connect(_draw_hud)
 	move_l = lab(30, Control.PRESET_CENTER_BOTTOM, Vector2(0, -190)); tip = lab(22, Control.PRESET_CENTER_BOTTOM, Vector2(0, -235)); info = lab(17, Control.PRESET_TOP_LEFT, Vector2(20, 16), HORIZONTAL_ALIGNMENT_LEFT)
 	help = lab(18, Control.PRESET_TOP_LEFT, Vector2(20, 52), HORIZONTAL_ALIGNMENT_LEFT)
-	help.text = "Sword: tap to swing, hold for a heavy hit  Left mouse\nGun: shoot  Left mouse     Aim  Right mouse     Reload  R\nSwap weapon  Q, 1, 2 or scroll\nSprint attack  swing while sprinting\nMove  WASD\nSprint  double-tap W, keep holding\nJump, double jump, wall jump  Space\nDash, air dash  Shift\nDash jump  Space during a dash\nSlide  Ctrl or C at speed\nDown dash  double-tap Ctrl in the air\nClimb a ledge  hold W into it\nRide a zipline, climb a rope  E\nBack to the start  T\nChange time of day  N\nHide this  H     Settings  Esc"
+	help.text = "Sword: tap to swing, hold for a heavy hit  Left mouse\nGun: shoot  Left mouse     Aim  Right mouse     Reload  R\nSwap weapon  Q, 1, 2 or scroll\nSprint attack  swing while sprinting\nMove  WASD\nSprint  double-tap W, keep holding\nJump, double jump, wall jump  Space\nDash, air dash  Shift\nDash jump  Space during a dash\nSlide  Ctrl or C at speed\nDown dash  double-tap Ctrl in the air\nClimb a ledge  hold W into it\nRide a zipline, climb a rope  E\nBack to the start  T\nChange time of day  N\nThird person  V, hold Alt to look round yourself\nAnimation lines  F3\nHide this  H     Settings  Esc"
 	toast_l = lab(40, Control.PRESET_CENTER_TOP, Vector2(0, 130)); toast_l.modulate.a = 0
 	world.player.was_hurt.connect(func(from): _hits.append([from, 1.0]); _red = 1.0; world.sfx.play("hurt", .5))
 	world.player.moved.connect(func(s): move_l.text = s; move_l.modulate.a = 1.6)
@@ -96,6 +96,7 @@ func _process(dt):
 	move_l.modulate.a = maxf(0, move_l.modulate.a - dt * 1.4)
 	info.text = "%d FPS" % Engine.get_frames_per_second(); var N: Net = world.net
 	if N.mode != Net.OFF: info.text += "     %d playing" % N.count() + ("     %d ms" % N.ping if N.mode == Net.CLIENT else "     Hosting")
+	if world.debug.on: var g := DebugDraw.gap(world.own); info.text += "     %.1f m/s     %s" % [world.player.velocity.length(), Player.S.keys()[world.player.state].to_lower()] + ("     hands off by %.1f and %.1f cm" % g if not g.is_empty() else "")
 	tip.text = ""
 	if help.visible and _clock_help(dt): help.visible = false
 	for c in world.camps:
@@ -105,7 +106,8 @@ func _process(dt):
 	draw_c.queue_redraw()
 
 func _draw_hud():
-	var s := draw_c.size; var c := s * .5; var p = world.player; var W = world.weapons
+	var s := draw_c.size; var c := s * .5; var p = world.player; var W = world.weapons; var eye: Camera3D = p.cam
+	if world.view.on: eye = world.view; var to: Vector3 = p.cam.global_transform * Vector3(0, 0, -W._far); if not eye.is_position_behind(to): c = eye.unproject_position(to) # from behind, the crosshair sits on what you are really aiming at
 	_dead = move_toward(_dead, 1.0 if p.dead else 0.0, get_process_delta_time() * (.75 if p.dead else 1.6)); if _dead > 0: draw_c.draw_rect(Rect2(Vector2.ZERO, s), Color(.10, .05, .20, _dead * .96))
 	# red edges when hurt or low
 	var low := clampf(1 - p.hp / 45.0, 0, 1) * (.55 + .2 * sin(Time.get_ticks_msec() * .006)); var ra := maxf(_red * .55, low * .6)
@@ -119,11 +121,11 @@ func _draw_hud():
 	# health above hurt skeletons
 	for g in get_tree().get_nodes_in_group("enemy"):
 		if g.dead or g._clock - g.hurt_at > 4: continue
-		var hp3: Vector3 = g.global_position + Vector3.UP * 2.02 * g.size; if p.cam.is_position_behind(hp3): continue
-		var u: Vector2 = p.cam.unproject_position(hp3) - Vector2(32, 0); _pill(Rect2(u - Vector2(3, 3), Vector2(70, 15)), Color(.96, .90, .80)); _pill(Rect2(u, Vector2(64, 9)), Color(.24, .27, .44)); _pill(Rect2(u, Vector2(maxf(9, 64 * g.hp / g.hp_max), 9)), Color(.95, .28, .38))
+		var hp3: Vector3 = g.global_position + Vector3.UP * 2.02 * g.size; if eye.is_position_behind(hp3): continue
+		var u: Vector2 = eye.unproject_position(hp3) - Vector2(32, 0); _pill(Rect2(u - Vector2(3, 3), Vector2(70, 15)), Color(.96, .90, .80)); _pill(Rect2(u, Vector2(64, 9)), Color(.24, .27, .44)); _pill(Rect2(u, Vector2(maxf(9, 64 * g.hp / g.hp_max), 9)), Color(.95, .28, .38))
 	for a in world.net.avatars.values(): # and above hurt players
-		var hp3: Vector3 = a.global_position + Vector3.UP * 2.1; if a.dead or a.hp > 99 or p.global_position.distance_to(hp3) > 45 or p.cam.is_position_behind(hp3): continue
-		var u: Vector2 = p.cam.unproject_position(hp3) - Vector2(32, 0); _pill(Rect2(u - Vector2(3, 3), Vector2(70, 15)), Color(.96, .90, .80)); _pill(Rect2(u, Vector2(64, 9)), Color(.24, .27, .44)); _pill(Rect2(u, Vector2(maxf(9, 64 * a.hp / Player.HP_MAX), 9)), Color(.30, .86, .52))
+		var hp3: Vector3 = a.global_position + Vector3.UP * 2.1; if a.dead or a.hp > 99 or p.global_position.distance_to(hp3) > 45 or eye.is_position_behind(hp3): continue
+		var u: Vector2 = eye.unproject_position(hp3) - Vector2(32, 0); _pill(Rect2(u - Vector2(3, 3), Vector2(70, 15)), Color(.96, .90, .80)); _pill(Rect2(u, Vector2(64, 9)), Color(.24, .27, .44)); _pill(Rect2(u, Vector2(maxf(9, 64 * a.hp / Player.HP_MAX), 9)), Color(.30, .86, .52))
 	if W.current == 0 and W._wait: draw_c.draw_arc(c, 24, -PI / 2, -PI / 2 + TAU * clampf(W._hold / W.charge(), 0, 1), 32, Color(1, .82, .35) if W._hold >= W.charge() else Color(1, 1, 1, .8), 5, true)
 	# crosshair: four lines that open to where the next round can land. It never leaves the middle: the gun is held to point at it
 	var hue := Color(1, .30, .28) if W.on_target else Color(1, 1, 1); var dark := Color(.06, .05, .14, .55)

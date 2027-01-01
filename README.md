@@ -39,6 +39,7 @@ Open `project.godot` in Godot 4.8 and press F5.
 | `skeleton.gd`, `camp.gd` | The skeletons and their camps |
 | `shot.gd`, `zone.gd` | Arrows, bolts, hatchets and hexes; shockwaves, arrow rain and bone spikes |
 | `art/` | Blender files. `gear.py` recolours the guns. `people.py` dresses the characters. `gun_parts.py` takes all 29 guns apart into `gun_parts.blend` and `models/gun_parts.glb`, with the joining points in `models/gun_parts.json`. `smg.py` makes the older gun, no longer used |
+| `view.gd`, `debug.gd` | Third person (V) and the lines that show what the animation works from (F3) |
 | `arms.gd`, `gear.gd` | Your own arms in first person, moved by the library animations, and the sword and gun, put together from parts |
 | `hold.gd` | Locks both hands to the hold points of the gun's parts, whatever the animation does. The points are in `models/gun_holds.json`, made by `art/holds.py` |
 | `ease.gd` | Makes one animation flow into the next, for you, other players and skeletons |

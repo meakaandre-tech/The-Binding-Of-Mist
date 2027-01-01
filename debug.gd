@@ -1,0 +1,66 @@
+class_name DebugDraw extends MeshInstance3D
+## F3: lines that show what the animation works from. For you and for every other player.
+##   white capsule  the physics body          green   velocity (where you will be in a fifth of a second)
+##   blue           the way you face          red     where the barrel points
+##   yellow         hold points on the gun    pink    the hand bones, which should sit exactly on the yellow ones
+
+const AHEAD := .2
+const WHITE := Color(1, 1, 1, .55)
+const GREEN := Color(.2, 1, .3)
+const BLUE := Color(.3, .6, 1)
+const RED := Color(1, .2, .15)
+const YELLOW := Color(1, .9, .1)
+const PINK := Color(1, .3, .9)
+
+var world
+var on := false
+var _m := ImmediateMesh.new()
+
+func _ready():
+	top_level = true; mesh = _m; cast_shadow = SHADOW_CASTING_SETTING_OFF; ignore_occlusion_culling = true; custom_aabb = AABB(Vector3.ONE * -1000, Vector3.ONE * 2000)
+	var s := StandardMaterial3D.new(); s.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; s.vertex_color_use_as_albedo = true; s.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; s.no_depth_test = true; s.disable_fog = true; material_override = s
+	RenderingServer.frame_pre_draw.connect(_draw) # after the skeletons have moved, so nothing is a frame behind
+
+func _process(_dt): if Inp.tap("debug"): on = not on; visible = on
+
+## How far the hands are from where they should hold the gun, in centimetres: right, left. Empty without a gun in hand.
+static func gap(a: Avatar) -> Array:
+	if not a._gun.visible: return []
+	var o := []
+	for s in ["r", "l"]: var h: Dictionary = a._hold.right_hold if s == "r" else a._hold.left_hold; o.append(_hand(a, s).distance_to(a._gun.global_transform * (h.at as Transform3D).origin) * 100 if not h.is_empty() else 0.0)
+	return o
+## Read through an attachment: asking the skeleton itself gives the bone as it was before the hands were put on the gun.
+static func _hand(a: Avatar, s: String) -> Vector3:
+	var n := "debug_hand_" + s; var b: BoneAttachment3D = a._sk.get_node_or_null(n)
+	if b == null: b = BoneAttachment3D.new(); b.name = n; b.bone_name = "hand_" + s; a._sk.add_child(b)
+	return b.global_position
+
+func _draw():
+	_m.clear_surfaces(); if not on: return
+	_m.surface_begin(Mesh.PRIMITIVE_LINES); var p: Player = world.player
+	_body(world.own, p.global_position, p.rotation.y, p._shape.height, p._shape.radius, world.view.on)
+	for a in world.net.avatars.values(): if a.visible: _body(a, a.global_position, a.rotation.y, 1.25 if a._flags & 4 else 1.8, .38, true)
+	_m.surface_end()
+
+func _body(a: Avatar, at: Vector3, yaw: float, h: float, r: float, all: bool):
+	var mid := at + Vector3.UP * h * .5; _arrow(mid, a.velocity * AHEAD, GREEN)
+	if not all: return # from inside your own head the rest would only be in the way
+	_arrow(mid, Basis(Vector3.UP, yaw) * Vector3(0, 0, -.8), BLUE); _capsule(at, h, r)
+	if not a._gun.visible or not a.visible: return
+	var g := a._gun.global_transform; var m: Vector3 = a._gun.get_meta("muzzle"); _line(g * m, g * (m + Vector3(0, 0, -6)), RED)
+	for k in ["right_hold", "left_hold", "mag_hold"]: var d: Dictionary = a._hold.get(k); if not d.is_empty(): _cross(g * (d.at as Transform3D).origin, .05, YELLOW)
+	for s in ["r", "l"]: _cross(_hand(a, s), .03, PINK)
+
+func _line(a: Vector3, b: Vector3, c: Color): _m.surface_set_color(c); _m.surface_add_vertex(a); _m.surface_set_color(c); _m.surface_add_vertex(b)
+func _cross(p: Vector3, r: float, c: Color): for v in [Vector3.RIGHT, Vector3.UP, Vector3.BACK]: _line(p - v * r, p + v * r, c)
+func _arrow(p: Vector3, v: Vector3, c: Color):
+	if v.length() < .02: return
+	var e := p + v; var s := v.cross(Vector3.UP if absf(v.normalized().y) < .95 else Vector3.RIGHT).normalized() * .07; var back := v.normalized() * .14
+	_line(p, e, c); _line(e, e - back + s, c); _line(e, e - back - s, c)
+func _capsule(at: Vector3, h: float, r: float):
+	for i in 16:
+		var a := TAU * i / 16; var b := TAU * (i + 1) / 16
+		for y in [r, h - r]: _line(at + Vector3(cos(a) * r, y, sin(a) * r), at + Vector3(cos(b) * r, y, sin(b) * r), WHITE)
+		var up := i < 8; var o := Vector3.UP * (h - r if up else r)
+		for s in [Vector3.RIGHT, Vector3.BACK]: _line(at + o + s * cos(a) * r + Vector3.UP * sin(a) * r, at + o + s * cos(b) * r + Vector3.UP * sin(b) * r, WHITE)
+	for s in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]: _line(at + s * r + Vector3.UP * r, at + s * r + Vector3.UP * (h - r), WHITE)
