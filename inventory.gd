@@ -97,6 +97,8 @@ func refresh():
 		b.pressed.connect(func(): sel = i; refresh()); _list.add_child(b)
 	var G := gun(); var q := Guns.grade(G); _name.text = G.n; _name.add_theme_color_override("font_color", (Guns.TINT[q] as Color).lightened(.35)); _sub.text = "%s %s" % [Guns.QUALITY[q], Guns.stats(G).kind]
 	for c in _powers.get_children(): c.queue_free()
+	if Guns.MODE.has(G.p.Chamber.g): # a core that does its own thing comes first
+		var M: Dictionary = Guns.MODE[G.p.Chamber.g]; var mh := HBoxContainer.new(); mh.add_theme_constant_override("separation", 10); _powers.add_child(mh); mh.add_child(_label(M.n, 18, Color.WHITE)); var md := _label(M.d, 17, SOFT); md.clip_text = true; md.size_flags_horizontal = Control.SIZE_EXPAND_FILL; mh.add_child(md)
 	for s in Guns.SLOTS: # what it does, in the colour of each effect
 		var p: Dictionary = G.p.get(s, {}); if p.is_empty() or p.x == "": continue
 		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 10); _powers.add_child(h); h.add_child(_label(Guns.FX[p.x].n, 18, (Guns.FX[p.x].c as Color).lightened(.25))); var d := _label(Guns.tells(p), 17, SOFT); d.clip_text = true; d.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h.add_child(d)
@@ -123,8 +125,8 @@ func _card(p: Dictionary, s: String, fitted: bool) -> Button:
 	var l := _label(Guns.TITLE[s] if p.is_empty() else Guns.LINE[p.g] + " " + (Guns.TITLE[s] as String).to_lower(), 13, NAVY if not p.is_empty() or slot == s and fitted else CREAM); if fused: l.text = "Built in"
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.mouse_filter = Control.MOUSE_FILTER_IGNORE; l.clip_text = true; b.add_child(l); l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 5)
 	if not p.is_empty(): # under the name: its effect, in a dark version of its colour
-		l.offset_top -= 15; l.offset_bottom -= 15; var e := _label(Guns.FX[p.x].n if p.x != "" else Guns.QUALITY[p.q], 13, (Guns.FX[p.x].c as Color).darkened(.45) if p.x != "" else Color(.45, .42, .50)); e.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; e.mouse_filter = Control.MOUSE_FILTER_IGNORE; e.clip_text = true; b.add_child(e); e.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 5)
-		b.tooltip_text = Guns.part_name(p) + ("\n%s: %s" % [Guns.FX[p.x].n, Guns.tells(p)] if p.x != "" else "") + ("\nHolds a second magazine" if s == "Stock" and p.g in Guns.FED else "") + ("\nClick to see parts that fit here" + ("\nRight click to take it off" if s in ["Stock", "Sight"] else "") if fitted else "\nClick to put it on this gun\nRight click to throw it away")
+		l.offset_top -= 15; l.offset_bottom -= 15; var e := _label(Guns.FX[p.x].n if p.x != "" else (Guns.MODE[p.g].n if s == "Chamber" and Guns.MODE.has(p.g) else Guns.QUALITY[p.q]), 13, (Guns.FX[p.x].c as Color).darkened(.45) if p.x != "" else Color(.45, .42, .50)); e.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; e.mouse_filter = Control.MOUSE_FILTER_IGNORE; e.clip_text = true; b.add_child(e); e.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 5)
+		b.tooltip_text = Guns.part_name(p) + ("\n%s: %s" % [Guns.MODE[p.g].n, Guns.MODE[p.g].d] if s == "Chamber" and Guns.MODE.has(p.g) else "") + ("\n%s: %s" % [Guns.FX[p.x].n, Guns.tells(p)] if p.x != "" else "") + ("\nHolds a second magazine" if s == "Stock" and p.g in Guns.FED else "") + ("\nClick to see parts that fit here" + ("\nRight click to take it off" if s in ["Stock", "Sight"] else "") if fitted else "\nClick to put it on this gun\nRight click to throw it away")
 	if fitted: b.pressed.connect(func(): slot = "" if slot == s else s; refresh())
 	else:
 		b.pressed.connect(func(): put(p)); b.mouse_entered.connect(func(): numbers(p)); b.mouse_exited.connect(func(): numbers())

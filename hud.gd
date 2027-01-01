@@ -129,6 +129,8 @@ func _draw_hud():
 		var hp3: Vector3 = a.global_position + Vector3.UP * 2.1; if a.dead or a.hp > 99 or p.global_position.distance_to(hp3) > 45 or eye.is_position_behind(hp3): continue
 		var u: Vector2 = eye.unproject_position(hp3) - Vector2(32, 0); _pill(Rect2(u - Vector2(3, 3), Vector2(70, 15)), Color(.96, .90, .80)); _pill(Rect2(u, Vector2(64, 9)), Color(.24, .27, .44)); _pill(Rect2(u, Vector2(maxf(9, 64 * a.hp / Player.HP_MAX), 9)), Color(.30, .86, .52))
 	if W.current == 0 and W._wait: draw_c.draw_arc(c, 24, -PI / 2, -PI / 2 + TAU * clampf(W._hold / W.charge(), 0, 1), 32, Color(1, .82, .35) if W._hold >= W.charge() else Color(1, 1, 1, .8), 5, true)
+	if W.current == 1 and W.charge_ > 0: draw_c.draw_arc(c, 26, -PI / 2, -PI / 2 + TAU * minf(W.charge_, 1), 32, Color(.62, .85, 1, .95), 5, true)
+	if W.current == 1 and W.st.mode == "sticky": for i in W._bombs().size(): draw_c.draw_circle(c + Vector2((i - (W._bombs().size() - 1) * .5) * 13, 34), 4.5, Color(1, .45, .30))
 	# crosshair: four lines that open to where the next round can land. It never leaves the middle: the gun is held to point at it
 	var hue := Color(1, .30, .28) if W.on_target else Color(1, 1, 1); var dark := Color(.06, .05, .14, .55)
 	if W.current == 0: draw_c.draw_circle(c, 4.5, dark); draw_c.draw_circle(c, 2.8, hue)
