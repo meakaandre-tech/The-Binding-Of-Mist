@@ -135,7 +135,7 @@ func _show_model(G: Dictionary):
 		var i := MeshInstance3D.new(); i.name = s; i.mesh = Gear.mesh_of(Guns.pool(s)[0], s); var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.albedo_color = Color(.012, .013, .016); i.material_override = m; _model.add_child(i)
 	for i in _model.get_children(): i.set_meta("home", i.position); i.set_meta("slot", _place(i.name)); i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_pull()
-static func _place(n: String) -> String: return n if n in Guns.SLOTS else "Barrel" if n == "Foregrip" else "Chamber"
+static func _place(n: String) -> String: return n if n in Guns.SLOTS else "Chamber"
 func _pull():
 	if _model == null: return
 	var u := 1 - pow(1 - _out, 3)
@@ -149,7 +149,15 @@ func _rects() -> Dictionary:
 		var b: AABB = i.mesh.get_aabb(); for c in 8: var q := _cam.unproject_position(i.global_transform * b.get_endpoint(c)) * k; var s: String = i.get_meta("slot"); o[s] = (o[s] as Rect2).expand(q) if o.has(s) else Rect2(q, Vector2.ZERO)
 	return o
 func _at(p: Vector2) -> String:
-	var R := _rects(); for s in ["Sight", "Barrel", "Stock", "Chamber"]: if R.has(s) and (R[s] as Rect2).grow(8).has_point(p): return s
+	if _model == null: return ""
+	# the part itself under the mouse, or else whatever is close by
+	var k := _view.size.y / BENCH.size.y; var from := _cam.project_ray_origin(p * k); var way := _cam.project_ray_normal(p * k); var near := INF; var hit := ""
+	for i in _model.get_children():
+		if not i.visible: continue
+		var inv: Transform3D = i.global_transform.affine_inverse(); var q: Dictionary = (i.mesh as Mesh).generate_triangle_mesh().intersect_ray(inv * from, inv.basis * way); if q.is_empty(): continue
+		var d := from.distance_to(i.global_transform * (q.position as Vector3)); if d < near: near = d; hit = i.get_meta("slot")
+	if hit != "": return hit
+	var R := _rects(); for s in ["Sight", "Foregrip", "Barrel", "Stock", "Chamber"]: if R.has(s) and (R[s] as Rect2).grow(8).has_point(p): return s
 	return ""
 func _mouse(e):
 	if e is InputEventMouseMotion:
@@ -163,9 +171,9 @@ func pick(s: String): if s != "": slot = s; world.sfx.play("cloth", .3, 1.2); re
 func _draw_top():
 	var f := _name.get_theme_font("font"); var R := _rects(); var put_ := func(t: String, at: Vector2, size: int, c: Color): _top.draw_string(f, at - Vector2(f.get_string_size(t, 0, -1, size).x * .5, 0), t, 0, -1, size, Color(c, c.a * _out))
 	for s in R:
-		var r: Rect2 = R[s]; var has: bool = bag.gun().p.has(s); var n := _loose(s).size(); var y := r.position.y - 14 if s in ["Sight", "Chamber"] else r.end.y + 24; var at := Vector2(r.get_center().x, y); if s == "Chamber": at.y = r.end.y + 24
+		var r: Rect2 = R[s]; var has: bool = bag.gun().p.has(s); var n := _loose(s).size(); var above: bool = s in ["Sight", "Barrel"]; var at := Vector2(r.get_center().x, r.position.y - 14 if above else r.end.y + 24)
 		if not has or s == _over or s == slot: put_.call(Guns.TITLE[s], at, 17, Color.WHITE if s == slot or s == _over else Color(.60, .61, .63))
-		if n > 0: put_.call("%d in your bag" % n, at + Vector2(0, 18 if s != "Sight" else -18), 14, GREEN)
+		if n > 0: put_.call("%d in your bag" % n, at + Vector2(0, -18 if above else 18), 14, GREEN)
 	put_.call("Click a part to change it, right click to take it off, drag to turn", Vector2(BENCH.size.x * .5, BENCH.size.y - 12), 14, Color(.55, .56, .58))
 
 # ---- its numbers

@@ -2,21 +2,21 @@ class_name Guns
 ## Guns are built from parts, and every part brings numbers with it. This is the place to tune them.
 ## They run on spark and are loaded by hand, cell by cell. The models come from art/spark_guns.py.
 ## A part is {"s": slot, "g": the gun it was made for, "q": quality 0-4, "r": how lucky this one is, "x": its effect}. A gun is {"n": name, "p": {slot: part}}. Only the core has to be there.
-const SLOTS := ["Chamber", "Barrel", "Stock", "Sight"]
-const TITLE := {"Chamber": "Core", "Barrel": "Barrel", "Stock": "Stock", "Sight": "Sight"}
+const SLOTS := ["Chamber", "Barrel", "Stock", "Sight", "Foregrip"] # a foregrip needs a barrel to sit on
+const TITLE := {"Chamber": "Core", "Barrel": "Barrel", "Stock": "Stock", "Sight": "Sight", "Foregrip": "Foregrip"}
 const QUALITY := ["Scrap", "Tempered", "Infused", "Masterwork", "Mythic"]
 const TINT := [Color(.62, .58, .56), Color(.36, .70, .38), Color(.26, .56, .90), Color(.66, .36, .88), Color(.96, .56, .16)]
 # every gun. n: its name, line: what its parts are called, cells: how many go in, shots: what one is worth. Then what each part is like:
-#   Chamber: damage, shots a second, pellets, spread, kg     Barrel: range, spread, kg     Stock: shove damage, steadiness, kg     Sight: zoom, spread while aiming, kg
+#   Chamber: damage, shots a second, pellets, spread, kg     Barrel: range, spread, kg     Stock: shove damage, steadiness, kg     Sight: zoom, spread while aiming, kg     Foregrip: how much steadier, kg
 # A core can also have m: "missile", "grenade" or "flame" if it doesn't fire bullets (see _special in weapons.gd), with far: how far that reaches, and blast: how wide it blows up
 const SPARK := {
-	"mist_rifle": {"n": "Rifle", "line": "Spark", "cells": 3, "shots": 10, "Chamber": [34.0, 8.0, 1, 1.0, 2.0], "Barrel": [44.0, 1.0, .6], "Stock": [36.0, 1.0, .5], "Sight": [.72, 1.0, .1]}}
+	"mist_rifle": {"n": "Rifle", "line": "Spark", "cells": 3, "shots": 10, "Chamber": [34.0, 8.0, 1, 1.0, 2.0], "Barrel": [44.0, 1.0, .45], "Stock": [36.0, 1.0, .5], "Sight": [.72, 1.0, .1], "Foregrip": [1.12, .15]}}
 # what you get without one of the others
 const NO_BARREL := [28.0, 1.3, 0.0] # shoots less far and less straight
 const NO_STOCK := [18.0, .78, 0.0]  # weak in a scuffle and jumpy, but quick in the hand:
 const LIGHT := 1.14
 const NO_SIGHT := [.84, 1.35, 0.0]
-const WITH_FOREGRIP := ["mist_rifle"] # barrels that bring one
+const NO_FOREGRIP := [1.0, 0.0]
 # loading a cell by hand, in seconds: letting go and throwing out the spent ones, every cell, and back to the gun. CELL_IN: when it is home, as a share of EACH
 const CELL_START := .40
 const CELL_EACH := .60
@@ -41,7 +41,7 @@ const FX := {
 	"dead": {"s": "Sight", "n": "Deadeye", "d": "Headshots hit %d%% harder", "v": [10, 15, 22, 30, 45], "c": Color(.95, .40, .60), "w": ["Merciless", "Skullseeking", "Unblinking"]},
 	"first": {"s": "Sight", "n": "First Blood", "d": "Unhurt enemies take %d%% more damage", "v": [15, 20, 30, 40, 60], "c": Color(.90, .30, .25), "w": ["Ambushing", "Predator's", "Silent"]}}
 const ODDS := [0.0, .30, .70, 1.0, 1.0] # how often a part of each quality has one
-const HAS := {"Barrel": .75, "Stock": .65, "Sight": .65} # how often a gun you find has one on it
+const HAS := {"Barrel": .75, "Stock": .65, "Sight": .65, "Foregrip": .65} # how often a gun you find has one on it
 
 ## How a core fires: "gun" for plain bullets, or one of the special ways.
 static func mode_of(g: String) -> String: return SPARK[g].get("m", "gun")
@@ -68,11 +68,11 @@ static func stats(gun: Dictionary) -> Dictionary:
 	var P: Dictionary = gun.p; var c: Dictionary = P.Chamber; var G: Dictionary = SPARK[c.g]; var C: Array = G.Chamber; var k := lift(c); var o := {"fx": {}, "cells": G.cells, "shots": G.shots, "mag": G.cells * G.shots, "mode": mode_of(c.g), "blast": G.get("blast", 0.0), "kind": G.n}
 	var of := func(s: String, none: Array) -> Array: return SPARK[P[s].g][s] if P.has(s) else none
 	var up := func(s: String) -> float: return lift(P[s]) if P.has(s) else 1.0
-	var B: Array = of.call("Barrel", NO_BARREL); var S: Array = of.call("Stock", NO_STOCK); var Z: Array = of.call("Sight", NO_SIGHT)
+	var B: Array = of.call("Barrel", NO_BARREL); var S: Array = of.call("Stock", NO_STOCK); var Z: Array = of.call("Sight", NO_SIGHT); var F: Array = of.call("Foregrip", NO_FOREGRIP)
 	o.damage = C[0] * k; o.rate = C[1] * (1 + (k - 1) * .35); o.pellets = int(C[2]); o.dps = o.damage * o.pellets * o.rate
 	o.range = minf(G.get("far", B[0]) * up.call("Barrel"), MOST_RANGE - 8); o.spread = C[3] * B[1] / up.call("Barrel")
-	o.melee = S[0] * up.call("Stock"); o.steady = S[1] * up.call("Stock"); o.swap = 1.0 if P.has("Stock") else LIGHT; o.reload = cell_time(o.cells) / o.swap
-	o.zoom = Z[0]; o.aimed = Z[1] / up.call("Sight"); o.weight = C[4] + B[2] + S[2] + Z[2]
+	o.melee = S[0] * up.call("Stock"); o.steady = S[1] * up.call("Stock") * F[0] * up.call("Foregrip"); o.swap = 1.0 if P.has("Stock") else LIGHT; o.reload = cell_time(o.cells) / o.swap
+	o.zoom = Z[0]; o.aimed = Z[1] / up.call("Sight"); o.weight = C[4] + B[2] + S[2] + Z[2] + F[1]
 	for s in P: if P[s].x != "": o.fx[P[s].x] = power(P[s]) * (1.0 if P[s].x in ["bounce", "lance", "leech", "quake"] else .01)
 	return o
 ## The average quality, for its colour and name.
@@ -80,17 +80,16 @@ static func grade(gun: Dictionary) -> int:
 	var t := 0.0
 	for s in gun.p: t += gun.p[s].q * (2.0 if s == "Chamber" else 1.0)
 	return clampi(roundi(t / (gun.p.size() + 1)), 0, 4)
-## Which model each slot shows. A foregrip always comes with its barrel.
+## Which model each slot shows.
 static func look(gun: Dictionary) -> Dictionary:
 	var o := {}; for s in gun.p: o[s] = gun.p[s].g
-	if o.get("Barrel", "") in WITH_FOREGRIP: o.Foregrip = o.Barrel
 	return o
 ## Only real parts in real places, for looks that come in from other computers.
 static func clean_look(d) -> Dictionary:
 	var o := {}; if not d is Dictionary: return Gear.PARTS
 	for s in SLOTS: if d.get(s) is String and known(s, d[s]): o[s] = d[s]
 	if not o.has("Chamber"): return Gear.PARTS
-	if o.get("Barrel", "") in WITH_FOREGRIP: o.Foregrip = o.Barrel
+	if not o.has("Barrel"): o.erase("Foregrip")
 	return o
 ## The furthest a gun that looks like this could possibly shoot, for the server to check claims against.
 static func reach(d: Dictionary) -> float:
@@ -104,10 +103,10 @@ static func roll_quality(r: RandomNumberGenerator, luck := 0.0) -> int:
 ## Anything that goes on a core, unless you ask for something else.
 static func random_part(r: RandomNumberGenerator, slot := "", q := -1) -> Dictionary:
 	if slot == "": slot = SLOTS[1 + r.randi() % (SLOTS.size() - 1)]
-	q = roll_quality(r) if q < 0 else q; var from := pool(slot); var can := can_have(slot); return part(slot, from[r.randi() % from.size()], q, snappedf(r.randf_range(-.04, .06), .01), can[r.randi() % can.size()] if r.randf() < ODDS[q] else "")
+	q = roll_quality(r) if q < 0 else q; var from := pool(slot); var can := can_have(slot); return part(slot, from[r.randi() % from.size()], q, snappedf(r.randf_range(-.04, .06), .01), can[r.randi() % can.size()] if not can.is_empty() and r.randf() < ODDS[q] else "")
 static func random_gun(r: RandomNumberGenerator, luck := 0.0) -> Dictionary:
 	var q := roll_quality(r, luck); var p := {}
-	for s in SLOTS: if s == "Chamber" or r.randf() < HAS[s]: p[s] = random_part(r, s, clampi(q + [0, 0, 0, -1, 1][r.randi() % 5], 0, 4))
+	for s in SLOTS: if s == "Chamber" or r.randf() < HAS[s] and (s != "Foregrip" or p.has("Barrel")): p[s] = random_part(r, s, clampi(q + [0, 0, 0, -1, 1][r.randi() % 5], 0, 4))
 	var g := {"n": "", "p": p}; g.n = title(r, g); return g
 ## A gun is named after its strongest effect and its core.
 static func title(r: RandomNumberGenerator, g: Dictionary) -> String:
