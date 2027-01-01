@@ -261,8 +261,14 @@ func _settle(x: String, G: Transform3D, at: Transform3D, pole: Vector3, loose: f
 	var a: Vector2 = _slide[x]; if shared: a.x = (_slide.r as Vector2).x * (1 - smoothstep(0, .25, _load_w))
 	if dt > 0:
 		var gx: float = 0.0 if shared else cost.call(a + Vector2(.04, 0)) - cost.call(a - Vector2(.04, 0)); var gy: float = cost.call(a + Vector2(0, .04)) - cost.call(a - Vector2(0, .04)); var g := Vector2(gx, gy) / .08
-		a -= (g * EASY * minf(dt, .03)).limit_length(.16)
-		a = Vector2(a.x if shared else clampf(a.x, -far_, far_), clampf(a.y, -.35 if x == "r" else -.6, ELBOW))
+		a -= (g * EASY * (1 + 2 * _load_go) * minf(dt, .03)).limit_length(.16)
+		a = Vector2(a.x if shared else clampf(a.x, -far_, far_ if x == "l" else maxf(far_ - SNUG, .02)), clampf(a.y, -.35 if x == "r" else -1.45, -.7 if shared and _load_go <= 0 and load_t < 0 and away <= .02 else ELBOW))
+	if x == "l" and dt > 0: # loading, the elbow swings out with the hand, and back to where it was before
+		var back := (load_t - Guns.CELL_START - Guns.CELL_EACH * load_n) / Guns.CELL_END if load_t >= 0 else -1.0
+		if _load_go <= 0: _elbow = a.y; _elbow_back = 0
+		elif load_t >= 0 and load_t < Guns.CELL_START: a.y = lerpf(_elbow, ELBOW_OUT, smoothstep(.15, 1, load_t / Guns.CELL_START)); _elbow_from = a.y; _elbow_back = 0
+		elif load_t >= 0 and back < 0: _elbow_from = a.y; _elbow_back = 0
+		else: _elbow_back = maxf(_elbow_back, smoothstep(0, .7, back)) if load_t >= 0 else move_toward(_elbow_back, 1, dt / .16); a.y = lerpf(_elbow_from, _elbow, _elbow_back)
 	_slide[x] = a; var to: Transform3D = put.call(a); return [to, point.call(a, to)]
 
 ## A left arm with nothing to hold, running: bent at the elbow, and forward when the right leg is.
@@ -381,10 +387,10 @@ func _gun(dt: float, sp: float):
 	var give := .22 if inside else .05; var off := 0.0 if inside else smoothstep(.0, .8, away); _let = maxf(off, move_toward(_let, off, dt / .25)); off = smoothstep(0, 1, _let) # putting it on your back takes one hand: the left lets go
 	var alone := not gun.has_meta("foregrip"); var swings := smoothstep(.15, .9, _carry) if alone and not Moves.have() else 0.0; off = maxf(off, swings) # so does running with something this small
 	for n in ["clavicle_r", "clavicle_l"]: _q[_id[n]] = _gun_pose(n); _bone(_id[n])
-	var L: Dictionary = _cells(dt) if not Moves.have() else _left_move(G, E); _left_now = L; var busy := load_t >= 0 or _load_w > 0; var holds := {"r": hold.right_hold, "l": L}
+	var L: Dictionary = _cells(dt) if not Moves.have() else _left_move(G, E); _left_now = L; var holds := {"r": hold.right_hold, "l": L}
 	for i in 3: for x in ["r", "l"]:
 		if holds[x].is_empty(): continue
-		_bone(_id["upperarm_" + x]); var o := _G[_id["upperarm_" + x]].origin; var d := G * (holds[x].at as Transform3D).origin - o; var most: float = (_len["upperarm_" + x][0] + _len["upperarm_" + x][1]) * .97 + give + (off * 1.5 if x == "l" else 0.0); if d.length() > most and (x == "r" or not busy): G.origin -= d.normalized() * (d.length() - most)
+		_bone(_id["upperarm_" + x]); var o := _G[_id["upperarm_" + x]].origin; var d := G * (holds[x].at as Transform3D).origin - o; var most: float = (_len["upperarm_" + x][0] + _len["upperarm_" + x][1]) * .97 + give + (maxf(off, smoothstep(.1, .8, _load_w)) * 1.5 if x == "l" else 0.0); if d.length() > most: G.origin -= d.normalized() * (d.length() - most)
 	for x in ["r", "l"]:
 		if holds[x].is_empty(): continue
 		var i: int = _id["upperarm_" + x]; var d := G * (holds[x].at as Transform3D).origin - _G[i].origin; var far_ := d.length() - ((_len["upperarm_" + x][0] + _len["upperarm_" + x][1]) * .97 as float)
@@ -416,6 +422,10 @@ const SNUG := .10                # the same for the trigger hand, ready to shoot
 const ELBOW := 1.45              # how far the elbow may swing out
 const EASY := 8.0                # how quickly they settle
 var _slide := {"r": Vector2.ZERO, "l": Vector2.ZERO} # round the handle, and the elbow
+var _elbow := 0.0                # the left one, holding the gun
+var _elbow_from := 0.0
+var _elbow_back := 0.0
+const ELBOW_OUT := 1.1          # where it is most comfortable with a cell in the hand
 var _left_now := {}              # what the left hand does this frame
 
 ## Loading by hand. The spent cells jump out, then the left hand takes one cell after another from your belt and pushes it into the side.
@@ -470,9 +480,13 @@ func _die(dt: float):
 # ---- moves of the hands, see moves.gd
 const IN_STEP := .27             # where in a turn of the wheel the clips of walking and running begin
 const STIR := .8                 # how much of their breathing and walking the gun gets while it's ready to shoot
-const SIDE_ON := Vector2(.78, -.72) # he loads from below and turns the belly of his gun up. Ours loads from the left, so that side turns towards you: turned left, rolled back
+const SIDE_ON := Vector2(.55, -.72) # he loads from below and turns the belly of his gun up. Ours loads from the left, so that side turns towards you: turned left, rolled back
 const CLOSER := Vector3(-.05, -.03, .10)
 var _clip := {}                  # the moment shown
+const OPENS := .45             # by then the fingers of a hand that leaves are open. They are the last to close when it comes back
+const LIMP := .22              # an open hand isn't flat: this much of the grip stays in the fingers
+const CLEAR := .05             # and it goes this far off the gun first, in metres, back of the hand ahead
+const PINCH := .029            # the fingers stay this far out of the hole, and the cell slides in the last bit by itself
 var _free := 0.0                 # 1 when the left hand follows the clip, 0 when it holds the gun
 var _load_go := 0.0
 var _load_was := 0.0             # the last moment of loading, to come back from
@@ -510,20 +524,23 @@ func _loading(t: float) -> Dictionary:
 	return Moves.at("ShotgunReloadStart", (1 - clampf((t - S - E * load_n) / Guns.CELL_END, 0, 1)) * L)
 ## The left hand: on its hold, or where the clip has it. Pushing a cell home, it goes by the hole in our gun instead.
 func _left_move(G: Transform3D, E: Transform3D) -> Dictionary:
-	var here: Dictionary = hold.left_hold; var c := _clip; var new_: Node3D = gun.get_node("CellHand"); new_.visible = false; _spent(load_t); var at := (G.affine_inverse() * E * (c.hand_l as Transform3D)).orthonormalized(); var t := _load_was; var S := Guns.CELL_START; var each := Guns.CELL_EACH; var k := -1; var pinch: Transform3D = (hold.mag_hold.at as Transform3D).orthonormalized(); var held := 0.0 # a cell between his fingers: the way it goes into our gun
+	var here: Dictionary = hold.left_hold; var c := _clip; var new_: Node3D = gun.get_node("CellHand"); new_.visible = false; _spent(load_t); var at := (G.affine_inverse() * E * (c.hand_l as Transform3D)).orthonormalized(); var t := _load_was; var S := Guns.CELL_START; var each := Guns.CELL_EACH; var k := -1; var pinch: Transform3D = (hold.mag_hold.at as Transform3D).orthonormalized(); var fold := 0.0; var held := 0.0 # a cell between his fingers: the way it goes into our gun
 	if _load_go > 0:
 		_free = 1.0; var u := (t - S) / each
 		if u < 0: _free = smoothstep(.02, S * .95, t)
 		elif u >= load_n: _free = 1 - smoothstep(0, .95, (t - S - each * load_n) / Guns.CELL_END)
 		else:
 			k = int(u); u -= k; var hole := Transform3D(Basis(), (seats[mini(load_from + k, seats.size() - 1)] as Vector3) + Vector3(-.11 * (1 - smoothstep(.36, Guns.CELL_IN, u)), 0, 0)); var w := smoothstep(.12, .40, u) * (1 - smoothstep(Guns.CELL_IN + .04, .90, u))
-			at = at.interpolate_with(hole * pinch, w); held = smoothstep(.0, .10, u) * (1 - smoothstep(Guns.CELL_IN + .02, .85, u)); new_.visible = u > .04 and u < Guns.CELL_IN and load_t >= 0; new_.transform = at * pinch.affine_inverse()
+			var off_ := Transform3D(Basis(), Vector3(-PINCH * smoothstep(Guns.CELL_IN - .14, Guns.CELL_IN, u) - .05 * smoothstep(Guns.CELL_IN, Guns.CELL_IN + .12, u) * (1 - smoothstep(.85, 1, u)), 0, 0)); at = off_ * at.interpolate_with(hole * pinch, w); fold = smoothstep(.36, .50, u) * (1 - smoothstep(.78, .95, u)); held = smoothstep(.0, .10, u) * (1 - smoothstep(Guns.CELL_IN + .02, .85, u)); new_.visible = u > .04 and u < Guns.CELL_IN and load_t >= 0; new_.transform = off_.affine_inverse() * at * pinch.affine_inverse()
 		_free = minf(_free, smoothstep(0, 1, _load_go))
 		var home := k if k >= 0 and u >= Guns.CELL_IN else k - 1 if k >= 0 else -1; if home > _home and load_t >= 0: bump(Vector3(.4, 0, 0), Vector3(0, -.8, .7)) # you feel it in the gun
 		_home = home
-	_load_w = _free; var mix := {}
-	for b in here.bend: var n := sk.get_bone_name(b); var q: Quaternion = here.bend[b]; mix[b] = q.slerp((c.bend.get(n, q) as Quaternion).slerp(hold.mag_hold.bend.get(b, q), held), _free) if _free > 0 else q
-	return {"at": at if _free >= 1 else (here.at as Transform3D).orthonormalized().interpolate_with(at, _free), "bend": mix}
+	_load_w = _free; var mix := {}; var open := smoothstep(0, OPENS, _free); var wait := OPENS * (.7 if gun.has_meta("foregrip") else .5); var go := smoothstep(wait, 1, _free) # fingers all the way round a foregrip need longer
+	for b in here.bend: var n := sk.get_bone_name(b); var q: Quaternion = here.bend[b]; mix[b] = q.slerp((c.bend.get(n, q) as Quaternion).slerp(q, LIMP * (1 - held)).slerp(hold.mag_hold.bend.get(b, q), held), open) if _free > 0 else q
+	if fold > 0: for i in ["1", "2", "3"]: var m := sk.find_bone("middle_0%s_l" % i); var n := sk.find_bone("ring_0%s_l" % i); mix[m] = (mix[m] as Quaternion).slerp(Quaternion(sk.get_bone_rest(m).basis.orthonormalized()) * Quaternion(sk.get_bone_rest(n).basis.orthonormalized()).inverse() * (mix[n] as Quaternion), fold) # the longest finger folds away, or it would hit the edge of the hole
+	if _free >= 1: return {"at": at, "bend": mix}
+	var from := (here.at as Transform3D).orthonormalized(); var x := from.interpolate_with(at, go); var palm := from.basis * sk.get_bone_global_rest(_id.hand_l).basis.orthonormalized().inverse() * Vector3.DOWN
+	x.origin -= palm * CLEAR * sin(PI * sqrt(smoothstep(wait - .22, 1, _free))); return {"at": x, "bend": mix}
 ## The ground under you, so you lie along a hill and not through it.
 func _slope() -> Quaternion:
 	var o := global_position; var h := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(o + Vector3.UP * .6, o + Vector3.DOWN * .8, 1)); var n: Vector3 = sk.global_basis.orthonormalized().inverse() * (h.normal as Vector3) if not h.is_empty() and h.normal.y > .5 else Vector3.UP
