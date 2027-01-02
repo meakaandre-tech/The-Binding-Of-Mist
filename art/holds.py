@@ -141,11 +141,11 @@ def handle(h,s,fld,way,mid,level,finger=None): # level: what the index finger ha
     side=A(1,0,0); R=[]; out=1 if s=='r' else -1
     for tilt in(-4,8,16):
         U=turn(side,tilt)@way; fw=unit(np.cross(U,side)); fw=fw if fw[1]>0 else -fw
-        for ph in((-24,-16,-8,0) if s=='r' else(-15,0,15,30)):
+        for ph in((-24,-16,-8,0) if s=='r' else(46,53,60)): # the other hand comes from the far shoulder, so it lies across: straight ahead would break the wrist
             f=math.cos(rad(ph))*fw+math.sin(rad(ph))*side; n=-out*(math.cos(rad(ph))*side-math.sin(rad(ph))*fw); W=place(s,f,n,U)
             for dz in((-.020,-.012,-.004,.004) if s=='r' else(-.045,-.033,-.021,-.009)):
                 for back in(.050,.062,.074,.086,.098):
-                    T,d=rest_on(h,W,mid+way*dz-f*back-n*(.03 if s=="r" else .07),fld,-n); pose={}; gap=[]; pen=0; c=float(np.sort(np.abs(d))[:40].mean())*2+max(0,-d.min()-.004)*20+(abs(ph+16)*.0002 if s=='r' else abs(ph-10)*.0001)
+                    T,d=rest_on(h,W,mid+way*dz-f*back-n*(.03 if s=="r" else .07),fld,-n); pose={}; gap=[]; pen=0; c=float(np.sort(np.abs(d))[:40].mean())*2+max(0,-d.min()-.004)*20+(abs(ph+16)*.0002 if s=='r' else abs(ph-53)*.0001)
                     for q in FINGERS:
                         k,L,D=wrap(h,s,q,W,T,fld,finger if q=='index' else None); pose[q]=L; c+=k; pen+=sum(max(0,-x-.0015) for x in D)
                         if q!='index' or finger is None: gap+=[max(0,x) for x in D[1:]]; c+=.25*max(0,.021+out*(T+W@(L[2][1]+L[2][0]@(h['joint'][q+'4']-h['joint'][q+'3'])))[0]) # the tips have to get round to the other side

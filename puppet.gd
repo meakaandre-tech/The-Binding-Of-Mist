@@ -29,6 +29,8 @@ const RUNNING := [Vector3(.13, -.46, .10), Vector3(-.27, 1.36, .10)]
 const RUNNING_SEEN := [Vector3(.20, -.26, .34), Vector3(-.20, 1.20, .10)] # through your own eyes, higher and further out so you can see it
 const ARMS_OUT := Vector2(.07, .24) # a gun without a stock is held this much further out: ready, and aiming
 const CHEEK := Vector3(.085, -.035, .03) # aiming with a stock, seen from outside: it goes past your cheek to your shoulder, and not through your neck
+const SIDEWAYS := Vector2(.25, .50) # how far the chest turns behind a gun with a stock, in radians: ready, and aiming
+const SHRUG := .03             # aiming, the shoulders come up this much
 const CHEEK_TILT := .26         # and your head leans over it
 const LOADING := [Vector3(.17, -.13, .36), Vector3(.10, .95, -.12)] # its left side up and towards you, where the cells go in
 const AT_WALL := [Vector3(.08, -.22, .14), Vector3(.95, .15, 0)]
@@ -198,7 +200,8 @@ func update(dt: float):
 	# 3 ---- the back unwinds what the hips turned, bends with your look, and the head looks where you look
 	var hands := "gun" if gun_on else "sword"; for n in ["spine_02", "spine_03", "neck_01"]: _q[_id[n]] = (_q[_id[n]] as Quaternion).slerp((P.all.sword.q[_id[n]] as Quaternion).slerp(_gun_pose(n), _armed), lerpf(.85, .30, lie)) # upright, whatever the legs do
 	var wind := clampf(_turn, -.9, .9); var straight := lean.get_rotation_quaternion().inverse().slerp(Quaternion.IDENTITY, lerpf(.55 if not gun_on else .15, 1, lie)) # the chest gives back most of the lean
-	var bend := -pitch * (.25 if inside else 1.0); _back_bone("spine_01", _part(thrown, .25) * ry(-wind * .35 * (1 - _air)) * rx(bend * .12)); _back_bone("spine_02", _part(thrown, .35) * ry(-wind * .35 * (1 - _air)) * rx(bend * .20) * Basis(straight)); _back_bone("spine_03", _part(thrown, .40) * ry(-wind * .30 * (1 - _air)) * rx(bend * .22)); _back_bone("neck_01", rx(-pitch * .18))
+	var bend := -pitch * (.25 if inside else 1.0); var side_on := 0.0 if not gun_on or dead or away > .02 or sprint or load_t >= 0 or not (gun.get_meta("at") as Dictionary).has("Stock") else lerpf(SIDEWAYS.x, SIDEWAYS.y, aim * aim * (3 - 2 * aim)); _side_on = lerpf(_side_on, side_on, ease_(11, dt)) # a stock goes against the shoulder, so that one goes back: with a square chest there is no room left for the arm behind the gun
+	_back_bone("spine_01", _part(thrown, .25) * ry(-wind * .35 * (1 - _air) - _side_on * .25) * rx(bend * .12)); _back_bone("spine_02", _part(thrown, .35) * ry(-wind * .35 * (1 - _air) - _side_on * .35) * rx(bend * .20) * Basis(straight)); _back_bone("spine_03", _part(thrown, .40) * ry(-wind * .30 * (1 - _air) - _side_on * .40) * rx(bend * .22)); _back_bone("neck_01", rx(-pitch * .18))
 	_back_bone("Head", Basis()); var look := Basis(nodding) * rx(-pitch * .92) * Basis(Vector3.BACK, CHEEK_TILT * _cheek()) * Basis(sk.get_bone_global_rest(_id.Head).basis.get_rotation_quaternion()); var H: int = _id.Head; _G[H].basis = Basis(_G[H].basis.get_rotation_quaternion().slerp(look.get_rotation_quaternion(), .9)); _q[H] = (_G[P.up[H]].basis.inverse() * _G[H].basis).get_rotation_quaternion()
 	# the gun and the arms go wherever the head goes. Through your own eyes it is the other way round: your head has to be where the camera is, so the body moves
 	var brow: Vector3 = _G[H].origin + rx(-pitch) * Vector3(0, .09, .09)
@@ -264,7 +267,7 @@ func _settle(x: String, G: Transform3D, at: Transform3D, pole: Vector3, loose: f
 	if dt > 0:
 		var gx: float = 0.0 if shared else cost.call(a + Vector2(.04, 0)) - cost.call(a - Vector2(.04, 0)); var gy: float = cost.call(a + Vector2(0, .04)) - cost.call(a - Vector2(0, .04)); var g := Vector2(gx, gy) / .08
 		a -= (g * EASY * (1 + 2 * _load_go) * minf(dt, .03)).limit_length(.16)
-		a = Vector2(a.x if shared else clampf(a.x, -far_ if x == "l" else -lerpf(far_, minf(far_, .02), _on), far_ if x == "l" else .02), clampf(a.y, -.35 if x == "r" else -1.45, -.7 if shared and _load_go <= 0 and load_t < 0 and away <= .02 else ELBOW))
+		a = Vector2(a.x if shared else clampf(a.x, -far_ if x == "l" else -lerpf(far_, minf(far_, .02), _on), far_ if x == "l" else .02), clampf(a.y, -.35 if x == "r" else .5 if shared and _load_go <= 0 and load_t < 0 and away <= .02 else -1.45, 1.05 if shared and _load_go <= 0 and load_t < 0 and away <= .02 else ELBOW))
 	if x == "l" and dt > 0: # loading, the elbow swings out with the hand, and back to where it was before
 		var back := (load_t - Guns.CELL_START - Guns.CELL_EACH * load_n) / Guns.CELL_END if load_t >= 0 else -1.0
 		if _load_go <= 0: _elbow = a.y; _elbow_back = 0
@@ -396,7 +399,7 @@ func _gun(dt: float, sp: float):
 	for x in ["r", "l"]:
 		if holds[x].is_empty(): continue
 		var i: int = _id["upperarm_" + x]; var d := G * (holds[x].at as Transform3D).origin - _G[i].origin; var far_ := d.length() - ((_len["upperarm_" + x][0] + _len["upperarm_" + x][1]) * .97 as float)
-		if far_ > 0: _slip[i] = _G[P.up[i]].basis.inverse() * (d.normalized() * minf(far_, give))
+		var up_ := Vector3.UP * SHRUG * a; _slip[i] = _G[P.up[i]].basis.inverse() * (up_ + d.normalized() * clampf(far_, 0, give))
 		var pole := R * Vector3(-.55 if x == "r" else .45, -1, -.25); var easy := _settle(x, G, holds[x].at, pole, (maxf(maxf(_carry, away), .5 if load_t >= 0 else 0.0) if not Moves.have() else 0.0 if inside or x == "r" and alone else maxf(_carry, away)), dt); var to: Transform3D = easy[0]; pole = easy[1]
 		if x == "r" and _fetch > 0: # the hand sets off first, and the gun leaves your back to meet it
 			_to = G; var got := smoothstep(0, .85, 1 - _fetch); var hung := racked.interpolate_with(G, smoothstep(.3, 1, 1 - _fetch)); _reach("upperarm_r", "lowerarm_r", "hand_r", _on_the_way(to.orthonormalized(), got), pole, .999); _share_twist(x); gun.transform = _G[_id.hand_r].orthonormalized().affine_inverse() * hung; continue
@@ -443,6 +446,7 @@ func _finger(dt: float):
 		var n := sk.get_bone_name(b); var m := sk.find_bone(n.replace("index", "middle")); var like: Quaternion = Quaternion(sk.get_bone_rest(b).basis.orthonormalized()) * Quaternion(sk.get_bone_rest(m).basis.orthonormalized()).inverse() * (R.bend[m] as Quaternion)
 		sk.set_bone_pose_rotation(b, (R.side[b] as Quaternion).slerp(like, round_).slerp(R.on[b], o).slerp(R.pull[b], _pull * o))
 var _blocked := 0.0              # by a wall in front
+var _side_on := 0.0
 var _left_now := {}              # what the left hand does this frame
 
 ## Loading by hand. The spent cells jump out, then the left hand takes one cell after another from your belt and pushes it into the side.
