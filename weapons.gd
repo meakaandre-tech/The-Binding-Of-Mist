@@ -203,9 +203,11 @@ func _gun(dt):
 
 ## You are holding the trigger back.
 func firing() -> bool: return shown == 1 and Inp.held("attack") and ammo > 0 and reload_t <= 0 and _swap < .3
+## And for the sight: you want to look down it, and nothing stops you.
+func aiming() -> bool: return current == 1 and Inp.held("aim") and reload_t <= 0 and not player.dead
 ## Starts loading. It only takes the cells that aren't full any more.
 func reload():
-	load_from = ammo / st.shots; load_n = st.cells - load_from; reload_t = Guns.cell_time(load_n) / st.swap if load_n > 0 else 0.0
+	load_from = ammo / st.shots; load_n = st.cells - load_from; reload_t = Guns.cell_time(load_n) / st.swap if load_n > 0 else 0.0; if load_n > 0: world.net.tell_load(load_from, load_n)
 ## How far along that is, in seconds at the usual speed. Less than 0: not loading
 func loading() -> float: return Guns.cell_time(load_n) - reload_t * st.swap if reload_t > 0 else -1.0
 ## Spent cells out, then one at a time by hand. Every cell counts as soon as it is in. True if you would rather shoot with what you have.

@@ -69,7 +69,8 @@ Open `project.godot` in Godot 4.8 and press F5.
 | `tests_smooth.gd` | Plays a routine and lists every sudden jump of the hands, gun, body and camera: run with `--fixed-fps 60 -- testsmooth`. Add `rifle`, `female` or `outside` for the full gun, the other body, or the body as others see it |
 | `tests_poses.gd` | Takes pictures of both guns on both bodies in every pose, each part of loading and changing weapons, through your eyes and from the left, right and below: run with `--fixed-fps 60 --windowed --resolution 1280x720 -- testposes`, and `only=ready,swapping` (say) for just those |
 | `tests_hands.gd`, `art/touch.py` | Measures how far any finger goes into the gun or the other hand, and how far the wrists bend, through the whole loading: run with `--fixed-fps 60 --windowed -- testhands out=/tmp/hands.json`, then `python art/touch.py /tmp/hands.json` |
-| `tests_net.sh`, `tests_net.gd` | 24 online checks with a real server and three players: `./tests_net.sh path/to/godot` |
+| `tests_twin.gd` | Compares how you look to others with how you really look, while aiming, turning, shooting and loading: run with `--fixed-fps 60 --windowed --resolution 1280x720 -- testtwin out=/tmp/twin` |
+| `tests_net.sh`, `tests_net.gd` | 29 online checks with a real server and three players: `./tests_net.sh path/to/godot` |
 | `tour.gd` | Measures frame rates and saves pictures: run a build with `-- tour` |
 
 See [CREDITS.md](CREDITS.md) for the people whose work is used here.

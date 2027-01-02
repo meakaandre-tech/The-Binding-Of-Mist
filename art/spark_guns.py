@@ -29,10 +29,17 @@ def hold(part,both): # both: {look: what H.search found}
         e[look]={'at':god(T),'turn':q(W),'fingers':{l[2]:q(l[0]) for L in pose.values() for l in L}}; print('  %-7s %-8s gap %.1f mm  through %.1f mm  palm %.1f mm'%(look,part,gap*1000,pen*1000,palm*1000),flush=True)
     return e
 def under(g,P,HD): _,r=H.solve((g,{k:v for k,v in P.items() if k not in('Clamp','Foregrip')},HD)); return hold('Barrel',{k:r[k]['left'][1] for k in r})
+FINGER={}
+mat=lambda q:np.array(Quaternion((q[3],q[0],-q[2],q[1])).to_matrix()) # back from Godot's axes
 def trigger_hands(g,O,HD): # the trigger hand, and the left one over it when there is nothing in front to hold
     c=O[g+'_Chamber']; way,mid=line(tris(c,[((0,0,-.045),(0,0,1)),((0,-.060,0),(0,1,0))])); looks=('male','female')
-    with Pool(2) as pool: R=pool.map(H.both_hands,[(tris(c)[:2],way,mid,A(*TRIGGER[g]),HD[k,'r'],HD[k,'l'],GUARD.get(g)) for k in looks])
-    return {n:hold('Chamber',{k:R[i][w] for i,k in enumerate(looks)}) for w,n in enumerate(('right','both'))}
+    with Pool(2) as pool:
+        job=lambda k:(tris(c)[:2],way,mid,A(*TRIGGER[g]),HD[k,'r']); R=dict(zip(looks,pool.map(H.first_hand,[job(k) for k in looks]))); right=hold('Chamber',R); P={k:dict(R[k][3]) for k in looks}
+        if g+'_Trigger' in O: # the second hand has to fit round that finger where it really is
+            FINGER[g]=finger(g,O,HD,right)
+            for k in looks: P[k]['index']=H.chain_at(HD[k,'r'],'index',[mat(FINGER[g][k]['on']['index%d'%i]) for i in(1,2,3)])
+        L=pool.map(H.second_hand,[(*job(k),HD[k,'l'],GUARD.get(g),(*R[k][1:3],P[k])) for k in looks])
+    return {'right':right,'both':hold('Chamber',dict(zip(looks,L)))}
 def holds(g,O,HD):
     c=O[g+'_Chamber']; P={'Body':tris(c),'Grip':tris(c,[((0,0,-.045),(0,0,1)),((0,-.060,0),(0,1,0))])}
     for k in('Barrel','Stock'): P[k]=tris(O[g+'_'+k])
@@ -60,7 +67,7 @@ PULL=(5,17) # degrees the trigger turns: resting on it takes up the slack, and p
 def finger(g,O,HD,h): # the first finger of the hand that holds on as in h: along the side, on the trigger, and with the trigger pulled
     pv=A(*O[g+'_Trigger']['pivot']); V,F,_=tris(O[g+'_Chamber']); v,f,_=tris(O[g+'_Trigger']); lo,hi=A(-.06,-.10,-.11),A(.06,.06,.0); back=lambda a:(v-pv)@H.turn(A(1,0,0),-a).T+pv; gun=H.Field(V,F,lo,hi,.0015); out={'pivot':god(pv),'turn':list(PULL)}
     for look in('male','female'):
-        q=h[look]['turn']; W=np.array(Quaternion((q[3],q[0],-q[2],q[1])).to_matrix()); T=A(h[look]['at'][0],-h[look]['at'][2],h[look]['at'][1]); e={}; near=None
+        W=mat(h[look]['turn']); T=A(h[look]['at'][0],-h[look]['at'][2],h[look]['at'][1]); e={}; near=None
         for n,a in(('side',None),('on',PULL[0]),('pull',PULL[1])):
             tr=back(a or 0); near,L,d=H.index(HD[look,'r'],W,T,gun,H.Field(tr,f,lo,hi,.0015),None if a is None else A(0,tr[:,1].max()-.0045,pv[2]-.030),near if n=='pull' else None)
             e[n]={l[2]:(lambda k:[round(k.x,5),round(k.z,5),round(-k.y,5),round(k.w,5)])(Matrix(l[0].tolist()).to_quaternion()) for l in L}; print('  %-7s %-5s gun %.1f mm  trigger %.1f mm  bends'%(look,n,d[0]*1000,d[1]*1000),near.round(),flush=True)
@@ -83,7 +90,7 @@ if __name__=='__main__':
     if 'hands' in sys.argv or 'finger' in sys.argv:
         for g in old:
             if 'hands' in sys.argv: old[g]['holds'].update(trigger_hands(g,O,HD))
-            if g+'_Trigger' in O: old[g]['trigger']=finger(g,O,HD,old[g]['holds']['right'])
+            if g+'_Trigger' in O: old[g]['trigger']=FINGER.get(g) or finger(g,O,HD,old[g]['holds']['right'])
         json.dump(old,open(JSON,'w'),separators=(',',':')); sys.exit()
     for g in sorted({n.rsplit('_',1)[0] for n in O if n.endswith('_Chamber')}):
         c=O[g+'_Chamber']; e={'parts':[k for k in PARTS if g+'_'+k in O]}; b=O[g+'_Barrel'].data.vertices if g+'_Barrel' in O else c.data.vertices; e['muzzle']=god((0,max(v.co.y for v in b),0))
@@ -93,7 +100,7 @@ if __name__=='__main__':
         s=list(c['seats']); e['seats']=[god(s[i:i+3]) for i in range(0,len(s),3)]; e['light']=round(c['light'],4); e['handle']=post(tris(c,[((0,0,-.045),(0,0,1)),((0,-.060,0),(0,1,0))]))
         if g+'_Foregrip' in O: e['foregrip']=post(tris(O[g+'_Foregrip'],[((0,0,-.066),(0,0,1))]))
         print(g,e); e['holds']=old[g]['holds'] if fast else holds(g,O,HD)
-        if g+'_Trigger' in O: e['trigger']=old[g]['trigger'] if fast else finger(g,O,HD,e['holds']['right'])
+        if g+'_Trigger' in O: e['trigger']=old[g]['trigger'] if fast else FINGER.get(g) or finger(g,O,HD,e['holds']['right'])
         D[g]=e
     json.dump(D,open(JSON,'w'),separators=(',',':')); icons(O)
     # colours: every face points at the middle of its square. Two materials: what is painted and what glows

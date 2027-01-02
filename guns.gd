@@ -91,11 +91,17 @@ static func clean_look(d) -> Dictionary:
 	if not o.has("Chamber"): return Gear.PARTS
 	if not o.has("Barrel"): o.erase("Foregrip")
 	return o
+## The numbers of a gun that looks like this, as if every part were plain: near enough for how heavy it is and how hard it kicks.
+static func plain(d: Dictionary, q := 0, luck := 0.0) -> Dictionary:
+	var g := {"p": {}}
+	for s in d: if s in SLOTS: g.p[s] = part(s, d[s], q, luck)
+	return stats(g)
+## How heavy it is in your hands, 1 is usual, and how hard a shot kicks.
+static func heft(st: Dictionary) -> float: return clampf(st.weight / 3.2, .5, 2.5)
+static func kick(st: Dictionary) -> float: return clampf(sqrt(st.damage * (st.pellets if st.mode == "gun" else 1) / Weapons.SHOT) / st.steady, .5, 2.4) * (.15 if st.mode == "flame" else 1.0)
 ## The furthest a gun that looks like this could possibly shoot, for the server to check claims against.
 static func reach(d: Dictionary) -> float:
-	var g := {"p": {}}
-	for s in d: if s in SLOTS: g.p[s] = part(s, d[s], 4, .1)
-	return stats(g).range
+	return plain(d, 4, .1).range
 
 # ---- random ones
 static func roll_quality(r: RandomNumberGenerator, luck := 0.0) -> int:

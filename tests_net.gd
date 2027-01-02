@@ -25,6 +25,7 @@ func other(nm: String) -> Avatar:
 func a():
 	ok("Joins the server", await until(func(): return other("Bea") != null, 90)); var b := other("Bea"); if b == null: get_tree().quit(); return
 	await until(func(): return b.visible, 5); await sec(1.5)
+	var seen := {"aim": false}; watch(b, seen); n._load.rpc_id(1, 0, -3, 50); n._load.rpc_id(1, 0, 2, 2)
 	# Bea is walking in a circle: she has to move smoothly on this screen
 	var last := b.global_position; var path := 0.0; var worst := 0.0; var e := Net.now() + 4; var lt := Net.now()
 	while Net.now() < e: await get_tree().process_frame; var t := Net.now(); var d := b.global_position.distance_to(last); path += d; worst = maxf(worst, d - 6.5 * (t - lt)); last = b.global_position; lt = t
@@ -42,14 +43,18 @@ func a():
 		await sec(.3)
 	ok("Camp cleared", c.cleared and c.left() == 0); spot(0, 22); p.hp = 100; ok("Sees someone else get hit", await until(func(): return b.hits > 0, 20), "%d times" % b.hits)
 	ok("Sees the gun someone else built", await until(func(): return b.gear.has("Stock") and not b.gear.has("Barrel"), 15), b.gear)
+	ok("Sees someone else aim", await until(func(): return seen.aim, 15)); ok("And which cells they load", await until(func(): return b._next == [2, 1], 5), b._next)
 	ok("Someone can join late", await until(func(): return other("Cal") != null, 60)); ok("And leave", await until(func(): return other("Cal") == null, 25))
 	ok("The camp comes back", await until(func(): return world.camps[0].left() == 4 and not world.camps[0].cleared, 20)); print("READY")
 	await sec(60); ok("Notices the server closing", false); get_tree().quit()
+func watch(x: Avatar, seen: Dictionary):
+	while is_instance_valid(x) and not seen.aim: seen.aim = x._flags & 64 > 0; await get_tree().process_frame
 func b():
 	ok("Joins the server", await until(func(): return other("Abe") != null, 90)); var m := other("Abe"); spot(0, 26); var gone := Net.now()
 	Input.action_press("fwd"); while Net.now() - gone < 9: p.rotation.y += .9 * get_process_delta_time(); await get_tree().process_frame
 	Input.action_release("fwd"); ok("Sees and hears shots", await until(func(): return m.shots >= 7, 6), "%d of 10" % m.shots)
 	var mine := Guns.rifle(); mine.p.erase("Barrel"); var bag: Bag = world.weapons.bag; bag.add_gun(mine); bag.using = bag.guns.size() - 1; world.weapons.wear() # everyone should see this one now
+	var W: Weapons = world.weapons; W.select(1); await sec(.5); Input.action_press("aim"); await sec(1.5); Input.action_release("aim"); W.ammo = (W.st.cells - 1) * W.st.shots; W.reload(); ok("Nobody can load cells that don't fit", m._next.is_empty(), m._next)
 	var c: Camp = world.camps[1]; var o := c.global_position; spot(o.x + 7, o.z); p.hp = 100; var rock := [false]
 	ok("Skeletons hurt you", await until(func(): rock[0] = rock[0] or get_tree().get_nodes_in_group("shot").size() > 0; return p.hp < 99, 15), p.hp)
 	await until(func(): rock[0] = rock[0] or get_tree().get_nodes_in_group("shot").size() > 0; p.hp = maxf(p.hp, 60); return rock[0], 20); ok("Arrows and axes show up", rock[0]); spot(4, 24); p.hp = 100
@@ -67,7 +72,7 @@ func c():
 	ok("Joins late", await until(func(): return n.avatars.size() == 2, 60)); await sec(1); ok("Cleared camp is already cleared", world.camps[0].left() == 0 and world.camps[0].cleared, world.camps[0].left()); ok("The others are still there", world.camps[2].left() == 8, world.camps[2].left()); ok("Sees both players", n.avatars.values().all(func(x): return x.visible and x.global_position.length() < 200)); await sec(1); n.leave("bye"); 
 func shots(): # pictures: other players in every pose, and the menu
 	world.hud.pause(false); world.hud.help.visible = false; world.weapons.visible = false; p.set_physics_process(false); var o := Vector3(4, 0, 30); o.y = world.hgt(o.x, o.z); p.global_position = o + Vector3(0, .1, 0); p.rotation.y = 0; p.head.position.y = 1.5; p.head.rotation.x = -.06
-	var P := Player.S; var rows := [["Stand", P.NORMAL, 2, 0.0, 9.0], ["Run", P.NORMAL, 2, 7.0, 9.0], ["Aim", P.NORMAL, 10, 0.0, 9.0], ["Swing", P.NORMAL, 2, 0.0, .30], ["Slide", P.SLIDE, 14, 9.0, 9.0], ["Jump", P.NORMAL, 8, 6.0, 9.0], ["Reload", P.NORMAL, 26, 3.0, 9.0], ["Down", P.NORMAL, 3, 0.0, 9.0]]
+	var P := Player.S; var rows := [["Stand", P.NORMAL, 2, 0.0, 9.0], ["Run", P.NORMAL, 2, 7.0, 9.0], ["Aim", P.NORMAL, 74, 0.0, 9.0], ["Swing", P.NORMAL, 2, 0.0, .30], ["Slide", P.SLIDE, 14, 9.0, 9.0], ["Jump", P.NORMAL, 8, 6.0, 9.0], ["Reload", P.NORMAL, 26, 3.0, 9.0], ["Down", P.NORMAL, 3, 0.0, 9.0]]
 	RenderingServer.render_loop_enabled = false # needs --fixed-fps; only the frames before each picture are drawn
 	for turn in 2:
 		for i in rows.size():

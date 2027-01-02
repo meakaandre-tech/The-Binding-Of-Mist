@@ -2,7 +2,7 @@ class_name Net extends Node
 ## Playing online. One game is the server and runs the enemies; everyone moves their own character.
 ## Start one with Host in the menu, or without a window: binding-of-mist --headless -- server
 
-const VERSION := 8              # goes up whenever old and new games can't play together
+const VERSION := 9              # goes up whenever old and new games can't play together
 const PORT := 24500
 const MAX := 16
 const SEND := 4                 # physics ticks between player updates: 30 a second
@@ -142,6 +142,15 @@ func tell_gear():
 	if not avatars.has(id): return
 	g = Guns.clean_look(g); if avatars[id].gear != g: avatars[id].gear = g; avatars[id].rebuild()
 	if mode == SERVER: for k in avatars: if k != id: _out(_gear.rpc_id.bind(k, id, g))
+## Someone starts loading: which place is the first empty one, and how many cells go in.
+func tell_load(from: int, n: int):
+	if mode == CLIENT and _ready_to_talk(): _out(func(): _load.rpc_id(1, 0, from, n))
+	elif mode == SERVER and not alone: for k in avatars: _out(_load.rpc_id.bind(k, 1, from, n))
+@rpc("any_peer", "reliable") func _load(id: int, from: int, n: int):
+	var sent := multiplayer.get_remote_sender_id(); if mode == SERVER: id = sent
+	elif sent != 1: return
+	if not avatars.has(id) or not avatars[id].loads(from, n): return
+	if mode == SERVER: for k in avatars: if k != id: _out(_load.rpc_id.bind(k, id, from, n))
 func _remove(id: int):
 	if not avatars.has(id): return
 	world.hud.feed("%s left" % avatars[id].title); avatars[id].queue_free(); avatars.erase(id)
@@ -174,7 +183,7 @@ func _physics_process(dt):
 func _pack_me() -> PackedByteArray:
 	var p: Player = world.player; var W: Weapons = world.weapons; var s := StreamPeerBuffer.new(); s.put_double(now()); for i in 3: s.put_float(p.global_position[i])
 	for i in 3: s.put_16(clampi(int(p.velocity[i] * 100), -32000, 32000))
-	s.put_16(int(wrapf(p.rotation.y, -PI, PI) * 10000)); s.put_16(int(p.head.rotation.x * 10000)); s.put_u8(p.state); s.put_u8((1 if p.dead else 0) | (2 if p.grounded() else 0) | (4 if p.low() else 0) | (8 if W.current == 1 else 0) | (16 if W.reload_t > 0 else 0) | (32 if W._wait else 0)); s.put_u8(clampi(int(ceilf(p.hp)), 0, 255)); return s.data_array
+	s.put_16(int(wrapf(p.rotation.y, -PI, PI) * 10000)); s.put_16(int(p.head.rotation.x * 10000)); s.put_u8(p.state); s.put_u8((1 if p.dead else 0) | (2 if p.grounded() else 0) | (4 if p.low() else 0) | (8 if W.current == 1 else 0) | (16 if W.reload_t > 0 else 0) | (32 if W._wait else 0) | (64 if W.aiming() else 0)); s.put_u8(clampi(int(ceilf(p.hp)), 0, 255)); return s.data_array
 static func unpack(b: PackedByteArray) -> Array: # [time, position, velocity, yaw, pitch, [state, flags, health]], or nothing if it makes no sense
 	if b.size() != 33: return []
 	var s := StreamPeerBuffer.new(); s.data_array = b; var t := s.get_double(); var p := Vector3(s.get_float(), s.get_float(), s.get_float()); var v := Vector3(s.get_16(), s.get_16(), s.get_16()) * .01

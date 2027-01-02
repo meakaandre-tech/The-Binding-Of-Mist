@@ -155,12 +155,18 @@ def handle(h,s,fld,way,mid,level,finger=None): # level: what the index finger ha
         k,L,d=lay_thumb(h,s,r[1],r[2],fld)
         if best is None or r[0]+k<best[0]: best=(r[0]+k,r[1],r[2],{**r[3],'thumb':L},r[4],r[5]+sum(max(0,-x-.0015) for x in d),r[6])
     return best
-def both_hands(job): # the trigger hand, and the other one over it. Everything in the gun's space; trigger: where the trigger is
-    (V,F),way,mid,trigger,right,left,guard=job; lo,hi=mid-A(.17,.18,.17),mid+A(.17,.22,.20); r=handle(right,'r',Field(V,F,lo,hi),way,mid,trigger,(22,38,22)); X,rt=posed(right,*r[1:4])
+def chain_at(h,q,R): # a finger from how its three links are turned
+    J=h['joint']; p=J[q+'1']; L=[]
+    for i,r in enumerate(R,1): L.append((r,p,q+str(i))); p=p+r@(J[q+str(i+1)]-J[q+str(i)])
+    return L
+def first_hand(job): # the trigger hand. Everything in the gun's space; trigger: where the trigger is
+    (V,F),way,mid,trigger,right=job; return handle(right,'r',Field(V,F,mid-A(.17,.18,.17),mid+A(.17,.22,.20)),way,mid,trigger,(22,38,22))
+def second_hand(job): # the other one over it. r: the first, with its finger on the trigger
+    (V,F),way,mid,trigger,right,left,guard,r=job; lo,hi=mid-A(.17,.18,.17),mid+A(.17,.22,.20); X,rt=posed(right,*r)
     f=Field(np.concatenate((V,X)),np.concatenate((F,rt+len(V))),lo,hi)
     if guard: # as if the trigger guard were solid
         a,b=A(*guard[0]),A(*guard[1]); f2=f; f=lambda P:(lambda q:np.minimum(f2(P),np.linalg.norm(np.maximum(q,0),axis=1)+np.minimum(q.max(1),0)))(np.abs(P-(a+b)/2)-(b-a)/2)
-    return r,handle(left,'l',f,way,mid,trigger-A(0,0,.035)) # its first finger goes under the trigger guard
+    return handle(left,'l',f,way,mid,trigger-A(0,0,.035)) # its first finger goes under the trigger guard
 # ---- one gun
 def solve(job):
     gun,P,HD=job; res={}; O={k:v[2] for k,v in P.items()}

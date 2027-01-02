@@ -124,7 +124,7 @@ func rebuild():
 	for c in get_children(): c.free()
 	_loco = ""; _arm = ""; _ready()
 func _ready():
-	var look := 0 if id == 1 else id; _rig = Node3D.new(); add_child(_rig); var m := body(look); _rig.add_child(m); m.rotation.y = PI # the pack's people face the other way
+	var look := 0 if id == 1 else id; _st = Guns.plain(gear); _full = _st.cells; _rig = Node3D.new(); add_child(_rig); var m := body(look); _rig.add_child(m); m.rotation.y = PI # the pack's people face the other way
 	var sk: Skeleton3D = m.find_children("*", "Skeleton3D", true, false)[0]; sk.name = "Skeleton3D"; _sk = sk; _mesh = m.find_children("*", "MeshInstance3D", true, false)[0]; _mesh.extra_cull_margin = 1.0; var M := dress(world, look)
 	for i in _mesh.mesh.get_surface_count(): _mesh.set_surface_override_material(i, M[_mesh.mesh.surface_get_material(i).resource_name])
 	if not fresh: _build_tree(sk)
@@ -179,7 +179,7 @@ func _shoot(a: Vector3, v: Vector3):
 		_: Bullet.show_from(world, a, v); world.sfx.at("shot", a, .55)
 func act(what: int, v: Vector3):
 	if what == Net.SHOT:
-		shots += 1; if puppet: puppet.shot(1.0)
+		shots += 1; _since = 0; _full = maxf(0, _full - 1.0 / _st.shots); if puppet: puppet.shot(Guns.kick(_st))
 		_shoot((puppet.gun_place() if puppet else _gun.global_transform) * (_gun.get_meta("muzzle") as Vector3), v)
 	elif what == Net.HURT:
 		hits += 1; if puppet: puppet.struck(v)
@@ -217,20 +217,45 @@ func _lean(dt: float, flat: Vector3, ground: bool) -> Basis:
 ## Your own body: shows exactly what your mass, your eyes and your weapon are doing.
 func _mirror(dt: float, p: Player, W: Weapons):
 	var h := p as Hero; var q := puppet; global_position = h.soft_pos; _rig.basis = Basis(); q.speed = h.velocity; q.leg = h.soft_leg(); q.ground = h.on_ground; q.push = h.push; q.yaw = h.rotation.y; q.pitch = pitch; q.eye = h._eye; q.state = h.state; q.dead = dead
-	q.gun_on = W.shown == 1; q.aim = W.aim; q.firing = W.firing(); q.sprint = h.sprinting and h.state == Player.S.NORMAL and h.hspeed() > 7 and W._ready_t > .45; q.load_t = W.loading(); q.load_from = W.load_from; q.load_n = W.load_n; q.full = float(W.ammo) / W.st.shots; q.far = W._far; q.inside = not world.view.on; q.heavy = clampf(W.st.weight / 3.2, .5, 2.5); q.away = pow(sin(PI * W._swap), 1.5); q.swap = W._swap; q.swing = W.move_now(); q.wall = h._wall() if not h.on_ground and h.state == Player.S.NORMAL else Vector3.ZERO
+	q.gun_on = W.shown == 1; q.aim = W.aim; q.firing = W.firing(); q.sprint = h.sprinting and h.state == Player.S.NORMAL and h.hspeed() > 7 and W._ready_t > .45; q.load_t = W.loading(); q.load_from = W.load_from; q.load_n = W.load_n; q.full = float(W.ammo) / W.st.shots; q.far = W._far; q.inside = not world.view.on; q.heavy = Guns.heft(W.st); q.away = pow(sin(PI * W._swap), 1.5); q.swap = W._swap; q.swing = W.move_now(); q.wall = h._wall() if not h.on_ground and h.state == Player.S.NORMAL else Vector3.ZERO
 	q.racked = stow.hangs(q.gun_on); q.update(dt); _sword.visible = not q.gun_on and not dead; _gun.visible = q.gun_on and not dead; stow.update(dt, q.gun_on)
 
 ## Someone else's body: the same, from what the network says. Their legs and their push have to be guessed.
 func _show(dt: float, yaw: float):
 	var q := puppet; var flat := Vector3(velocity.x, 0, velocity.z); push = push.lerp((flat - _usual) / maxf(dt, .001), 1 - exp(-12 * dt)).limit_length(140); _usual = flat; var was := q.ground; _mesh.set_instance_shader_parameter("flash", _flash); _rig.basis = Basis()
 	q.ground = _flags & 2 > 0; var want := Hero.SLIDING if state == Player.S.SLIDE else Hero.CROUCHED if _flags & 4 else Hero.TALL; if q.ground and not was: _squash.vel.x += clampf(q._fell * .55, -9, 0)
-	q.leg = maxf(Hero.SHORTEST, _squash.step(Vector3(want, 0, 0), dt).x); q.speed = velocity; q.push = push; q.yaw = yaw; q.pitch = pitch; q.eye = q.leg + .67; q.state = state; q.dead = dead; q.gun_on = _in_hand; q.away = pow(sin(PI * _switch), 1.5); q.swap = _switch; q.sprint = flat.length() > 7.6 and _flags & 2 > 0 and state == Player.S.NORMAL
-	_reload = _reload + dt if _flags & 16 else -1.0; q.load_from = 0; q.load_n = Guns.SPARK[gear.Chamber].cells; q.full = q.load_n; q.load_t = minf(_reload, Guns.cell_time(q.load_n) - .01) if _reload >= 0 else -1.0 # how many are left isn't sent, so it fills all of them, and stops when they do
+	q.leg = maxf(Hero.SHORTEST, _squash.step(Vector3(want, 0, 0), dt).x); q.speed = velocity; q.push = push; q.yaw = yaw; q.pitch = pitch; q.eye = q.leg + .67; q.state = state; q.dead = dead; q.gun_on = _in_hand; q.away = pow(sin(PI * _switch), 1.5); q.swap = _switch; q.sprint = flat.length() > 7.6 and _flags & 2 > 0 and state == Player.S.NORMAL and _since > .45; _since += dt
+	q.heavy = Guns.heft(_st); q.aim = move_toward(q.aim, 1.0 if _flags & 64 and _in_hand and not dead else 0.0, dt * 7); q.far = _look_far(dt, yaw)
+	if not _flags & 16: _reload = -1.0
+	elif _reload < 0: _reload = 0; _cells = _next if not _next.is_empty() else [0, _st.cells]; _next = [] # not told: then all of them
+	else: _reload += dt * _st.swap
+	if _reload >= 0: q.load_from = _cells[0]; q.load_n = _cells[1]; if _reload > .05: _full = _cells[0] + clampi(floori((_reload - Guns.CELL_START) / Guns.CELL_EACH + 1 - Guns.CELL_IN), 0, _cells[1])
+	q.full = _full; q.load_t = minf(_reload, Guns.cell_time(q.load_n) - .01) if _reload >= 0 else -1.0
 	var clip := "Sword_Regular_C" if _heavy else ("Sword_Regular_B" if _left else "Sword_Regular_A"); q.swing = [clip, _swing * (1.6 if _heavy else 1.0)] if _swing < .6 and not q.gun_on else ["", 0.0]
 	q.racked = stow.hangs(q.gun_on); q.update(dt); _sword.visible = not q.gun_on and not dead; _gun.visible = q.gun_on and not dead; stow.update(dt, q.gun_on); _tag.visible = not dead
 	if q.ground and flat.length() > 2 and not _flags & 4: _step += flat.length() * dt; if _step > (2.6 if flat.length() > 7 else 2.0): _step = 0; world.sfx.at("step", global_position, .3)
 var _squash := Spring.new(13, .65)
 var _reload := -1.0
+var _cells := [0, 0]            # the first place they fill, and how many cells go in
+var _next := []                 # the same for a reload that was told, but that you don't see yet
+var _full := 0.0                # cells left, as well as you can tell from here
+var _st := {}                   # the numbers of their gun, as if its parts were plain
+var _since := 9.0               # how long ago they fired
+var _far := 20.0
+var _far_to := 20.0
+var _far_t := randf() * .1      # not everyone in the same frame
+## They start loading. False if their gun can't be loaded like that.
+func loads(from: int, n: int) -> bool:
+	if from < 0 or n < 1 or from + n > _st.cells: return false
+	_next = [from, n]; if _reload >= 0 and _reload < .3: _cells = _next; _next = [] # it came late
+	return true
+## How far away the thing is that they look at. Their gun points there, like yours does.
+func _look_far(dt: float, yaw: float) -> float:
+	_far_t -= dt
+	if _far_t <= 0 and _in_hand:
+		_far_t = .1; var o := global_position + Vector3.UP * puppet.eye; var most := maxf(_st.range, Weapons.RANGE); var h := Bullet.meets(world, o, o + Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch) * Vector3(0, 0, -most))
+		_far_to = clampf(o.distance_to(h.at), 3.0, Weapons.RANGE) if not h.is_empty() else Weapons.RANGE
+	_far = 1 / lerpf(1 / _far, 1 / _far_to, 1 - exp(-12 * dt)); return _far
 
 func pose(dt: float, yaw: float):
 	if fresh: _show(dt, yaw); return
